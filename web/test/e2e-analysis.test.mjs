@@ -4,6 +4,7 @@ import { compileCode } from '../../api/src/compiler.js';
 import { EXAMPLES } from '../src/data/examples.js';
 import { parseDotCfg } from '../src/lib/dotParser.js';
 import { analyzeSolvedInAdvance, countLoopsInCfg } from '../src/lib/analysis.js';
+import { sanitizeDumpText } from '../src/lib/sanitizer.js';
 import { runCInterpreter } from '../src/lib/cInterpreter.js';
 
 loadApiEnv();
@@ -37,16 +38,22 @@ for (const ex of EXAMPLES) {
     `${ex.id} O0 loop count mismatch: expected ${expectedO0Loops[ex.id]}, got ${o0Loops}`
   );
 
-  // Verify Flow map renders (not tooLarge) for every function
-  for (const [fn, dot] of Object.entries(o0.cfg)) {
-    const g = parseDotCfg(dot);
-    assert.equal(g.tooLarge, false, `${ex.id} O0 ${fn} exceeded 40 blocks`);
-    assert.ok(g.nodes.length > 0, `${ex.id} O0 ${fn} empty`);
-  }
-  for (const [fn, dot] of Object.entries(o3.cfg)) {
-    const g = parseDotCfg(dot);
-    assert.equal(g.tooLarge, false, `${ex.id} O3 ${fn} exceeded 40 blocks`);
-    assert.ok(g.nodes.length > 0, `${ex.id} O3 ${fn} empty`);
+  // Verify Flow map & clean dumps contain zero leaked GCC block header fragments
+  for (const [label, res] of [['O0', o0], ['O3', o3]]) {
+    for (const dumpField of [res.gimpleClean, res.optimizedClean, res.rtlClean]) {
+      assert.ok(!/\[local count|\[probability|\b\d{4,}\]:/.test(dumpField), `${ex.id} ${label} leaked header fragment in dump`);
+    }
+    for (const pass of res.passes) {
+      const cleanedPass = sanitizeDumpText(pass.cleanContent || pass.content, { beginner: true });
+      assert.ok(!/\[local count|\[probability|\b\d{4,}\]:/.test(cleanedPass), `${ex.id} ${label} pass ${pass.name} leaked header fragment`);
+    }
+    for (const [fn, dot] of Object.entries(res.cfg)) {
+      const g = parseDotCfg(dot);
+      assert.equal(g.tooLarge, false, `${ex.id} ${label} ${fn} exceeded 40 blocks`);
+      assert.ok(g.nodes.length > 0, `${ex.id} ${label} ${fn} empty`);
+      const inspectorText = g.nodes.flatMap((n) => n.lines).join('\n');
+      assert.ok(!/\[local count|\[probability|\b\d{4,}\]:/.test(inspectorText), `${ex.id} ${label} ${fn} CFG inspector leaked fragment`);
+    }
   }
 
   const solvedO3 = analyzeSolvedInAdvance({ compileResult: o3, interpreterResult: sim });

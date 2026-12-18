@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { compileSource } from '../lib/api';
-import { cleanGimpleLine } from '../lib/analysis';
+import { cleanGimpleLine, countLoopsInCfg } from '../lib/analysis';
 import { parseDotCfg } from '../lib/dotParser';
 import { JargonText } from './JargonText';
 
@@ -56,14 +56,24 @@ function FlowMapSvg({
 
   if (graph.tooLarge) {
     return (
-      <div className="flex h-64 items-center justify-center rounded-[12px] border border-[#CFCABA] bg-[#F7F4EA] p-6 text-center">
-        <div>
-          <p className="font-serif text-2xl text-[#111A14]">
-            Too many steps to draw clearly ({graph.nodes.length} boxes)
-          </p>
-          <p className="mt-2 font-sans text-base text-[#55635A]">
-            Flow map renders up to 40 boxes so every label stays large and readable. Try -O2 or -O3, or pick a smaller function.
-          </p>
+      <div className="flex min-h-[260px] flex-col items-center justify-center rounded-[12px] border border-[#CFCABA] bg-[#F7F4EA] p-6 text-center">
+        <span className="mono-label text-[#55635A]">Simplified Summary</span>
+        <p className="mt-1 font-serif text-2xl text-[#111A14]">
+          Too many steps to draw clearly ({graph.nodes.length} boxes)
+        </p>
+        <p className="mt-2 max-w-md font-sans text-base text-[#55635A]">
+          Flow map draws up to 40 boxes so every label stays large and readable. Try switching to -O2 or -O3 to let GCC simplify this function.
+        </p>
+        <div className="mt-4 flex flex-wrap justify-center gap-3 font-mono text-xs text-[#111A14]">
+          <span className="tag-chip border hairline-cream bg-[#F1EDE0]">
+            {graph.nodes.length} boxes
+          </span>
+          <span className="tag-chip border hairline-cream bg-[#F1EDE0]">
+            {graph.loopCount} {graph.loopCount === 1 ? 'loop' : 'loops'}
+          </span>
+          <span className="tag-chip border hairline-cream bg-[#F1EDE0]">
+            {graph.edges.length} arrows
+          </span>
         </div>
       </div>
     );
@@ -320,7 +330,8 @@ export function GraphTab({ code, lang, optLevel, compileResult, loading, onHighl
 
   const effectiveFn = useMemo(() => {
     if (fnNames.length === 0) return '';
-    return selectedFn && fnNames.includes(selectedFn) ? selectedFn : fnNames[0];
+    if (selectedFn && fnNames.includes(selectedFn)) return selectedFn;
+    return fnNames.includes('main') ? 'main' : fnNames[0];
   }, [fnNames, selectedFn]);
 
   useEffect(() => {
@@ -454,6 +465,36 @@ export function GraphTab({ code, lang, optLevel, compileResult, loading, onHighl
   const loopWord = activeGraph.loopCount === 1 ? 'loop' : 'loops';
   const decisionWord = activeGraph.decisionCount === 1 ? 'decision' : 'decisions';
 
+  const compareGraph =
+    optLevel === 'O0' ? (compareO3InO0 ? o3PreviewGraph : null) : o0Graph;
+  const o0TotalLoops = o0Result?.ok ? countLoopsInCfg(o0Result.cfg) : activeGraph.loopCount;
+  const activeTotalLoops = countLoopsInCfg(cfg);
+
+  let twoLevelCaption = `At -${optLevel}: ${activeGraph.loopCount} ${loopWord} and ${activeGraph.decisionCount} ${decisionWord} in ${effectiveFn}.`;
+  if (optLevel !== 'O0' && o0Graph) {
+    const o0LoopWord = o0Graph.loopCount === 1 ? 'loop' : 'loops';
+    const o0DecWord = o0Graph.decisionCount === 1 ? 'decision' : 'decisions';
+    let summaryNote = '';
+    if (o0Graph.loopCount > activeGraph.loopCount && activeGraph.loopCount === 0) {
+      summaryNote = ' GCC removed the loop.';
+    } else if (o0Graph.nodes.length > activeGraph.nodes.length) {
+      summaryNote = ` Steps dropped from ${o0Graph.nodes.length} to ${activeGraph.nodes.length}.`;
+    } else if (activeGraph.nodes.length > o0Graph.nodes.length) {
+      summaryNote = ` GCC expanded ${o0Graph.nodes.length} steps to ${activeGraph.nodes.length} for speed.`;
+    }
+    twoLevelCaption = `At -O0: ${o0Graph.loopCount} ${o0LoopWord} and ${o0Graph.decisionCount} ${o0DecWord}. At -${optLevel}: ${activeGraph.loopCount} ${loopWord} and ${activeGraph.decisionCount} ${decisionWord}.${summaryNote}`;
+  } else if (optLevel === 'O0' && compareGraph) {
+    const o3LoopWord = compareGraph.loopCount === 1 ? 'loop' : 'loops';
+    const o3DecWord = compareGraph.decisionCount === 1 ? 'decision' : 'decisions';
+    const removedNote =
+      activeGraph.loopCount > compareGraph.loopCount && compareGraph.loopCount === 0
+        ? ' GCC removed the loop.'
+        : '';
+    twoLevelCaption = `At -O0: ${activeGraph.loopCount} ${loopWord} and ${activeGraph.decisionCount} ${decisionWord}. At -O3: ${compareGraph.loopCount} ${o3LoopWord} and ${compareGraph.decisionCount} ${o3DecWord}.${removedNote}`;
+  } else if (fnNames.length > 1 && o0TotalLoops !== activeTotalLoops) {
+    twoLevelCaption += ` (${activeTotalLoops} program loops total).`;
+  }
+
   const activeDot =
     !prefersReduced && travelPathActive.length > 0
       ? travelPathActive[travelIdx % travelPathActive.length]
@@ -519,43 +560,46 @@ export function GraphTab({ code, lang, optLevel, compileResult, loading, onHighl
           )}
 
           {fnNames.length > 1 && (
-            <label className="flex items-center gap-2">
-              <span className="mono-label text-[#55635A]">Function</span>
-              <select
-                aria-label="Select function"
-                value={effectiveFn}
-                title={effectiveFn}
-                onChange={(e) => {
-                  setSelectedFn(e.target.value);
-                  setSelectedBlock(null);
-                  setTravelIdx(0);
-                }}
-                className="max-w-[240px] truncate rounded-[10px] border hairline-sage bg-[#F7F4EA] px-3 py-2 font-mono text-xs text-[#111A14]"
-              >
-                {fnNames.map((fn) => (
-                  <option key={fn} value={fn}>
-                    {fn}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <div
+              role="tablist"
+              aria-label="Choose function flow map"
+              className="inline-flex flex-wrap items-center gap-1 rounded-[10px] border hairline-sage bg-[#F7F4EA] p-1"
+            >
+              {fnNames.map((fn) => {
+                const isActive = fn === effectiveFn;
+                return (
+                  <button
+                    key={fn}
+                    role="tab"
+                    type="button"
+                    aria-selected={isActive}
+                    onClick={() => {
+                      setSelectedFn(fn);
+                      setSelectedBlock(null);
+                      setTravelIdx(0);
+                    }}
+                    className={`rounded-[8px] px-3 py-1 font-mono text-xs transition-colors ${
+                      isActive
+                        ? 'bg-[#0F2B21] text-[#CDF25A]'
+                        : 'text-[#55635A] hover:bg-[#F1EDE0] hover:text-[#111A14]'
+                    }`}
+                  >
+                    {fn}()
+                  </button>
+                );
+              })}
+            </div>
           )}
         </div>
       </div>
 
       {/* Caption comparing O0 vs selected optimization level */}
-      {optLevel !== 'O0' && (
+      {(optLevel !== 'O0' || compareO3InO0) && (
         <div className="tile-cream flex flex-wrap items-center justify-between gap-2 px-6 py-3.5">
           <span className="font-sans text-base font-medium text-[#111A14]">
-            {loadingO0
+            {loadingO0 && optLevel !== 'O0'
               ? 'Loading the -O0 baseline map for comparison...'
-              : o0Graph
-                ? o0Graph.nodes.length > activeGraph.nodes.length
-                  ? `At -O0 there are ${o0Graph.nodes.length} steps. At -${optLevel} GCC reduced them to ${activeGraph.nodes.length}.`
-                  : o0Graph.nodes.length < activeGraph.nodes.length
-                    ? `At -O0 there are ${o0Graph.nodes.length} steps. At -${optLevel} GCC expanded them to ${activeGraph.nodes.length} for speed.`
-                    : `Both -O0 and -${optLevel} have ${activeGraph.nodes.length} steps.`
-                : `At -${optLevel} there are ${activeGraph.nodes.length} steps.`}
+              : twoLevelCaption}
           </span>
           <span className="mono-label text-[#55635A]">Click any box to inspect it</span>
         </div>
@@ -672,8 +716,7 @@ export function GraphTab({ code, lang, optLevel, compileResult, loading, onHighl
 
           <div className="tile-cream px-5 py-3.5">
             <p className="font-sans text-base text-[#111A14]">
-              This program has <strong>{activeGraph.loopCount}</strong> {loopWord} and{' '}
-              <strong>{activeGraph.decisionCount}</strong> {decisionWord} (at -{optLevel}).
+              {twoLevelCaption}
             </p>
           </div>
         </div>

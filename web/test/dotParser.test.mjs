@@ -4,6 +4,8 @@ import { describePass, describePassMeta } from '../src/data/passDescriptions.js'
 import { describeInstruction, describeInstructionPair, describeSourceLine } from '../src/data/glossary.js';
 import { runCInterpreter } from '../src/lib/cInterpreter.js';
 import { analyzeSolvedInAdvance, buildOptimizationCallouts, cleanGimpleText, countLoopsInCfg } from '../src/lib/analysis.js';
+import { sanitizeDumpLine, sanitizeDumpText } from '../src/lib/sanitizer.js';
+import { explainCompileError } from '../src/lib/errorHelper.js';
 import { EXAMPLES } from '../src/data/examples.js';
 
 const SAMPLE_DOT = `digraph "main" {
@@ -128,5 +130,43 @@ for (const ex of EXAMPLES) {
     }
   }
 }
+
+// Sanitizer regression tests (1a)
+assert.equal(sanitizeDumpLine('97603131]:', { beginner: false }), '');
+assert.equal(sanitizeDumpLine('<bb 2> [local count: 1073741824]:', { beginner: false }), '');
+assert.equal(sanitizeDumpLine('[probability: 89.00%]', { beginner: true }), '');
+assert.equal(sanitizeDumpLine('# .MEM_4 = PHI <.MEM_2(2), .MEM_3(3)>', { beginner: true }), '');
+const messyBlockDot = `digraph "main" {
+subgraph "cluster_main" {
+\tfn_0_basic_block_0 [label="ENTRY"];
+\tfn_0_basic_block_1 [label="EXIT"];
+\tfn_0_basic_block_2 [label="{ FREQ:0 |\\<bb\\ 2\\>\\ [local\\ count:\\ 97603131]:\\l|97603131]:\\l|#\\ .MEM_2\\ =\\ PHI\\ \\<.MEM_1(0)\\>\\l|sum_3\\ =\\ 0;\\ [100.00%]\\l}"];
+\tfn_0_basic_block_0:s -> fn_0_basic_block_2:n [];
+\tfn_0_basic_block_2:s -> fn_0_basic_block_1:n [];
+}
+}`;
+const messyParsed = parseDotCfg(messyBlockDot);
+const messyJoined = messyParsed.nodes.flatMap((n) => n.lines).map((l) => sanitizeDumpLine(l, { beginner: true })).join('\n');
+assert.ok(!/\[local count|\[probability|97603131\]:|\.MEM_/.test(messyJoined), `Unexpected dump fragment: ${messyJoined}`);
+assert.match(messyJoined, /sum = 0;/);
+
+const sanitizedMulti = sanitizeDumpText('int D.2978;\n<bb 3> [local count: 100]:\n97603131]:\nsum_5 = sum_1 + i_2; [50.00%]', { beginner: true });
+assert.ok(!sanitizedMulti.includes('D.2978') && !sanitizedMulti.includes('97603131]:') && !sanitizedMulti.includes('[local count'));
+
+// Friendly compile error explanations (1i)
+const semiErr = explainCompileError("main.c:4:34: error: expected ';' before 'return'");
+assert.match(semiErr.title, /Missing semicolon/i);
+assert.match(semiErr.hint, /;/);
+const undeclErr = explainCompileError("main.c:3:12: error: 'totl' undeclared (first use in this function)");
+assert.match(undeclErr.title, /Unknown name "totl"/);
+
+// Unsupported interpreter messages (1j)
+const ptrSim = runCInterpreter('int main() { int x = 5; int *p = &x; return *p; }');
+assert.equal(ptrSim.supported, false);
+assert.match(ptrSim.reason, /does not support pointers/i);
+
+const structSim = runCInterpreter('struct Point { int x; int y; }; int main() { return 0; }');
+assert.equal(structSim.supported, false);
+assert.match(structSim.reason, /does not support structs/i);
 
 console.log('PASS dotParser, analysis, passDescriptions, glossary & cInterpreter');

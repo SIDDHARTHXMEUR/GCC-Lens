@@ -8,7 +8,8 @@ export function SpeedBars({
   lang,
   optLevel,
   compileResult,
-  onSelectOpt
+  onSelectOpt,
+  onSummaryLoaded
 }) {
   const [countsState, setCountsState] = useState({ scope: '', map: {} });
   const [loadingAll, setLoadingAll] = useState(false);
@@ -48,6 +49,7 @@ export function SpeedBars({
         const res = await compileSummary({ code, lang });
         if (cancelled || !res?.ok || !res.counts) return;
         loadedScopeRef.current = currentScope;
+        onSummaryLoaded?.(currentScope, res.counts);
         setCountsState((prev) => {
           const baseMap = prev.scope === currentScope ? prev.map : {};
           return {

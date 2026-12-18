@@ -3,6 +3,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { sanitizeDumpLine, sanitizeDumpText } from './sanitizer.js';
 
 const MAX_CODE_BYTES = 50 * 1024;
 const COMPILE_TIMEOUT_MS = 10_000;
@@ -302,41 +303,12 @@ function trimGimple(text) {
     return labelMap.get(id);
   };
 
-  const out = [];
-  let braceDepth = 0;
+  // Pre-rename <D.NNNN> labels sequentially so they remain readable label_1/label_2
+  const preRenamed = lines
+    .map((raw) => raw.replace(/<D\.(\d+)>/g, (_, id) => getLabelName(id)))
+    .join('\n');
 
-  for (const rawLine of lines) {
-    let line = rawLine
-      .replace(/\s*\[local count:\s*\d+\]/gi, '')
-      .replace(/\s*\[INV\]/g, '')
-      .replace(/\s*\[[\d.]+%\]/g, '');
-    const t = line.trim();
-
-    if (t.startsWith(';;')) continue;
-    if (/^#\s*DEBUG\b/i.test(t)) continue;
-    if (/^\/\/\s*predicted\b/i.test(t)) continue;
-
-    // GCC .original sometimes emits a stray `return 0;` at braceDepth 0 after `}`
-    if (braceDepth === 0 && /^return\s+0\s*;\s*$/.test(t)) continue;
-
-    for (const ch of t) {
-      if (ch === '{') braceDepth += 1;
-      else if (ch === '}') braceDepth = Math.max(0, braceDepth - 1);
-    }
-
-    // Rename compiler-generated <D.2975> labels to label_1, label_2, ...
-    line = line.replace(/<D\.(\d+)>/g, (_, id) => getLabelName(id));
-    // Collapse consecutive duplicate statements (e.g. BIND_EXPR + DECL_EXPR in .original)
-    const cleanTrimmed = line.trim();
-    const prevNonEmpty = [...out].reverse().find((l) => l.trim().length > 0);
-    if (cleanTrimmed && prevNonEmpty && prevNonEmpty.trim() === cleanTrimmed && !/^[\{\}]$/.test(cleanTrimmed)) {
-      continue;
-    }
-
-    if (!cleanTrimmed && out.length > 0 && out[out.length - 1] === '') continue;
-    out.push(line);
-  }
-  return out.join('\n').trim();
+  return sanitizeDumpText(preRenamed, { beginner: true });
 }
 
 function trimRtl(text) {
@@ -379,8 +351,13 @@ function trimRtl(text) {
       continue;
     }
 
-    if (!t && out.length > 0 && out[out.length - 1] === '') continue;
-    out.push(line);
+    const cleaned = line
+      .replace(/<bb\s+\d+>\s*(?:\[[^\]]*\])?\s*:?\s*/gi, '')
+      .replace(/\s*\[(?:local count|count|probability):\s*[^\]]*\]\s*:?/gi, '')
+      .replace(/\s*\[[\d.]+%\]/g, '');
+    if (!cleaned.trim() && out.length > 0 && out[out.length - 1] === '') continue;
+    if (!cleaned.trim() && t) continue;
+    out.push(cleaned.trimEnd());
   }
 
   return out.join('\n').trim();
@@ -544,7 +521,7 @@ export function buildCfgFromGimpleDump(gimpleText) {
       const lines = rawBody
         .split('\n')
         .map((l) => l.trim())
-        .filter((l) => l && !l.startsWith('//') && !/^<L\d+>:$/i.test(l));
+        .filter((l) => l && !l.startsWith('//') && !/^<L\d+>:$/i.test(l) && sanitizeDumpLine(l, { beginner: false }).trim().length > 0);
       return { num: b.num, lines };
     });
 

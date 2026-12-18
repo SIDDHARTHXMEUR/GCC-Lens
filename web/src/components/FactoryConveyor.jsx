@@ -94,73 +94,85 @@ export function FactoryConveyor({
         </span>
       </div>
 
-      {/* Unified hairline 6-station strip */}
-      <div className="relative mt-3.5 grid grid-cols-2 divide-y divide-[#CFCABA] overflow-hidden rounded-[12px] border border-[#CFCABA] sm:grid-cols-3 lg:grid-cols-6 lg:divide-x lg:divide-y-0">
-        {STATIONS.map((station, idx) => {
-          const isCurrent = idx === activeIdx;
-          const passed = idx <= activeIdx;
-          const hasFreshOutput =
-            station.apiField === null
-              ? Boolean(code?.trim())
-              : Boolean(compileResult?.ok && compileResult[station.apiField]);
-          return (
-            <button
-              key={station.id}
-              type="button"
-              onClick={() => onSelectStage(station.id)}
-              aria-current={isCurrent ? 'step' : undefined}
-              className={`relative flex flex-col justify-between px-4 py-3.5 text-left transition-colors ${
-                isCurrent
-                  ? 'text-[#F1EDE0]'
-                  : passed
-                    ? 'bg-[#DDE3D0]/55 text-[#111A14] hover:bg-[#DDE3D0]/85'
-                    : 'bg-[#F7F4EA] text-[#55635A] hover:bg-[#F1EDE0]'
-              }`}
-            >
-              {isCurrent && (
-                <motion.span
-                  layoutId="factory-active"
-                  transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
-                  className="pointer-events-none absolute inset-0 border-t-2 border-t-[#CDF25A] bg-[#0F2B21]"
-                />
-              )}
-              <div className="relative z-10 flex items-center justify-between">
-                <span
-                  className={`font-mono text-[11px] ${
-                    isCurrent ? 'text-[#CDF25A]' : 'text-[#55635A]'
-                  }`}
-                >
-                  {`0${idx + 1}`}
-                </span>
-                <div className="flex items-center gap-1.5">
-                  {hasFreshOutput && !isCurrent && (
-                    <span
-                      title="Fresh compiler output ready"
-                      className="h-1.5 w-1.5 rounded-full bg-[#C9573B]"
-                    />
-                  )}
-                  {isCurrent && (
-                    <motion.span
-                      layoutId="factory-dot"
-                      transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
-                      className="h-2 w-2 rounded-full bg-[#CDF25A]"
-                    />
-                  )}
-                </div>
+      {/* Unified hairline 6-station strip — sliding highlight sits on z-0 layer strictly below z-10 text */}
+      <div className="relative mt-3.5 overflow-hidden rounded-[12px] border border-[#CFCABA]">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 z-0 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6"
+        >
+          {STATIONS.map((station, idx) => {
+            const isCurrent = idx === activeIdx;
+            return (
+              <div key={station.id} className="relative">
+                {isCurrent && (
+                  <motion.div
+                    layoutId="factory-active"
+                    transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+                    className="absolute inset-0 border-t-2 border-t-[#CDF25A] bg-[#0F2B21]"
+                  />
+                )}
               </div>
-              <div className="relative z-10 mt-2 font-serif text-[19px] leading-tight tracking-tight">
-                {station.plain}
-              </div>
-              <div
-                className={`relative z-10 mt-1 font-mono text-[11px] ${
-                  isCurrent ? 'text-[#F1EDE0]/70' : 'text-[#55635A]'
+            );
+          })}
+        </div>
+
+        <div className="relative z-10 grid grid-cols-2 divide-y divide-[#CFCABA] sm:grid-cols-3 lg:grid-cols-6 lg:divide-x lg:divide-y-0">
+          {STATIONS.map((station, idx) => {
+            const isCurrent = idx === activeIdx;
+            const passed = idx <= activeIdx;
+            const hasFreshOutput =
+              station.apiField === null
+                ? Boolean(code?.trim())
+                : Boolean(compileResult?.ok && compileResult[station.apiField]);
+            return (
+              <button
+                key={station.id}
+                type="button"
+                onClick={() => onSelectStage(station.id)}
+                aria-current={isCurrent ? 'step' : undefined}
+                aria-label={`Stage ${idx + 1}: ${station.plain} (${station.tech})`}
+                className={`relative flex flex-col justify-between px-4 py-3.5 text-left transition-colors ${
+                  isCurrent
+                    ? 'bg-transparent text-[#F1EDE0]'
+                    : passed
+                      ? 'bg-[#DDE3D0]/55 text-[#111A14] hover:bg-[#DDE3D0]/85'
+                      : 'bg-[#F7F4EA] text-[#55635A] hover:bg-[#F1EDE0]'
                 }`}
               >
-                {station.tech}
-              </div>
-            </button>
-          );
-        })}
+                <div className="relative z-10 flex items-center justify-between">
+                  <span
+                    className={`font-mono text-[11px] ${
+                      isCurrent ? 'text-[#CDF25A]' : 'text-[#55635A]'
+                    }`}
+                  >
+                    {`0${idx + 1}`}
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    {hasFreshOutput && !isCurrent && (
+                      <span
+                        title="Fresh compiler output ready"
+                        className="h-1.5 w-1.5 rounded-full bg-[#C9573B]"
+                      />
+                    )}
+                    {isCurrent && (
+                      <span className="h-2 w-2 rounded-full bg-[#CDF25A]" />
+                    )}
+                  </div>
+                </div>
+                <div className="relative z-10 mt-2 font-serif text-[19px] leading-tight tracking-tight">
+                  {station.plain}
+                </div>
+                <div
+                  className={`relative z-10 mt-1 font-mono text-[11px] ${
+                    isCurrent ? 'text-[#F1EDE0]/75' : 'text-[#55635A]'
+                  }`}
+                >
+                  {station.tech}
+                </div>
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       {/* Quiet transformation line */}

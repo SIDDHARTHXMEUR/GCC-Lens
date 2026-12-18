@@ -92,6 +92,7 @@ export default function App() {
     stats: null
   });
   const [o0Baseline, setO0Baseline] = useState({ scopeKey: '', stats: null, cfg: null });
+  const [summaryState, setSummaryState] = useState({ scopeKey: '', counts: null });
   const [compiling, setCompiling] = useState(false);
   const [slowLoading, setSlowLoading] = useState(false);
   const [networkError, setNetworkError] = useState('');
@@ -250,6 +251,7 @@ export default function App() {
   function clearStatsForCodeChange() {
     setStatsState({ scopeKey: '', optLevel, stats: null });
     setO0Baseline({ scopeKey: '', stats: null, cfg: null, assemblyClean: '' });
+    setSummaryState({ scopeKey: '', counts: null });
     setFlowHighlightLines([]);
     setCompileResult(null);
   }
@@ -291,6 +293,32 @@ export default function App() {
   const hasStatsForScope = statsState.scopeKey === currentScopeKey && Boolean(statsState.stats);
   const statsAreFromPrevOpt = hasStatsForScope && statsState.optLevel !== optLevel;
   const shownOpt = hasStatsForScope ? statsState.optLevel : optLevel;
+
+  // Dev-only single-source-of-truth consistency check
+  useEffect(() => {
+    if (!import.meta.env.DEV) return;
+    if (!hasStatsForScope || !compileResult?.ok || compiling) return;
+    const stickyCount = statsState.stats?.asmInstructions;
+    const resultCount = compileResult.stats?.asmInstructions;
+    if (
+      statsState.optLevel === optLevel &&
+      Number.isFinite(stickyCount) &&
+      Number.isFinite(resultCount) &&
+      stickyCount !== resultCount
+    ) {
+      console.warn(
+        `[GCC Lens consistency] Sticky bar (${stickyCount}) != active compileResult (${resultCount}) for -${optLevel}`
+      );
+    }
+    if (summaryState.scopeKey === currentScopeKey && summaryState.counts) {
+      const barCount = summaryState.counts[optLevel];
+      if (Number.isFinite(barCount) && Number.isFinite(resultCount) && barCount !== resultCount) {
+        console.warn(
+          `[GCC Lens consistency] SpeedBars (${barCount}) != compileResult (${resultCount}) for -${optLevel}`
+        );
+      }
+    }
+  }, [hasStatsForScope, statsState, compileResult, compiling, optLevel, summaryState, currentScopeKey]);
 
   const asmCount = hasStatsForScope ? statsState.stats.asmInstructions ?? 0 : 0;
   const textBytes = hasStatsForScope
@@ -754,6 +782,7 @@ export default function App() {
             optLevel={optLevel}
             compileResult={compileResult}
             onSelectOpt={(id) => setOptLevel(id)}
+            onSummaryLoaded={(scopeKey, counts) => setSummaryState({ scopeKey, counts })}
           />
 
           {/* 5. LOWER VISUAL EXPLAINER EDITORIAL TABS */}

@@ -160,26 +160,32 @@ export function CodeEditorTile({
         <div className="flex flex-wrap items-center gap-2.5">
           <span className="mono-label text-[#F1EDE0]/75">(01) Source · Your Code</span>
           {onChangeLanguage ? (
-            <div
-              role="group"
-              aria-label="Source language"
-              className="inline-flex rounded-[8px] border hairline-pine bg-[#0A1F17] p-0.5"
-            >
-              {['c', 'cpp'].map((item) => (
-                <button
-                  key={item}
-                  type="button"
-                  aria-pressed={lang === item}
-                  onClick={() => onChangeLanguage(item)}
-                  className={`rounded-[6px] px-2.5 py-0.5 font-mono text-[11px] uppercase transition-colors ${
-                    lang === item
-                      ? 'bg-[#F1EDE0] font-medium text-[#111A14]'
-                      : 'text-[#F1EDE0]/70 hover:text-[#F1EDE0]'
-                  }`}
-                >
-                  {item === 'cpp' ? 'C++' : 'C'}
-                </button>
-              ))}
+            <div className="flex items-center gap-2">
+              <span className="mono-label text-[#F1EDE0]/70">Language</span>
+              <div
+                role="group"
+                aria-label="Language"
+                className="inline-flex items-center gap-1 rounded-[10px] border border-[#CFCABA] bg-[#F7F4EA] p-0.5"
+              >
+                {['c', 'cpp'].map((item) => {
+                  const isActive = lang === item;
+                  return (
+                    <button
+                      key={item}
+                      type="button"
+                      aria-pressed={isActive}
+                      onClick={() => onChangeLanguage(item)}
+                      className={`min-h-[28px] rounded-[8px] px-2.5 py-0.5 font-mono text-[11px] font-medium uppercase transition-colors ${
+                        isActive
+                          ? 'border-b-2 border-b-[#CDF25A] bg-[#0F2B21] text-[#F1EDE0]'
+                          : 'border border-[#CFCABA] bg-transparent text-[#111A14] hover:bg-[#DDE3D0]/60'
+                      }`}
+                    >
+                      {item === 'cpp' ? 'C++' : 'C'}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           ) : (
             <span className="tag-chip border hairline-pine text-[#F1EDE0]">

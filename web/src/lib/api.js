@@ -1,4 +1,4 @@
-const API_BASE = (import.meta.env.VITE_API_URL || 'http://localhost:8080').replace(/\/+$/, '');
+const API_BASE = (import.meta.env?.VITE_API_URL || 'http://localhost:8080').replace(/\/+$/, '');
 
 const responseCache = new Map();
 const inFlightCompiles = new Map();

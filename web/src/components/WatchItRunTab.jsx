@@ -142,7 +142,7 @@ export function WatchItRunTab({ code, lang, optLevel, compileResult, onUpdateCod
       <section aria-label="Watch it run interactive player" className="tile-cream p-10 text-center">
         <span className="mono-label text-[#55635A]">Watch It Run · Live Player</span>
         <h2 className="mt-2 font-serif text-3xl text-[#111A14]">
-          Watch it run supports simple programs. Try one of the examples.
+          {sim.reason || 'This player supports simple integer programs. Try an example.'}
         </h2>
         <p className="mt-2 font-sans text-base text-[#55635A]">
           Everything else (Stages, Flow map, What changed, and Optimizer step by step) still works with real GCC on your code.

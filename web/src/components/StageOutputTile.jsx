@@ -4,6 +4,7 @@ import {
   describeInstructionPair,
   describeSourceLine
 } from '../data/glossary';
+import { explainCompileError } from '../lib/errorHelper';
 import { JargonText } from './JargonText';
 
 const PAIR_COLORS = [
@@ -197,7 +198,17 @@ export function StageOutputTile({
   const [showO0Ghost, setShowO0Ghost] = useState(false);
   const [asmViewMode, setAsmViewMode] = useState('mapped');
   const [showAllLines, setShowAllLines] = useState(false);
+  const [showRawGccError, setShowRawGccError] = useState(false);
   const [copied, setCopied] = useState(false);
+
+  const friendlyError = useMemo(
+    () => (errorText ? explainCompileError(errorText) : null),
+    [errorText]
+  );
+
+  useEffect(() => {
+    setShowRawGccError(false);
+  }, [errorText]);
 
   const allowRawToggle =
     stage.id === 'preprocessed' ||
@@ -418,15 +429,39 @@ export function StageOutputTile({
         </div>
       )}
 
-      {!loading && errorText && stage.id !== 'source' && (
-        <div className="m-5 rounded-[10px] border border-[#CFCABA] border-l-4 border-l-[#C9573B] bg-[#F1EDE0] p-5">
-          <p className="mono-label text-[#111A14]">GCC could not compile this code</p>
-          <p className="mt-1 font-sans text-base text-[#55635A]">
-            Check the line marked in red inside the code editor, fix the typo, and click Compile.
+      {!loading && errorText && friendlyError && stage.id !== 'source' && (
+        <div
+          role="alert"
+          className="m-5 rounded-[12px] border border-[#CFCABA] border-l-4 border-l-[#C9573B] bg-[#F1EDE0] p-6"
+        >
+          <span className="mono-label text-[#C9573B]">Compile Error</span>
+          <h3 className="mt-1 font-serif text-2xl text-[#111A14]">{friendlyError.title}</h3>
+          <p className="mt-2 font-sans text-base leading-relaxed text-[#111A14]">
+            {friendlyError.plain}
           </p>
-          <pre className="mt-3 overflow-x-auto whitespace-pre-wrap font-mono text-xs leading-relaxed text-[#111A14]">
-            {errorText}
-          </pre>
+
+          <div className="mt-3.5 rounded-[10px] border hairline-sage bg-[#DDE3D0]/85 px-4 py-3">
+            <span className="mono-label text-[#0F2B21]">How to fix</span>
+            <p className="mt-1 font-sans text-sm leading-relaxed text-[#111A14]">
+              {friendlyError.hint}
+            </p>
+          </div>
+
+          <div className="mt-4">
+            <button
+              type="button"
+              onClick={() => setShowRawGccError((v) => !v)}
+              aria-expanded={showRawGccError}
+              className="rounded-[10px] border hairline-cream bg-[#F7F4EA] px-3.5 py-2 font-mono text-xs text-[#111A14] hover:bg-[#DDE3D0]"
+            >
+              {showRawGccError ? "Hide GCC's message" : "Show GCC's message"}
+            </button>
+            {showRawGccError && (
+              <pre className="mt-3 overflow-x-auto whitespace-pre-wrap rounded-[10px] border hairline-cream bg-[#F7F4EA] p-4 font-mono text-xs leading-relaxed text-[#111A14]">
+                {errorText}
+              </pre>
+            )}
+          </div>
         </div>
       )}
 

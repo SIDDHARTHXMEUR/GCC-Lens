@@ -1,4 +1,5 @@
 import dagre from 'dagre';
+import { sanitizeDumpLine } from './sanitizer.js';
 
 function unescapeDotLabel(raw) {
   const joined = raw.replace(/\\\n/g, '');
@@ -27,12 +28,14 @@ function unescapeDotLabel(raw) {
         if (inlineBb) bbHeader = `BB ${inlineBb[1]}`;
         continue;
       }
-      const bbMatch = clean.match(/^<bb\s+(\d+)>:?$/i);
-      if (bbMatch) {
-        bbHeader = `BB ${bbMatch[1]}`;
-        continue;
+      const inlineBbMatch = clean.match(/<bb\s+(\d+)>/i);
+      if (inlineBbMatch && /^<bb\s+\d+>/i.test(clean)) {
+        bbHeader = `BB ${inlineBbMatch[1]}`;
       }
-      lines.push(clean);
+
+      const sanitized = sanitizeDumpLine(clean, { beginner: false }).trim();
+      if (!sanitized) continue;
+      lines.push(sanitized);
     }
   }
 

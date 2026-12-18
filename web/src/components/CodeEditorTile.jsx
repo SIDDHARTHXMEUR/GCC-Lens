@@ -1,4 +1,3 @@
-import { TOKENS } from '../styles/tokens';
 import { useEffect, useRef } from 'react';
 import Editor, { loader } from '@monaco-editor/react';
 import * as monaco from 'monaco-editor/editor/editor.api';
@@ -33,19 +32,20 @@ export function CodeEditorTile({
   highlightedLine,
   highlightedLines,
   onHoverLine,
-  onSelectLine,
   canReset,
-  onResetExample
+  onResetExample,
+  examples = [],
+  selectedExampleId = '',
+  onSelectExample,
+  onChangeLanguage
 }) {
   const editorRef = useRef(null);
   const monacoRef = useRef(null);
   const decorationsRef = useRef([]);
   const onCompileRef = useRef(onCompile);
   const onHoverLineRef = useRef(onHoverLine);
-  const onSelectLineRef = useRef(onSelectLine);
   onCompileRef.current = onCompile;
   onHoverLineRef.current = onHoverLine;
-  onSelectLineRef.current = onSelectLine;
 
   function handleBeforeMount(monaco) {
     monaco.editor.defineTheme('gcc-lens-pine', {
@@ -90,12 +90,6 @@ export function CodeEditorTile({
     editor.onMouseLeave(() => {
       onHoverLineRef.current?.(null);
     });
-    editor.onMouseDown((e) => {
-      const ln = e?.target?.position?.lineNumber || null;
-      if (ln && onSelectLineRef.current) {
-        onSelectLineRef.current(ln);
-      }
-    });
   }
 
   useEffect(() => {
@@ -116,25 +110,16 @@ export function CodeEditorTile({
       }
     }
 
-    const nextDecorations = [];
-    for (let ln = 1; ln <= lineCount; ln += 1) {
-      const txt = model.getLineContent(ln).trim();
-      if (!txt) continue;
-      const paletteIdx = (ln - 1) % 6;
-      const active = linesSet.has(ln);
-      nextDecorations.push({
-        range: new monaco.Range(ln, 1, ln, 1),
-        options: {
-          isWholeLine: active,
-          className: active ? `editor-line-tint-${paletteIdx}` : undefined,
-          linesDecorationsClassName: `editor-line-id-${paletteIdx}`
-        }
-      });
-    }
-
     decorationsRef.current = editor.deltaDecorations(
       decorationsRef.current,
-      nextDecorations
+      Array.from(linesSet).map((ln) => ({
+        range: new monaco.Range(ln, 1, ln, 1),
+        options: {
+          isWholeLine: true,
+          className: 'editor-sync-highlight',
+          linesDecorationsClassName: 'editor-sync-glyph'
+        }
+      }))
     );
   }, [highlightedLine, highlightedLines, code]);
 
@@ -164,46 +149,88 @@ export function CodeEditorTile({
   }, [errorLocation, code]);
 
   const lineCount = (code || '').split('\n').length;
-  const editorHeight = Math.min(520, Math.max(220, lineCount * 22 + 32));
+  const editorHeight = Math.min(440, Math.max(210, lineCount * 22 + 36));
 
   return (
     <section
       aria-label="Source code editor"
-      className="tile-ink editor-ink-surface flex flex-col overflow-hidden lg:h-full lg:min-h-[360px]"
+      className="tile-pine flex h-full flex-col overflow-hidden"
     >
       <div className="flex flex-wrap items-center justify-between gap-2.5 border-b hairline-pine px-5 py-3">
         <div className="flex flex-wrap items-center gap-2.5">
-          <span className="mono-label text-[#EFEBDD]/85">(01) Your recipe</span>
-          <span className="font-mono text-label text-[#EFEBDD]/80">
-            Source · {lang === 'cpp' ? 'C++' : 'C'}
-          </span>
+          <span className="mono-label text-[#F1EDE0]/75">(01) Source · Your Code</span>
+          {onChangeLanguage ? (
+            <div
+              role="group"
+              aria-label="Source language"
+              className="inline-flex rounded-[8px] border hairline-pine bg-[#0A1F17] p-0.5"
+            >
+              {['c', 'cpp'].map((item) => (
+                <button
+                  key={item}
+                  type="button"
+                  aria-pressed={lang === item}
+                  onClick={() => onChangeLanguage(item)}
+                  className={`rounded-[6px] px-2.5 py-0.5 font-mono text-[11px] uppercase transition-colors ${
+                    lang === item
+                      ? 'bg-[#F1EDE0] font-medium text-[#111A14]'
+                      : 'text-[#F1EDE0]/70 hover:text-[#F1EDE0]'
+                  }`}
+                >
+                  {item === 'cpp' ? 'C++' : 'C'}
+                </button>
+              ))}
+            </div>
+          ) : (
+            <span className="tag-chip border hairline-pine text-[#F1EDE0]">
+              {lang === 'cpp' ? 'C++' : 'C'}
+            </span>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
+          {examples.length > 0 && onSelectExample && (
+            <label className="flex items-center gap-1.5">
+              <span className="mono-label text-[#F1EDE0]/60 hidden sm:inline">Example</span>
+              <select
+                aria-label="Choose example program"
+                value={selectedExampleId}
+                onChange={(e) => onSelectExample(e.target.value)}
+                className="max-w-[190px] rounded-[8px] border hairline-pine bg-[#0A1F17] px-2.5 py-1 font-sans text-xs text-[#F1EDE0] focus:border-[#CDF25A] focus:outline-none"
+              >
+                {examples.map((ex) => (
+                  <option key={ex.id} value={ex.id} className="bg-[#0F2B21] text-[#F1EDE0]">
+                    {ex.title}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+
           {canReset && onResetExample && (
             <button
               type="button"
               onClick={onResetExample}
-              className="rounded-[8px] border hairline-pine px-2.5 py-1 font-mono text-label text-[#EFEBDD]/80 transition-colors hover:border-[#CDF25A] hover:text-[#CDF25A]"
+              className="rounded-[8px] border hairline-pine px-2.5 py-1 font-mono text-[11px] text-[#F1EDE0]/80 transition-colors hover:border-[#CDF25A] hover:text-[#CDF25A]"
             >
               Reset
             </button>
           )}
           {errorLocation?.line && (
-            <span className="mono-label flex items-center gap-1.5 text-[#EFEBDD]">
+            <span className="mono-label flex items-center gap-1.5 text-[#F1EDE0]">
               <span className="inline-block h-2 w-2 rounded-full bg-[#C9573B]" aria-hidden="true" />
               Line {errorLocation.line}
             </span>
           )}
-          <span className="mono-label text-[#EFEBDD]/80 hidden xl:inline">
+          <span className="mono-label text-[#F1EDE0]/55 hidden xl:inline">
             {compiling ? 'Compiling...' : 'Ctrl+Enter'}
           </span>
         </div>
       </div>
 
-      <div style={{ height: `${editorHeight}px` }} className="w-full pt-2">
+      <div style={{ minHeight: `${editorHeight}px` }} className="w-full flex-1 pt-2">
         <Editor
-          height={editorHeight}
+          height="100%"
           language={lang === 'cpp' ? 'cpp' : 'c'}
           theme="gcc-lens-pine"
           value={code}
@@ -211,8 +238,8 @@ export function CodeEditorTile({
           beforeMount={handleBeforeMount}
           onMount={handleMount}
           options={{
-            fontFamily: TOKENS.fonts.mono,
-            fontSize: TOKENS.fontSize.code,
+            fontFamily: '"IBM Plex Mono", ui-monospace, monospace',
+            fontSize: 13.5,
             lineHeight: 22,
             minimap: { enabled: false },
             scrollBeyondLastLine: false,

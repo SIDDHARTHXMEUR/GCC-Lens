@@ -1,9 +1,8 @@
-import { TOKENS, getLineIdentity } from '../styles/tokens';
 import { useEffect, useMemo, useState } from 'react';
-import { motion } from 'framer-motion';
 import { compileSource } from '../lib/api';
-import { cleanGimpleLine, countLoopsInCfg } from '../lib/analysis';
+import { cleanGimpleLine } from '../lib/analysis';
 import { parseDotCfg } from '../lib/dotParser';
+import { JargonText } from './JargonText';
 
 function buildTravelOrder(graph) {
   if (!graph || !graph.nodes?.length) return [];
@@ -45,14 +44,11 @@ function FlowMapSvg({
   selectedBlockKey,
   onSelectBlock,
   markerSuffix,
-  travelDotPos,
-  sourceCode = '',
-  sharedWidth = null,
-  sharedHeight = null
+  travelDotPos
 }) {
   if (!graph || graph.nodes.length === 0) {
     return (
-      <div className="flex h-64 items-center justify-center rounded-[12px] bg-[#0F2B21] p-6 text-center font-sans text-body text-[#F1EDE0]/80">
+      <div className="flex h-64 items-center justify-center rounded-[12px] bg-[#0F2B21] p-6 text-center font-sans text-base text-[#F1EDE0]/80">
         This function was removed or combined into another function at this level.
       </div>
     );
@@ -60,38 +56,23 @@ function FlowMapSvg({
 
   if (graph.tooLarge) {
     return (
-      <div className="flex min-h-[260px] flex-col items-center justify-center rounded-[12px] border border-[#CFCABA] bg-[#F7F4EA] p-6 text-center">
-        <span className="mono-label text-[#55635A]">Simplified Summary</span>
-        <p className="mt-1 font-serif text-h2 text-[#111A14]">
-          Too many steps to draw clearly ({graph.nodes.length} boxes)
-        </p>
-        <p className="mt-2 max-w-md font-sans text-body text-[#55635A]">
-          Flow map draws up to 40 boxes so every label stays large and readable. Try switching to -O2 or -O3 to let GCC simplify this function.
-        </p>
-        <div className="mt-4 flex flex-wrap justify-center gap-3 font-mono text-label text-[#111A14]">
-          <span className="tag-chip border hairline-cream bg-[#F1EDE0]">
-            {graph.nodes.length} boxes
-          </span>
-          <span className="tag-chip border hairline-cream bg-[#F1EDE0]">
-            {graph.loopCount} {graph.loopCount === 1 ? 'loop' : 'loops'}
-          </span>
-          <span className="tag-chip border hairline-cream bg-[#F1EDE0]">
-            {graph.edges.length} arrows
-          </span>
+      <div className="flex h-64 items-center justify-center rounded-[12px] border border-[#CFCABA] bg-[#F7F4EA] p-6 text-center">
+        <div>
+          <p className="font-serif text-2xl text-[#111A14]">
+            Too many steps to draw clearly ({graph.nodes.length} boxes)
+          </p>
+          <p className="mt-2 font-sans text-base text-[#55635A]">
+            Flow map renders up to 40 boxes so every label stays large and readable. Try -O2 or -O3, or pick a smaller function.
+          </p>
         </div>
       </div>
     );
   }
 
-  const vw = sharedWidth || graph.width;
-  const vh = sharedHeight || graph.height;
-  const offsetX = (vw - graph.width) / 2;
-  const offsetY = (vh - graph.height) / 2;
-
   return (
     <svg
-      viewBox={`0 0 ${vw} ${vh}`}
-      className="h-auto max-h-[540px] w-full select-none rounded-[12px] bg-[#0F2B21]"
+      viewBox={`0 0 ${graph.width} ${graph.height}`}
+      className="h-auto max-h-[500px] w-full select-none rounded-[12px] bg-[#0F2B21]"
       onClick={() => onSelectBlock(null)}
     >
       <defs>
@@ -119,11 +100,9 @@ function FlowMapSvg({
         </marker>
       </defs>
 
-      <g transform={`translate(${offsetX}, ${offsetY})`}>
-
       {(() => {
         const nodeById = new Map(graph.nodes.map((n) => [n.id, n]));
-        return graph.edges.map((edge, edgeIdx) => {
+        return graph.edges.map((edge) => {
           const isHighlighted =
             selectedBlockKey === `${layerTag}::${edge.source}` ||
             selectedBlockKey === `${layerTag}::${edge.target}`;
@@ -153,7 +132,7 @@ function FlowMapSvg({
 
           const srcNode = nodeById.get(edge.source);
           const dstNode = nodeById.get(edge.target);
-          let edgeLabel = edge.isBackEdge ? 'go back and repeat' : '';
+          let edgeLabel = edge.isBackEdge ? 'loop back' : '';
           if (!edgeLabel && srcNode && dstNode?.shortLabel) {
             const bbMatch = dstNode.shortLabel.match(/^BB\s+(\d+)$/i);
             if (bbMatch) {
@@ -163,29 +142,23 @@ function FlowMapSvg({
                 /if\s*\([^)]+\)[\s\S]*?goto\s+(<bb\s+\d+>)[\s\S]*?else[\s\S]*?goto\s+(<bb\s+\d+>)/i
               );
               if (branchMatch) {
-                if (branchMatch[1].replace(/\s+/g, ' ') === bbTag) edgeLabel = 'yes';
-                else if (branchMatch[2].replace(/\s+/g, ' ') === bbTag) edgeLabel = 'no';
+                if (branchMatch[1].replace(/\s+/g, ' ') === bbTag) edgeLabel = 'true';
+                else if (branchMatch[2].replace(/\s+/g, ' ') === bbTag) edgeLabel = 'false';
               }
             }
           }
 
-          const pillW = edgeLabel === 'go back and repeat' ? 116 : 36;
+          const pillW = edgeLabel === 'loop back' ? 66 : 40;
 
           return (
             <g key={edge.id}>
-              <motion.path
+              <path
                 d={d}
                 fill="none"
                 stroke={isHighlighted || edge.isBackEdge ? '#CDF25A' : '#F1EDE0'}
                 strokeWidth={isHighlighted ? 2.5 : edge.isBackEdge ? 2 : 1.5}
+                strokeOpacity={isHighlighted ? 1 : 0.78}
                 strokeDasharray={edge.isBackEdge ? '6 4' : undefined}
-                initial={{ pathLength: edge.isBackEdge ? 1 : 0, opacity: 0 }}
-                animate={{ pathLength: 1, opacity: isHighlighted || edge.isBackEdge ? 1 : 0.78 }}
-                transition={{
-                  delay: edgeIdx * 0.02,
-                  duration: TOKENS.motion.slow,
-                  ease: TOKENS.motion.ease
-                }}
                 markerEnd={
                   isHighlighted || edge.isBackEdge
                     ? `url(#flow-arrow-lime-${markerSuffix})`
@@ -210,8 +183,8 @@ function FlowMapSvg({
                     textAnchor="middle"
                     dominantBaseline="middle"
                     fill={edge.isBackEdge || isHighlighted ? '#CDF25A' : '#F1EDE0'}
-                    fontFamily={TOKENS.fonts.mono}
-                    fontSize={TOKENS.fontSize.label}
+                    fontFamily='"IBM Plex Mono", ui-monospace, monospace'
+                    fontSize="10"
                   >
                     {edgeLabel}
                   </text>
@@ -222,23 +195,19 @@ function FlowMapSvg({
         });
       })()}
 
-      {graph.nodes.map((node, nodeIdx) => {
+      {graph.nodes.map((node) => {
         const key = `${layerTag}::${node.id}`;
         const isSelected = selectedBlockKey === key;
         const isDotHere = travelDotPos?.id === node.id;
         const fill = isSelected ? '#CDF25A' : '#F7F4EA';
-        const subText = node.friendlySubtitle || node.plainTitle;
+        const subText =
+          node.kind === 'block'
+            ? `${node.shortLabel} · ${node.instructionCount} ${node.instructionCount === 1 ? 'step' : 'steps'}`
+            : node.shortLabel;
 
         return (
-          <motion.g
+          <g
             key={key}
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            transition={{
-              delay: nodeIdx * 0.03,
-              duration: TOKENS.motion.medium,
-              ease: TOKENS.motion.ease
-            }}
             transform={`translate(${node.x - node.width / 2}, ${node.y - node.height / 2})`}
             style={{ cursor: 'pointer' }}
             onClick={(e) => {
@@ -254,29 +223,14 @@ function FlowMapSvg({
               stroke={isDotHere ? '#CDF25A' : isSelected ? '#111A14' : '#0F2B21'}
               strokeWidth={isDotHere ? 3 : isSelected ? 2.5 : 1.5}
             />
-            {node.kind === 'block' && (() => {
-              const matchedLines = matchBlockToSourceLines(node, sourceCode);
-              const primaryLine = matchedLines[0] || Number(String(node.id).replace(/\D/g, '')) || 1;
-              const tone = getLineIdentity(primaryLine);
-              return (
-                <rect
-                  x={2}
-                  y={6}
-                  width={4}
-                  height={Math.max(12, node.height - 12)}
-                  rx={2}
-                  fill={tone.hex}
-                />
-              );
-            })()}
             <text
               x={node.width / 2}
-              y={node.height / 2 - 9}
+              y={node.height / 2 - 8}
               textAnchor="middle"
               dominantBaseline="middle"
               fill="#111A14"
-              fontFamily={TOKENS.fonts.sans}
-              fontSize={TOKENS.fontSize.small}
+              fontFamily='"Inter Tight", system-ui, sans-serif'
+              fontSize="15"
               fontWeight="600"
             >
               {node.plainTitle}
@@ -287,12 +241,12 @@ function FlowMapSvg({
               textAnchor="middle"
               dominantBaseline="middle"
               fill="#55635A"
-              fontFamily={TOKENS.fonts.mono}
-              fontSize={TOKENS.fontSize.label}
+              fontFamily='"IBM Plex Mono", ui-monospace, monospace'
+              fontSize="11.5"
             >
               {subText}
             </text>
-          </motion.g>
+          </g>
         );
       })}
 
@@ -305,13 +259,9 @@ function FlowMapSvg({
           fill="#CDF25A"
           stroke="#0F2B21"
           strokeWidth={2}
-          style={{
-            transition:
-              'cx 360ms cubic-bezier(0.2, 0.8, 0.2, 1), cy 360ms cubic-bezier(0.2, 0.8, 0.2, 1)'
-          }}
+          style={{ transition: 'cx 0.45s ease-out, cy 0.45s ease-out' }}
         />
       )}
-      </g>
     </svg>
   );
 }
@@ -356,7 +306,7 @@ export function GraphTab({ code, lang, optLevel, compileResult, loading, onHighl
   const [selectedFn, setSelectedFn] = useState('');
   const [o0Result, setO0Result] = useState(null);
   const [o3PreviewResult, setO3PreviewResult] = useState(null);
-  const [viewMode, setViewMode] = useState(optLevel === 'O0' ? 'before' : 'both');
+  const [compareO3InO0, setCompareO3InO0] = useState(false);
   const [loadingO0, setLoadingO0] = useState(false);
   const [loadingO3Preview, setLoadingO3Preview] = useState(false);
   const [selectedBlock, setSelectedBlock] = useState(null);
@@ -364,20 +314,13 @@ export function GraphTab({ code, lang, optLevel, compileResult, loading, onHighl
   const [roadPlaying, setRoadPlaying] = useState(true);
   const [travelIdx, setTravelIdx] = useState(0);
 
-  useEffect(() => {
-    setViewMode(optLevel === 'O0' ? 'before' : 'both');
-  }, [optLevel]);
-
-  const compareO3InO0 = optLevel === 'O0' && viewMode !== 'before';
-
   const prefersReduced =
     typeof window !== 'undefined' &&
     window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
   const effectiveFn = useMemo(() => {
     if (fnNames.length === 0) return '';
-    if (selectedFn && fnNames.includes(selectedFn)) return selectedFn;
-    return fnNames.includes('main') ? 'main' : fnNames[0];
+    return selectedFn && fnNames.includes(selectedFn) ? selectedFn : fnNames[0];
   }, [fnNames, selectedFn]);
 
   useEffect(() => {
@@ -442,7 +385,7 @@ export function GraphTab({ code, lang, optLevel, compileResult, loading, onHighl
     if (!activeGraph?.nodes?.length) return;
     const picked =
       activeGraph.nodes.find((n) => n.plainTitle === 'CHECK') ||
-      activeGraph.nodes.find((n) => n.plainTitle === 'REPEAT') ||
+      activeGraph.nodes.find((n) => n.plainTitle === 'LOOP BODY') ||
       activeGraph.nodes.find((n) => n.plainTitle === 'RETURN') ||
       activeGraph.nodes.find((n) => n.kind === 'block') ||
       activeGraph.nodes[0];
@@ -490,7 +433,7 @@ export function GraphTab({ code, lang, optLevel, compileResult, loading, onHighl
     return (
       <section aria-label="Program flow map" className="tile-cream border-l-4 border-l-[#C9573B] p-6">
         <p className="mono-label text-[#111A14]">Cannot draw Flow map yet</p>
-        <p className="mt-2 font-sans text-body text-[#55635A]">
+        <p className="mt-2 font-sans text-base text-[#55635A]">
           Fix the compile error in your code first, then GCC will generate the flow steps for each function.
         </p>
       </section>
@@ -500,8 +443,8 @@ export function GraphTab({ code, lang, optLevel, compileResult, loading, onHighl
   if (!cfg || fnNames.length === 0 || !activeGraph) {
     return (
       <section aria-label="Program flow map" className="tile-cream p-10 text-center">
-        <p className="font-serif text-h2 text-[#111A14]">Flow map unavailable for this code.</p>
-        <p className="mt-2 font-sans text-body text-[#55635A]">
+        <p className="font-serif text-2xl text-[#111A14]">Flow map unavailable for this code.</p>
+        <p className="mt-2 font-sans text-base text-[#55635A]">
           GCC did not emit basic-block flow data for this snippet. Try compiling one of the built-in examples.
         </p>
       </section>
@@ -510,36 +453,6 @@ export function GraphTab({ code, lang, optLevel, compileResult, loading, onHighl
 
   const loopWord = activeGraph.loopCount === 1 ? 'loop' : 'loops';
   const decisionWord = activeGraph.decisionCount === 1 ? 'decision' : 'decisions';
-
-  const compareGraph =
-    optLevel === 'O0' ? (compareO3InO0 ? o3PreviewGraph : null) : o0Graph;
-  const o0TotalLoops = o0Result?.ok ? countLoopsInCfg(o0Result.cfg) : activeGraph.loopCount;
-  const activeTotalLoops = countLoopsInCfg(cfg);
-
-  let twoLevelCaption = `At -${optLevel}: ${activeGraph.loopCount} ${loopWord} and ${activeGraph.decisionCount} ${decisionWord} in ${effectiveFn}.`;
-  if (optLevel !== 'O0' && o0Graph) {
-    const o0LoopWord = o0Graph.loopCount === 1 ? 'loop' : 'loops';
-    const o0DecWord = o0Graph.decisionCount === 1 ? 'decision' : 'decisions';
-    let summaryNote = '';
-    if (o0Graph.loopCount > activeGraph.loopCount && activeGraph.loopCount === 0) {
-      summaryNote = ' GCC removed the loop.';
-    } else if (o0Graph.nodes.length > activeGraph.nodes.length) {
-      summaryNote = ` Steps dropped from ${o0Graph.nodes.length} to ${activeGraph.nodes.length}.`;
-    } else if (activeGraph.nodes.length > o0Graph.nodes.length) {
-      summaryNote = ` GCC expanded ${o0Graph.nodes.length} steps to ${activeGraph.nodes.length} for speed.`;
-    }
-    twoLevelCaption = `At -O0: ${o0Graph.loopCount} ${o0LoopWord} and ${o0Graph.decisionCount} ${o0DecWord}. At -${optLevel}: ${activeGraph.loopCount} ${loopWord} and ${activeGraph.decisionCount} ${decisionWord}.${summaryNote}`;
-  } else if (optLevel === 'O0' && compareGraph) {
-    const o3LoopWord = compareGraph.loopCount === 1 ? 'loop' : 'loops';
-    const o3DecWord = compareGraph.decisionCount === 1 ? 'decision' : 'decisions';
-    const removedNote =
-      activeGraph.loopCount > compareGraph.loopCount && compareGraph.loopCount === 0
-        ? ' GCC removed the loop.'
-        : '';
-    twoLevelCaption = `At -O0: ${activeGraph.loopCount} ${loopWord} and ${activeGraph.decisionCount} ${decisionWord}. At -O3: ${compareGraph.loopCount} ${o3LoopWord} and ${compareGraph.decisionCount} ${o3DecWord}.${removedNote}`;
-  } else if (fnNames.length > 1 && o0TotalLoops !== activeTotalLoops) {
-    twoLevelCaption += ` (${activeTotalLoops} program loops total).`;
-  }
 
   const activeDot =
     !prefersReduced && travelPathActive.length > 0
@@ -559,45 +472,36 @@ export function GraphTab({ code, lang, optLevel, compileResult, loading, onHighl
 
   return (
     <section aria-label="Program flow map" className="space-y-6">
-      <div className="tile-cream flex flex-wrap items-center justify-between gap-4 px-5 py-3.5">
-        <span className="mono-label text-[#4A5A50]">Control flow</span>
+      {/* Plain-English Legend Sage Tile */}
+      <div className="tile-sage flex flex-wrap items-center justify-between gap-4 px-6 py-5">
+        <div className="max-w-3xl">
+          <span className="mono-label text-[#55635A]">Flow Map · Control Flow</span>
+          <p className="mt-1 font-serif text-2xl text-[#111A14]">
+            <JargonText text="Each box is a step. Arrows show where the program can go next. An arrow pointing back up means a loop." />
+          </p>
+        </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div
-            role="group"
-            aria-label="Flow map comparison mode"
-            className="inline-flex rounded-[10px] border hairline-cream bg-[#F1EDE0] p-0.5 font-mono text-label"
-          >
-            {[
-              { id: 'before', label: 'Before' },
-              { id: 'after', label: 'After' },
-              { id: 'both', label: 'Both' }
-            ].map((m) => {
-              const selected = viewMode === m.id;
-              return (
-                <button
-                  key={m.id}
-                  type="button"
-                  aria-pressed={selected}
-                  onClick={() => setViewMode(m.id)}
-                  className={`rounded-[8px] px-3 py-1 transition-colors ${
-                    selected
-                      ? 'bg-[#0F2B21] text-[#CDF25A]'
-                      : 'text-[#4A5A50] hover:text-[#111A14]'
-                  }`}
-                >
-                  {m.label}
-                </button>
-              );
-            })}
-          </div>
+          {optLevel === 'O0' && (
+            <button
+              type="button"
+              onClick={() => setCompareO3InO0((v) => !v)}
+              className={`rounded-[10px] border px-3.5 py-2 font-mono text-xs transition-colors ${
+                compareO3InO0
+                  ? 'border-[#0F2B21] bg-[#0F2B21] text-[#CDF25A]'
+                  : 'border-[#C5CCB6] bg-[#F7F4EA] text-[#111A14] hover:bg-[#F1EDE0]'
+              }`}
+            >
+              {compareO3InO0 ? 'Hide -O3 compare' : 'Compare -O0 vs -O3'}
+            </button>
+          )}
 
           {!prefersReduced && (
             <>
               <button
                 type="button"
                 onClick={() => setRoadPlaying((v) => !v)}
-                className="rounded-[10px] border border-[#0F2B21] bg-[#0F2B21] px-3.5 py-2 font-mono text-label text-[#CDF25A] hover:bg-[#194032]"
+                className="rounded-[10px] border border-[#0F2B21] bg-[#0F2B21] px-3.5 py-2 font-mono text-xs text-[#CDF25A] hover:bg-[#194032]"
               >
                 {roadPlaying ? 'Pause dot' : 'Play dot'}
               </button>
@@ -607,7 +511,7 @@ export function GraphTab({ code, lang, optLevel, compileResult, loading, onHighl
                   setRoadPlaying(false);
                   setTravelIdx((v) => v + 1);
                 }}
-                className="rounded-[10px] border hairline-sage bg-[#F7F4EA] px-3 py-2 font-mono text-label text-[#111A14] hover:bg-[#F1EDE0]"
+                className="rounded-[10px] border hairline-sage bg-[#F7F4EA] px-3 py-2 font-mono text-xs text-[#111A14] hover:bg-[#F1EDE0]"
               >
                 Step dot
               </button>
@@ -615,221 +519,161 @@ export function GraphTab({ code, lang, optLevel, compileResult, loading, onHighl
           )}
 
           {fnNames.length > 1 && (
-            <div
-              role="tablist"
-              aria-label="Choose function flow map"
-              className="inline-flex flex-wrap items-center gap-1 rounded-[10px] border hairline-sage bg-[#F7F4EA] p-1"
-            >
-              {fnNames.map((fn) => {
-                const isActive = fn === effectiveFn;
-                return (
-                  <button
-                    key={fn}
-                    role="tab"
-                    type="button"
-                    aria-selected={isActive}
-                    onClick={() => {
-                      setSelectedFn(fn);
-                      setSelectedBlock(null);
-                      setTravelIdx(0);
-                    }}
-                    className={`rounded-[8px] px-3 py-1 font-mono text-label transition-colors ${
-                      isActive
-                        ? 'bg-[#0F2B21] text-[#CDF25A]'
-                        : 'text-[#55635A] hover:bg-[#F1EDE0] hover:text-[#111A14]'
-                    }`}
-                  >
-                    {fn}()
-                  </button>
-                );
-              })}
-            </div>
+            <label className="flex items-center gap-2">
+              <span className="mono-label text-[#55635A]">Function</span>
+              <select
+                aria-label="Select function"
+                value={effectiveFn}
+                title={effectiveFn}
+                onChange={(e) => {
+                  setSelectedFn(e.target.value);
+                  setSelectedBlock(null);
+                  setTravelIdx(0);
+                }}
+                className="max-w-[240px] truncate rounded-[10px] border hairline-sage bg-[#F7F4EA] px-3 py-2 font-mono text-xs text-[#111A14]"
+              >
+                {fnNames.map((fn) => (
+                  <option key={fn} value={fn}>
+                    {fn}
+                  </option>
+                ))}
+              </select>
+            </label>
           )}
         </div>
       </div>
 
-      <p className="sr-only">
-        {`Flow map for ${effectiveFn}: ${twoLevelCaption}`}
-      </p>
+      {/* Caption comparing O0 vs selected optimization level */}
+      {optLevel !== 'O0' && (
+        <div className="tile-cream flex flex-wrap items-center justify-between gap-2 px-6 py-3.5">
+          <span className="font-sans text-base font-medium text-[#111A14]">
+            {loadingO0
+              ? 'Loading the -O0 baseline map for comparison...'
+              : o0Graph
+                ? o0Graph.nodes.length > activeGraph.nodes.length
+                  ? `At -O0 there are ${o0Graph.nodes.length} steps. At -${optLevel} GCC reduced them to ${activeGraph.nodes.length}.`
+                  : o0Graph.nodes.length < activeGraph.nodes.length
+                    ? `At -O0 there are ${o0Graph.nodes.length} steps. At -${optLevel} GCC expanded them to ${activeGraph.nodes.length} for speed.`
+                    : `Both -O0 and -${optLevel} have ${activeGraph.nodes.length} steps.`
+                : `At -${optLevel} there are ${activeGraph.nodes.length} steps.`}
+          </span>
+          <span className="mono-label text-[#55635A]">Click any box to inspect it</span>
+        </div>
+      )}
 
+      {/* Flow Map Canvas(es) + Side Inspector */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         <div className="space-y-4 lg:col-span-8">
-          {(() => {
-            const leftCmp = optLevel === 'O0' ? activeGraph : o0Graph;
-            const rightCmp = optLevel === 'O0' ? o3PreviewGraph : activeGraph;
-            const sharedW = Math.max(leftCmp?.width || 0, rightCmp?.width || 0, activeGraph.width || 440);
-            const sharedH = Math.max(leftCmp?.height || 0, rightCmp?.height || 0, activeGraph.height || 380);
-
-            if (viewMode === 'before') {
-              return (
-                <div className="tile-cream p-4">
-                  <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                    <span className="mono-label text-[#55635A]">
-                      {effectiveFn}() at -O0 ({(optLevel === 'O0' ? activeGraph : o0Graph)?.nodes.length ?? 0} steps)
+          {optLevel === 'O0' && !compareO3InO0 ? (
+            <div className="tile-cream p-4">
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <span className="mono-label text-[#55635A]">
+                  {effectiveFn} at -O0 ({activeGraph.nodes.length} steps)
+                </span>
+                <div className="flex items-center gap-3">
+                  {currentDotNode && (
+                    <span className="tag-chip border hairline-cream bg-[#F1EDE0] text-[#111A14]">
+                      Dot at: {currentDotNode.plainTitle}
                     </span>
-                    <div className="flex items-center gap-3">
-                      {currentDotNode && (
-                        <span className="tag-chip border hairline-cream bg-[#F1EDE0] text-[#111A14]">
-                          Dot at: {currentDotNode.plainTitle}
-                        </span>
-                      )}
-                      <span className="mono-label text-[#55635A]">Dashed lime arrow = loop</span>
-                    </div>
-                  </div>
-                  {optLevel !== 'O0' && loadingO0 ? (
-                    <div className="h-64 animate-pulse rounded-[12px] bg-[#E6E0CE]" />
-                  ) : (
-                    <FlowMapSvg
-                      graph={optLevel === 'O0' ? activeGraph : o0Graph}
-                      layerTag="O0"
-                      sourceCode={code}
-                      selectedBlockKey={selectedBlock?.key || null}
-                      onSelectBlock={setSelectedBlock}
-                      markerSuffix="single-o0"
-                      travelDotPos={optLevel === 'O0' ? activeDot : o0Dot}
-                    />
                   )}
+                  <span className="mono-label text-[#55635A]">Dashed lime arrow = loop</span>
                 </div>
-              );
-            }
-
-            if (viewMode === 'after') {
-              const afterGraph = optLevel === 'O0' ? o3PreviewGraph : activeGraph;
-              const afterTag = optLevel === 'O0' ? 'O3' : optLevel;
-              return (
-                <div className="tile-cream p-4">
-                  <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                    <span className="mono-label text-[#111A14]">
-                      {effectiveFn}() at -{afterTag} ({afterGraph?.nodes.length ?? '...'} steps)
-                    </span>
-                    {currentDotNode && (
-                      <span className="tag-chip border hairline-cream bg-[#F1EDE0] text-[#111A14]">
-                        Dot at: {currentDotNode.plainTitle}
-                      </span>
-                    )}
-                  </div>
-                  {optLevel === 'O0' && loadingO3Preview ? (
-                    <div className="h-64 animate-pulse rounded-[12px] bg-[#E6E0CE]" />
-                  ) : (
-                    <FlowMapSvg
-                      graph={afterGraph}
-                      layerTag={afterTag}
-                      sourceCode={code}
-                      selectedBlockKey={selectedBlock?.key || null}
-                      onSelectBlock={setSelectedBlock}
-                      markerSuffix="single-after"
-                      travelDotPos={optLevel === 'O0' ? o3PreviewDot : activeDot}
-                    />
-                  )}
+              </div>
+              <FlowMapSvg
+                graph={activeGraph}
+                layerTag="O0"
+                selectedBlockKey={selectedBlock?.key || null}
+                onSelectBlock={setSelectedBlock}
+                markerSuffix="single"
+                travelDotPos={activeDot}
+              />
+            </div>
+          ) : optLevel === 'O0' && compareO3InO0 ? (
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              <div className="tile-cream p-4">
+                <div className="mb-3 flex items-center justify-between">
+                  <span className="mono-label text-[#55635A]">Without optimization (-O0)</span>
+                  <span className="tag-chip border hairline-cream text-[#55635A]">
+                    {activeGraph.nodes.length} steps
+                  </span>
                 </div>
-              );
-            }
+                <FlowMapSvg
+                  graph={activeGraph}
+                  layerTag="O0"
+                  selectedBlockKey={selectedBlock?.key || null}
+                  onSelectBlock={setSelectedBlock}
+                  markerSuffix="left"
+                  travelDotPos={activeDot}
+                />
+              </div>
 
-            if (optLevel === 'O0') {
-              return (
-                <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                  <div className="tile-cream flex flex-col p-4">
-                    <div className="mb-3 flex items-center justify-between">
-                      <span className="mono-label text-[#55635A]">Without optimization (-O0)</span>
-                      <span className="tag-chip border hairline-cream text-[#55635A]">
-                        {activeGraph.nodes.length} steps
-                      </span>
-                    </div>
-                    <FlowMapSvg
-                      graph={activeGraph}
-                      layerTag="O0"
-                      sourceCode={code}
-                      selectedBlockKey={selectedBlock?.key || null}
-                      onSelectBlock={setSelectedBlock}
-                      markerSuffix="left"
-                      travelDotPos={activeDot}
-                      sharedWidth={sharedW}
-                      sharedHeight={sharedH}
-                    />
-                  </div>
-
-                  <div className="tile-cream flex flex-col p-4">
-                    <div className="mb-3 flex items-center justify-between">
-                      <span className="mono-label text-[#111A14]">Optimized (-O3)</span>
-                      <span className="tag-chip border border-[#0F2B21] bg-[#0F2B21] text-[#CDF25A]">
-                        {o3PreviewGraph ? `${o3PreviewGraph.nodes.length} steps` : '...'}
-                      </span>
-                    </div>
-                    {loadingO3Preview ? (
-                      <div className="h-64 animate-pulse rounded-[12px] bg-[#E6E0CE]" />
-                    ) : (
-                      <FlowMapSvg
-                        graph={o3PreviewGraph}
-                        layerTag="O3"
-                        sourceCode={code}
-                        selectedBlockKey={selectedBlock?.key || null}
-                        onSelectBlock={setSelectedBlock}
-                        markerSuffix="right"
-                        travelDotPos={o3PreviewDot}
-                        sharedWidth={sharedW}
-                        sharedHeight={sharedH}
-                      />
-                    )}
-                  </div>
+              <div className="tile-cream p-4">
+                <div className="mb-3 flex items-center justify-between">
+                  <span className="mono-label text-[#111A14]">Optimized (-O3)</span>
+                  <span className="tag-chip border border-[#0F2B21] bg-[#0F2B21] text-[#CDF25A]">
+                    {o3PreviewGraph ? `${o3PreviewGraph.nodes.length} steps` : '...'}
+                  </span>
                 </div>
-              );
-            }
-
-            return (
-              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                <div className="tile-cream flex flex-col p-4">
-                  <div className="mb-3 flex items-center justify-between">
-                    <span className="mono-label text-[#55635A]">Without optimization (-O0)</span>
-                    <span className="tag-chip border hairline-cream text-[#55635A]">
-                      {o0Graph ? `${o0Graph.nodes.length} steps` : '...'}
-                    </span>
-                  </div>
-                  {loadingO0 ? (
-                    <div className="h-64 animate-pulse rounded-[12px] bg-[#E6E0CE]" />
-                  ) : (
-                    <FlowMapSvg
-                      graph={o0Graph}
-                      layerTag="O0"
-                      sourceCode={code}
-                      selectedBlockKey={selectedBlock?.key || null}
-                      onSelectBlock={setSelectedBlock}
-                      markerSuffix="left"
-                      travelDotPos={o0Dot}
-                      sharedWidth={sharedW}
-                      sharedHeight={sharedH}
-                    />
-                  )}
-                </div>
-
-                <div className="tile-cream flex flex-col p-4">
-                  <div className="mb-3 flex items-center justify-between">
-                    <span className="mono-label text-[#111A14]">Current (-{optLevel})</span>
-                    <span className="tag-chip border border-[#0F2B21] bg-[#0F2B21] text-[#CDF25A]">
-                      {activeGraph.nodes.length} steps
-                    </span>
-                  </div>
+                {loadingO3Preview ? (
+                  <div className="h-64 animate-pulse rounded-[12px] bg-[#E6E0CE]" />
+                ) : (
                   <FlowMapSvg
-                    graph={activeGraph}
-                    layerTag={optLevel}
-                    sourceCode={code}
+                    graph={o3PreviewGraph}
+                    layerTag="O3"
                     selectedBlockKey={selectedBlock?.key || null}
                     onSelectBlock={setSelectedBlock}
                     markerSuffix="right"
-                    travelDotPos={activeDot}
-                    sharedWidth={sharedW}
-                    sharedHeight={sharedH}
+                    travelDotPos={o3PreviewDot}
                   />
-                </div>
+                )}
               </div>
-            );
-          })()}
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              <div className="tile-cream p-4">
+                <div className="mb-3 flex items-center justify-between">
+                  <span className="mono-label text-[#55635A]">Without optimization (-O0)</span>
+                  <span className="tag-chip border hairline-cream text-[#55635A]">
+                    {o0Graph ? `${o0Graph.nodes.length} steps` : '...'}
+                  </span>
+                </div>
+                {loadingO0 ? (
+                  <div className="h-64 animate-pulse rounded-[12px] bg-[#E6E0CE]" />
+                ) : (
+                  <FlowMapSvg
+                    graph={o0Graph}
+                    layerTag="O0"
+                    selectedBlockKey={selectedBlock?.key || null}
+                    onSelectBlock={setSelectedBlock}
+                    markerSuffix="left"
+                    travelDotPos={o0Dot}
+                  />
+                )}
+              </div>
+
+              <div className="tile-cream p-4">
+                <div className="mb-3 flex items-center justify-between">
+                  <span className="mono-label text-[#111A14]">Current (-{optLevel})</span>
+                  <span className="tag-chip border border-[#0F2B21] bg-[#0F2B21] text-[#CDF25A]">
+                    {activeGraph.nodes.length} steps
+                  </span>
+                </div>
+                <FlowMapSvg
+                  graph={activeGraph}
+                  layerTag={optLevel}
+                  selectedBlockKey={selectedBlock?.key || null}
+                  onSelectBlock={setSelectedBlock}
+                  markerSuffix="right"
+                  travelDotPos={activeDot}
+                />
+              </div>
+            </div>
+          )}
 
           <div className="tile-cream px-5 py-3.5">
-            <p className="font-sans text-body text-[#111A14]">
-              {twoLevelCaption}
-            </p>
-            <p className="mt-1 font-mono text-label text-[#4A5A50]">
-              Boxes = step sequences · Solid arrow = next step (yes / no) · Dashed arrow = repeat loop
+            <p className="font-sans text-base text-[#111A14]">
+              This program has <strong>{activeGraph.loopCount}</strong> {loopWord} and{' '}
+              <strong>{activeGraph.decisionCount}</strong> {decisionWord} (at -{optLevel}).
             </p>
           </div>
         </div>
@@ -840,68 +684,46 @@ export function GraphTab({ code, lang, optLevel, compileResult, loading, onHighl
           className="tile-cream flex flex-col overflow-hidden lg:col-span-4"
         >
           <div className="border-b hairline-cream px-5 py-4">
-            <span className="mono-label text-[#4A5A50]">Inspector</span>
-            <h3 className="mt-1 flex flex-wrap items-baseline gap-2 font-serif text-h2 text-[#111A14]">
-              <span>{selectedBlock ? selectedBlock.node.plainTitle : 'Click a box'}</span>
-              {selectedBlock && selectedBlock.node.shortLabel && (
-                <span className="font-mono text-label text-[#4A5A50]">
-                  {selectedBlock.node.shortLabel.replace(/^BB\s+(\d+)$/i, 'Step $1')}
-                </span>
-              )}
+            <span className="mono-label text-[#55635A]">Inspector · Selected Step</span>
+            <h3 className="mt-1 font-serif text-2xl text-[#111A14]">
+              {selectedBlock
+                ? `${selectedBlock.node.plainTitle} (${selectedBlock.node.shortLabel})`
+                : 'Click a box'}
             </h3>
             {selectedBlock && (
-              <p className="mt-1.5 font-sans text-body text-[#55635A]">
+              <p className="mt-1.5 font-sans text-base text-[#55635A]">
                 {selectedBlock.node.plainSummary}
               </p>
             )}
           </div>
 
           {selectedBlock ? (
-            <div className="flex-1 overflow-x-auto p-5">
+            <div className="code-scroll flex-1 overflow-auto p-5">
               <div className="flex items-center justify-between gap-2">
-                <span className="mono-label text-[#4A5A50]">
-                  Steps · −{selectedBlock.layer}
+                <span className="mono-label text-[#55635A]">
+                  Steps inside this box (-{selectedBlock.layer}):
                 </span>
-                <div
-                  role="group"
-                  aria-label="Inspector view"
-                  className="inline-flex rounded-[8px] border hairline-cream bg-[#F1EDE0] p-0.5 font-mono text-label"
+                <button
+                  type="button"
+                  onClick={() => setShowRawInspector((v) => !v)}
+                  className="rounded-[8px] border hairline-cream bg-[#F1EDE0] px-2.5 py-1 font-mono text-[11px] text-[#55635A] hover:text-[#111A14]"
                 >
-                  <button
-                    type="button"
-                    aria-pressed={!showRawInspector}
-                    onClick={() => setShowRawInspector(false)}
-                    className={`rounded-[6px] px-2 py-0.5 ${
-                      !showRawInspector ? 'bg-[#0F2B21] text-[#CDF25A]' : 'text-[#4A5A50]'
-                    }`}
-                  >
-                    Guide
-                  </button>
-                  <button
-                    type="button"
-                    aria-pressed={showRawInspector}
-                    onClick={() => setShowRawInspector(true)}
-                    className={`rounded-[6px] px-2 py-0.5 ${
-                      showRawInspector ? 'bg-[#0F2B21] text-[#CDF25A]' : 'text-[#4A5A50]'
-                    }`}
-                  >
-                    Raw
-                  </button>
-                </div>
+                  {showRawInspector ? 'Simple view' : 'Raw GIMPLE'}
+                </button>
               </div>
-              <pre className="mt-3 whitespace-pre-wrap font-mono text-code leading-relaxed text-[#111A14]">
+              <pre className="mt-3 whitespace-pre-wrap font-mono text-[13px] leading-relaxed text-[#111A14]">
                 {(showRawInspector
                   ? selectedBlock.node.lines
-                  : selectedBlock.node.lines.map(cleanGimpleLine).filter(Boolean)
+                  : selectedBlock.node.lines.map(cleanGimpleLine)
                 ).join('\n')}
               </pre>
             </div>
           ) : (
             <div className="flex flex-1 flex-col justify-center p-6 text-center">
-              <p className="font-serif text-h3 text-[#111A14]">
+              <p className="font-serif text-xl text-[#111A14]">
                 Pick any box on the Flow map.
               </p>
-              <p className="mt-2 font-sans text-body text-[#55635A]">
+              <p className="mt-2 font-sans text-base text-[#55635A]">
                 You will see the exact steps inside that box and what role it plays in your program.
               </p>
             </div>

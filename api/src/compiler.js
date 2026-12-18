@@ -3,66 +3,12 @@ import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { sanitizeDumpLine, sanitizeDumpText } from './sanitizer.js';
 
 const MAX_CODE_BYTES = 50 * 1024;
-const MAX_STAGE_OUTPUT_BYTES = 200 * 1024;
 const COMPILE_TIMEOUT_MS = 10_000;
-const MAX_CONCURRENT_COMPILES = 4;
-const CONCURRENCY_QUEUE_MS = 5_000;
 const VALID_LANGS = new Set(['c', 'cpp']);
 const VALID_OPT_LEVELS = new Set(['O0', 'O1', 'O2', 'O3', 'Os']);
 const EXCLUDED_PASS_NAMES = new Set(['tu', 'class', 'statistics']);
-
-let activeCompileJobs = 0;
-const compileWaitQueue = [];
-
-function acquireCompileSlot(timeoutMs = CONCURRENCY_QUEUE_MS) {
-  if (activeCompileJobs < MAX_CONCURRENT_COMPILES) {
-    activeCompileJobs += 1;
-    let released = false;
-    return Promise.resolve(() => {
-      if (released) return;
-      released = true;
-      activeCompileJobs = Math.max(0, activeCompileJobs - 1);
-      const nextWaiter = compileWaitQueue.shift();
-      if (nextWaiter) nextWaiter.grant();
-    });
-  }
-
-  return new Promise((resolve, reject) => {
-    const entry = {
-      timer: null,
-      grant() {
-        clearTimeout(entry.timer);
-        activeCompileJobs += 1;
-        let released = false;
-        resolve(() => {
-          if (released) return;
-          released = true;
-          activeCompileJobs = Math.max(0, activeCompileJobs - 1);
-          const nextWaiter = compileWaitQueue.shift();
-          if (nextWaiter) nextWaiter.grant();
-        });
-      }
-    };
-    entry.timer = setTimeout(() => {
-      const idx = compileWaitQueue.indexOf(entry);
-      if (idx !== -1) compileWaitQueue.splice(idx, 1);
-      reject(new Error('COMPILER_BUSY'));
-    }, timeoutMs);
-    compileWaitQueue.push(entry);
-  });
-}
-
-function capStageOutput(text) {
-  if (typeof text !== 'string' || !text) return '';
-  if (Buffer.byteLength(text, 'utf8') <= MAX_STAGE_OUTPUT_BYTES) return text;
-  const truncated = Buffer.from(text, 'utf8')
-    .subarray(0, MAX_STAGE_OUTPUT_BYTES)
-    .toString('utf8');
-  return `${truncated}\n\n... Output shortened (exceeded 200KB limit) ...`;
-}
 
 class LruCache {
   constructor(maxEntries = 100) {
@@ -109,34 +55,18 @@ function normalizeText(text) {
 
 function sanitizePaths(text, tmpDir) {
   let out = normalizeText(text);
-  const dirs = [tmpDir, os.tmpdir(), process.env.GCC_BIN_DIR, process.cwd()];
-  const variants = new Set();
-  for (const d of dirs) {
-    if (!d) continue;
-    variants.add(d);
-    variants.add(d.replace(/\\/g, '/'));
-    variants.add(d.replace(/\//g, '\\'));
-  }
+  if (!tmpDir) return out;
+  const variants = new Set([
+    tmpDir,
+    tmpDir.replace(/\\/g, '/'),
+    tmpDir.replace(/\//g, '\\')
+  ]);
   for (const variant of variants) {
     if (!variant) continue;
     const escaped = variant.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    out = out.replace(new RegExp(`${escaped}[\\\\/]?`, 'gi'), '');
-  }
-  // Redact any remaining user home directory fragments cleanly to main.c prefix stripped
-  const userProfile = os.homedir();
-  if (userProfile && userProfile.length > 3) {
-    const escHome = userProfile.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    out = out.replace(new RegExp(`${escHome}[\\\\/][^:\\s\\n]*[\\\\/]`, 'gi'), '');
+    out = out.replace(new RegExp(escaped + '[\\\\/]?', 'gi'), '');
   }
   return out;
-}
-
-function stripCommentsAndContinuations(source) {
-  const joined = normalizeText(source).replace(/\\\n/g, '');
-  return joined.replace(
-    /("(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*')|\/\*[\s\S]*?\*\/|\/\/[^\n]*/g,
-    (_m, literal) => literal || ' '
-  );
 }
 
 export function validateInput({ code, lang, optLevel }) {
@@ -156,35 +86,15 @@ export function validateInput({ code, lang, optLevel }) {
     return 'Optimization level must be one of O0, O1, O2, O3, or Os.';
   }
 
-  const normalizedCode = stripCommentsAndContinuations(code);
-
-  if (/#\s*embed\b/i.test(normalizedCode) || /\b__has_embed\b/i.test(normalizedCode)) {
-    return 'Blocked unsafe directive: #embed and __has_embed are not permitted.';
-  }
-  if (/#\s*include_next\b/i.test(normalizedCode)) {
-    return 'Blocked unsafe directive: #include_next is not permitted.';
-  }
-  if (/#\s*import\b/i.test(normalizedCode)) {
-    return 'Blocked unsafe directive: #import is not permitted.';
-  }
-
-  if (
-    /\.(?:incbin|include)\b/i.test(normalizedCode) ||
-    /\\\.file\b/i.test(normalizedCode) ||
-    /(?:__asm__|asm)\b[\s\S]{0,400}?\.file\b/i.test(normalizedCode)
-  ) {
-    return 'Blocked unsafe assembly directive: .incbin, .include, and .file are not permitted.';
-  }
-
-  const includePattern = /^\s*#\s*include\s*[<"]([^>"]+)[>"]/gim;
+  const includePattern = /^\s*#\s*(?:include|include_next|import)\s*[<"]([^>"]+)[>"]/gm;
   let match;
-  while ((match = includePattern.exec(normalizedCode)) !== null) {
+  while ((match = includePattern.exec(code)) !== null) {
     const target = match[1].trim();
     if (
       target.startsWith('/') ||
       target.startsWith('\\') ||
       /^[a-zA-Z]:/.test(target) ||
-      target.split(/[\\/]/).includes('..')
+      target.includes('..')
     ) {
       return `Blocked unsafe #include path: "${target}". Absolute paths and ".." segments are not permitted.`;
     }
@@ -206,33 +116,12 @@ function buildChildEnv() {
   return env;
 }
 
-function killProcessTree(child) {
-  if (!child?.pid) return;
-  try {
-    if (process.platform === 'win32') {
-      spawn('taskkill', ['/PID', String(child.pid), '/T', '/F'], {
-        stdio: 'ignore',
-        windowsHide: true
-      });
-    } else {
-      try {
-        process.kill(-child.pid, 'SIGKILL');
-      } catch {
-        child.kill('SIGKILL');
-      }
-    }
-  } catch {
-    // Process already exited
-  }
-}
-
 function execCommand(cmd, args, cwd, timeoutMs = COMPILE_TIMEOUT_MS) {
   return new Promise((resolve) => {
     const child = spawn(cmd, args, {
       cwd,
       env: buildChildEnv(),
       stdio: ['ignore', 'pipe', 'pipe'],
-      detached: process.platform !== 'win32',
       windowsHide: true
     });
 
@@ -243,7 +132,11 @@ function execCommand(cmd, args, cwd, timeoutMs = COMPILE_TIMEOUT_MS) {
 
     const timer = setTimeout(() => {
       timedOut = true;
-      killProcessTree(child);
+      try {
+        child.kill('SIGKILL');
+      } catch {
+        // Ignore if already exited
+      }
     }, timeoutMs);
 
     child.stdout.on('data', (chunk) => stdoutChunks.push(chunk));
@@ -409,12 +302,41 @@ function trimGimple(text) {
     return labelMap.get(id);
   };
 
-  // Pre-rename <D.NNNN> labels sequentially so they remain readable label_1/label_2
-  const preRenamed = lines
-    .map((raw) => raw.replace(/<D\.(\d+)>/g, (_, id) => getLabelName(id)))
-    .join('\n');
+  const out = [];
+  let braceDepth = 0;
 
-  return sanitizeDumpText(preRenamed, { beginner: true });
+  for (const rawLine of lines) {
+    let line = rawLine
+      .replace(/\s*\[local count:\s*\d+\]/gi, '')
+      .replace(/\s*\[INV\]/g, '')
+      .replace(/\s*\[[\d.]+%\]/g, '');
+    const t = line.trim();
+
+    if (t.startsWith(';;')) continue;
+    if (/^#\s*DEBUG\b/i.test(t)) continue;
+    if (/^\/\/\s*predicted\b/i.test(t)) continue;
+
+    // GCC .original sometimes emits a stray `return 0;` at braceDepth 0 after `}`
+    if (braceDepth === 0 && /^return\s+0\s*;\s*$/.test(t)) continue;
+
+    for (const ch of t) {
+      if (ch === '{') braceDepth += 1;
+      else if (ch === '}') braceDepth = Math.max(0, braceDepth - 1);
+    }
+
+    // Rename compiler-generated <D.2975> labels to label_1, label_2, ...
+    line = line.replace(/<D\.(\d+)>/g, (_, id) => getLabelName(id));
+    // Collapse consecutive duplicate statements (e.g. BIND_EXPR + DECL_EXPR in .original)
+    const cleanTrimmed = line.trim();
+    const prevNonEmpty = [...out].reverse().find((l) => l.trim().length > 0);
+    if (cleanTrimmed && prevNonEmpty && prevNonEmpty.trim() === cleanTrimmed && !/^[\{\}]$/.test(cleanTrimmed)) {
+      continue;
+    }
+
+    if (!cleanTrimmed && out.length > 0 && out[out.length - 1] === '') continue;
+    out.push(line);
+  }
+  return out.join('\n').trim();
 }
 
 function trimRtl(text) {
@@ -457,13 +379,8 @@ function trimRtl(text) {
       continue;
     }
 
-    const cleaned = line
-      .replace(/<bb\s+\d+>\s*(?:\[[^\]]*\])?\s*:?\s*/gi, '')
-      .replace(/\s*\[(?:local count|count|probability):\s*[^\]]*\]\s*:?/gi, '')
-      .replace(/\s*\[[\d.]+%\]/g, '');
-    if (!cleaned.trim() && out.length > 0 && out[out.length - 1] === '') continue;
-    if (!cleaned.trim() && t) continue;
-    out.push(cleaned.trimEnd());
+    if (!t && out.length > 0 && out[out.length - 1] === '') continue;
+    out.push(line);
   }
 
   return out.join('\n').trim();
@@ -627,7 +544,7 @@ export function buildCfgFromGimpleDump(gimpleText) {
       const lines = rawBody
         .split('\n')
         .map((l) => l.trim())
-        .filter((l) => l && !l.startsWith('//') && !/^<L\d+>:$/i.test(l) && sanitizeDumpLine(l, { beginner: false }).trim().length > 0);
+        .filter((l) => l && !l.startsWith('//') && !/^<L\d+>:$/i.test(l));
       return { num: b.num, lines };
     });
 
@@ -774,26 +691,13 @@ export async function compileCode({ code, lang, optLevel }) {
 
   const cached = compileCache.get(cacheKey);
   if (cached) {
-    return { ...cached, meta: { durationMs: 0, cached: true } };
+    return cached;
   }
 
   if (inFlightCompiles.has(cacheKey)) {
-    const res = await inFlightCompiles.get(cacheKey);
-    return { ...res, meta: { ...(res.meta || {}), cached: true } };
+    return inFlightCompiles.get(cacheKey);
   }
 
-  let releaseSlot;
-  try {
-    releaseSlot = await acquireCompileSlot();
-  } catch {
-    return {
-      ok: false,
-      errorCode: 'BUSY',
-      errors: 'Compiler server is busy helping other users right now. Please wait a moment and try again.'
-    };
-  }
-
-  const startMs = Date.now();
   const compilePromise = (async () => {
     const compiler = resolveTool(lang === 'cpp' ? 'g++' : 'gcc');
     const objdumpBin = resolveTool('objdump');
@@ -828,7 +732,6 @@ export async function compileCode({ code, lang, optLevel }) {
       if (preprocessRes.timedOut || asmRes.timedOut || objRes.timedOut) {
         return {
           ok: false,
-          errorCode: 'TIMEOUT',
           errors: 'Compilation timed out after 10 seconds.'
         };
       }
@@ -951,34 +854,26 @@ export async function compileCode({ code, lang, optLevel }) {
 
     const result = {
       ok: true,
-      preprocessed: capStageOutput(preprocessed),
-      preprocessedClean: capStageOutput(preprocessedClean),
-      gimple: capStageOutput(gimple),
-      gimpleClean: capStageOutput(trimGimple(gimple)),
-      optimized: capStageOutput(optimized),
-      optimizedClean: capStageOutput(trimGimple(optimized)),
-      rtl: capStageOutput(rtl),
-      rtlClean: capStageOutput(trimRtl(rtl)),
-      assembly: capStageOutput(assembly),
-      assemblyClean: capStageOutput(assemblyClean),
+      preprocessed,
+      preprocessedClean,
+      gimple,
+      gimpleClean: trimGimple(gimple),
+      optimized,
+      optimizedClean: trimGimple(optimized),
+      rtl,
+      rtlClean: trimRtl(rtl),
+      assembly,
+      assemblyClean,
       asmLineGroups,
-      disassembly: capStageOutput(disassembly),
-      disassemblyClean: capStageOutput(disassemblyClean),
-      disassemblyNoBytes: capStageOutput(disassemblyNoBytes),
-      passes: passes.map((p) => ({
-        ...p,
-        content: capStageOutput(p.content),
-        cleanContent: capStageOutput(p.cleanContent)
-      })),
+      disassembly,
+      disassemblyClean,
+      disassemblyNoBytes,
+      passes,
       cfg,
       stats: {
         asmInstructions,
         objectBytes: textBytes,
         textBytes
-      },
-      meta: {
-        durationMs: Date.now() - startMs,
-        cached: false
       },
       errors: ''
     };
@@ -986,7 +881,6 @@ export async function compileCode({ code, lang, optLevel }) {
     compileCache.set(cacheKey, result);
     return result;
     } finally {
-      releaseSlot?.();
       await fs.rm(tmpDir, { recursive: true, force: true }).catch(() => {});
     }
   })();

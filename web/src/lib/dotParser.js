@@ -1,5 +1,4 @@
 import dagre from 'dagre';
-import { sanitizeDumpLine } from './sanitizer.js';
 
 function unescapeDotLabel(raw) {
   const joined = raw.replace(/\\\n/g, '');
@@ -28,14 +27,12 @@ function unescapeDotLabel(raw) {
         if (inlineBb) bbHeader = `BB ${inlineBb[1]}`;
         continue;
       }
-      const inlineBbMatch = clean.match(/<bb\s+(\d+)>/i);
-      if (inlineBbMatch && /^<bb\s+\d+>/i.test(clean)) {
-        bbHeader = `BB ${inlineBbMatch[1]}`;
+      const bbMatch = clean.match(/^<bb\s+(\d+)>:?$/i);
+      if (bbMatch) {
+        bbHeader = `BB ${bbMatch[1]}`;
+        continue;
       }
-
-      const sanitized = sanitizeDumpLine(clean, { beginner: false }).trim();
-      if (!sanitized) continue;
-      lines.push(sanitized);
+      lines.push(clean);
     }
   }
 
@@ -79,39 +76,6 @@ function findDfsBackEdges(nodes, edges) {
   }
 
   return { backEdgeIds, loopHeaders };
-}
-
-function summarizeBlockSubtitle(node, isLoopBody, hasIf, branchesOut, hasReturn) {
-  const cleaned = (node.lines || [])
-    .map((l) => sanitizeDumpLine(l, { beginner: true }).trim())
-    .filter(Boolean);
-  const joined = cleaned.join(' ');
-
-  if (hasIf || branchesOut) {
-    const ifMatch = joined.match(/if\s*\(([^)]+)\)/);
-    if (ifMatch) {
-      const cond = ifMatch[1]
-        .replace(/<=/g, ' <= ')
-        .replace(/>=/g, ' >= ')
-        .replace(/\s+/g, ' ')
-        .trim();
-      return `Check: ${cond}?`;
-    }
-    return 'Pick which path to follow';
-  }
-  if (isLoopBody) {
-    const op = cleaned.find((l) => /[=+\-*/]/.test(l) && !/^jump\b|^if\b/.test(l));
-    if (op) return `Repeat: ${op.replace(/;$/, '').slice(0, 26)}`;
-    return 'Repeat steps inside loop';
-  }
-  if (hasReturn) {
-    const ret = cleaned.find((l) => /\breturn\b/.test(l));
-    if (ret) return `Send back: ${ret.replace(/^return\s+/, '').replace(/;$/, '').slice(0, 22)}`;
-    return 'Send back the answer';
-  }
-  const firstOp = cleaned.find((l) => l && !/^jump\b/.test(l));
-  if (firstOp) return firstOp.replace(/;$/, '').slice(0, 28);
-  return 'Move straight to next step';
 }
 
 export function parseDotCfg(dotText) {
@@ -192,16 +156,16 @@ export function parseDotCfg(dotText) {
   const g = new dagre.graphlib.Graph();
   g.setGraph({
     rankdir: 'TB',
-    nodesep: 52,
-    ranksep: 68,
-    marginx: 72,
-    marginy: 36
+    nodesep: 48,
+    ranksep: 64,
+    marginx: 32,
+    marginy: 32
   });
   g.setDefaultEdgeLabel(() => ({}));
 
   for (const node of nodes) {
-    const width = node.kind === 'block' ? 216 : 148;
-    const height = node.kind === 'block' ? 70 : 52;
+    const width = node.kind === 'block' ? 182 : 136;
+    const height = node.kind === 'block' ? 64 : 48;
     g.setNode(node.id, { width, height });
   }
 
@@ -253,9 +217,8 @@ export function parseDotCfg(dotText) {
     const hasIf = node.lines.some((l) => /\bif\s*\(/.test(l));
     const hasReturn = node.lines.some((l) => /\breturn\b/.test(l));
     const branchesOut = (outCount.get(node.id) || 0) > 1;
-    const isLoopBody = loopNodeIds.has(node.id) && !(hasIf || branchesOut);
 
-    let plainTitle = 'DO THE WORK';
+    let plainTitle = 'STEP';
     let plainSummary = 'Runs these operations straight through from top to bottom.';
 
     if (node.kind === 'entry') {
@@ -269,25 +232,17 @@ export function parseDotCfg(dotText) {
       plainSummary = 'Checks a condition and chooses which arrow to follow next.';
       decisionCount += 1;
     } else if (loopNodeIds.has(node.id)) {
-      plainTitle = 'REPEAT';
+      plainTitle = 'LOOP BODY';
       plainSummary = 'Part of a repeating loop; runs again while the check stays true.';
     } else if (hasReturn) {
       plainTitle = 'RETURN';
       plainSummary = 'Computes or hands back the final answer.';
     }
 
-    const friendlySubtitle =
-      node.kind === 'entry'
-        ? 'Function starts'
-        : node.kind === 'exit'
-          ? 'Function ends'
-          : summarizeBlockSubtitle(node, isLoopBody, hasIf, branchesOut, hasReturn);
-
     return {
       ...node,
       plainTitle,
-      plainSummary,
-      friendlySubtitle
+      plainSummary
     };
   });
 

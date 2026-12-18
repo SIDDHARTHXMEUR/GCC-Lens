@@ -42,46 +42,10 @@ export const GLOSSARY_TERMS = [
     definition: 'A straight run of steps with no jumps in the middle — one box on the Flow map.'
   },
   {
-    term: 'Loop',
-    aliases: ['loop', 'loops'],
-    underline: true,
-    definition: 'A section of code that repeats until a condition stops holding.'
-  },
-  {
-    term: 'Constant',
-    aliases: ['constant', 'constants'],
-    underline: true,
-    definition: 'A fixed number known ahead of time, allowing GCC to compute the answer during compiling.'
-  },
-  {
     term: 'Inline',
     aliases: ['inline', 'inlining', 'inlined'],
     underline: true,
     definition: 'Copying a small helper function directly into the spot where it is called to avoid jump overhead.'
-  },
-  {
-    term: 'Stack',
-    aliases: ['stack', 'call stack'],
-    underline: true,
-    definition: 'A temporary scratchpad area in memory where each function keeps its local variables while running.'
-  },
-  {
-    term: 'Branch',
-    aliases: ['branch', 'branches', 'decision'],
-    underline: true,
-    definition: 'A fork in the road (from an if-check or loop test) where the program can jump two ways.'
-  },
-  {
-    term: 'Dead code',
-    aliases: ['dead code', 'unused code'],
-    underline: true,
-    definition: 'Lines whose result is never used or can never run — GCC safely deletes them.'
-  },
-  {
-    term: 'Unrolling',
-    aliases: ['unrolling', 'unrolled', 'unroll'],
-    underline: true,
-    definition: 'Repeating a loop body multiple times in a row so the CPU spends less time checking the loop counter.'
   },
   {
     term: 'Macro',
@@ -94,6 +58,18 @@ export const GLOSSARY_TERMS = [
     aliases: ['optimization', 'optimizations', 'optimize', 'optimizes'],
     underline: false,
     definition: 'Compiler shortcuts that make your program faster or smaller without changing its answer.'
+  },
+  {
+    term: 'Loop',
+    aliases: ['loop', 'loops'],
+    underline: false,
+    definition: 'A section of code that repeats until a condition stops holding.'
+  },
+  {
+    term: 'Constant',
+    aliases: ['constant', 'constants'],
+    underline: false,
+    definition: 'A fixed number known ahead of time, allowing GCC to evaluate arithmetic during compilation.'
   },
   {
     term: 'Assembly',

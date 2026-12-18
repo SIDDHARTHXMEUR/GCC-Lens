@@ -4,7 +4,6 @@ import { compileCode } from '../../api/src/compiler.js';
 import { EXAMPLES } from '../src/data/examples.js';
 import { parseDotCfg } from '../src/lib/dotParser.js';
 import { analyzeSolvedInAdvance, countLoopsInCfg } from '../src/lib/analysis.js';
-import { sanitizeDumpText } from '../src/lib/sanitizer.js';
 import { runCInterpreter } from '../src/lib/cInterpreter.js';
 
 loadApiEnv();
@@ -15,26 +14,14 @@ const expectedO0Loops = {
   'bubble-sort': 2,
   'matrix-multiply': 3,
   'inlining-demo': 0,
-  'constant-folding': 0,
-  'dead-code-demo': 0,
-  'array-sum': 1,
-  'switch-demo': 0,
-  'struct-demo': 0,
-  'pointer-demo': 0,
-  'strlen-demo': 1
+  'constant-folding': 0
 };
 
-const errorExampleIds = new Set(['hello-typo', 'break-undeclared']);
-
 for (const ex of EXAMPLES) {
-  if (errorExampleIds.has(ex.id)) {
-    const errRes = await compileCode({ code: ex.code, lang: ex.lang, optLevel: 'O0' });
-    assert.equal(errRes.ok, false, `${ex.id} must fail compilation cleanly`);
-    assert.ok(errRes.errors.length > 0);
-    continue;
-  }
+  if (ex.id === 'hello-typo') continue;
 
   const sim = runCInterpreter(ex.code);
+  assert.equal(sim.supported, true, `${ex.id} interpreter must succeed`);
 
   const o0 = await compileCode({ code: ex.code, lang: ex.lang, optLevel: 'O0' });
   const o3 = await compileCode({ code: ex.code, lang: ex.lang, optLevel: 'O3' });
@@ -50,27 +37,16 @@ for (const ex of EXAMPLES) {
     `${ex.id} O0 loop count mismatch: expected ${expectedO0Loops[ex.id]}, got ${o0Loops}`
   );
 
-  // Verify Flow map & clean dumps contain zero leaked GCC block header fragments
-  for (const [label, res] of [['O0', o0], ['O3', o3]]) {
-    for (const dumpField of [res.gimpleClean, res.optimizedClean, res.rtlClean]) {
-      assert.ok(!/\[local count|\[probability|\b\d{4,}\]:/.test(dumpField), `${ex.id} ${label} leaked header fragment in dump`);
-      assert.ok(!/\bgoto\s*;/.test(dumpField), `${ex.id} ${label} contains stripped empty goto ;`);
-    }
-    if (ex.id === 'loop-sum' && label === 'O0') {
-      assert.match(res.optimizedClean, /\blabel_1:/, 'Loop sum at -O0 must keep distinct label_1');
-      assert.match(res.optimizedClean, /\blabel_2:/, 'Loop sum at -O0 must keep distinct label_2');
-    }
-    for (const pass of res.passes) {
-      const cleanedPass = sanitizeDumpText(pass.cleanContent || pass.content, { beginner: true });
-      assert.ok(!/\[local count|\[probability|\b\d{4,}\]:/.test(cleanedPass), `${ex.id} ${label} pass ${pass.name} leaked header fragment`);
-    }
-    for (const [fn, dot] of Object.entries(res.cfg)) {
-      const g = parseDotCfg(dot);
-      assert.equal(g.tooLarge, false, `${ex.id} ${label} ${fn} exceeded 40 blocks`);
-      assert.ok(g.nodes.length > 0, `${ex.id} ${label} ${fn} empty`);
-      const inspectorText = g.nodes.flatMap((n) => n.lines).join('\n');
-      assert.ok(!/\[local count|\[probability|\b\d{4,}\]:/.test(inspectorText), `${ex.id} ${label} ${fn} CFG inspector leaked fragment`);
-    }
+  // Verify Flow map renders (not tooLarge) for every function
+  for (const [fn, dot] of Object.entries(o0.cfg)) {
+    const g = parseDotCfg(dot);
+    assert.equal(g.tooLarge, false, `${ex.id} O0 ${fn} exceeded 40 blocks`);
+    assert.ok(g.nodes.length > 0, `${ex.id} O0 ${fn} empty`);
+  }
+  for (const [fn, dot] of Object.entries(o3.cfg)) {
+    const g = parseDotCfg(dot);
+    assert.equal(g.tooLarge, false, `${ex.id} O3 ${fn} exceeded 40 blocks`);
+    assert.ok(g.nodes.length > 0, `${ex.id} O3 ${fn} empty`);
   }
 
   const solvedO3 = analyzeSolvedInAdvance({ compileResult: o3, interpreterResult: sim });

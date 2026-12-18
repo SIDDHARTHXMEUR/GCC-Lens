@@ -1,7 +1,5 @@
 FROM node:20-bookworm-slim
 
-# Hardening guidance (enforce at container runtime, e.g. docker run / compose):
-#   --read-only --tmpfs /tmp:rw,noexec,nosuid,size=64m --cap-drop=ALL --network=none --pids-limit=64
 RUN apt-get update \
   && apt-get install -y --no-install-recommends gcc g++ binutils \
   && rm -rf /var/lib/apt/lists/*

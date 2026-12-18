@@ -1,54 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { STAGES } from '../data/stages';
-
-const SPOTLIGHT_STEPS = [
-  {
-    target: 'editor',
-    stageId: 'source',
-    title: 'Your recipe · Source',
-    analogy: 'Like handwritten recipe notes before the chef starts prep.',
-    buildText: (code, lang) => {
-      const n = (code || '').split('\n').filter((l) => l.trim().length > 0).length;
-      return `This is your ${lang === 'cpp' ? 'C++' : 'C'} code (${n} lines). Click any line to trace its exact color badge across compiler stages.`;
-    }
-  },
-  {
-    target: 'pipeline',
-    stageId: 'gimple',
-    title: 'Six compiler stations',
-    analogy: 'Like breaking one complex dish into simple numbered prep cards.',
-    buildText: () =>
-      'GCC moves your code from Preprocess macros through GIMPLE tiny steps and RTL registers to machine instructions.'
-  },
-  {
-    target: 'output',
-    stageId: 'assembly',
-    title: 'What the CPU actually executes',
-    analogy: 'The exact spoken commands on the kitchen line.',
-    buildText: (_code, _lang, compileResult) => {
-      const cnt = compileResult?.ok ? compileResult.stats?.asmInstructions : null;
-      return cnt
-        ? `Every C line aligns cleanly beside the ${cnt} real CPU instructions GCC emitted. Hover any instruction for a plain tooltip.`
-        : 'Each C line lines up beside the exact CPU instructions GCC built from it.';
-    }
-  },
-  {
-    target: 'optbar',
-    stageId: 'assembly',
-    title: 'How hard should GCC optimize?',
-    analogy: 'Instead of repeating the math 10 times, pre-cook the answer once.',
-    buildText: () =>
-      'Switch between -O0 and -O3 right here in the sticky bar to compare instruction counts and watch loops vanish.'
-  },
-  {
-    target: 'explore',
-    stageId: 'disassembly',
-    title: 'Run live, map jumps, scrub passes',
-    analogy: 'A replay camera plus a road map for your compiled program.',
-    buildText: () =>
-      'Use Watch it run, Flow map, What changed?, and Passes below to watch variables update and see every shortcut GCC took.'
-  }
-];
 
 const QUIZ_QUESTIONS = [
   {
@@ -83,6 +34,39 @@ const QUIZ_QUESTIONS = [
   }
 ];
 
+function buildFriendlyStory(stageId, code, lang, compileResult) {
+  const nonEmptyLines = (code || '').split('\n').filter((l) => l.trim().length > 0);
+  const langLabel = lang === 'cpp' ? 'C++' : 'C';
+  const hasMacro = /^\s*#\s*define\b/m.test(code || '');
+  const hasInclude = /^\s*#\s*include\b/m.test(code || '');
+  const instrCount = compileResult?.ok ? compileResult.stats?.asmInstructions : null;
+  const textBytes = compileResult?.ok ? compileResult.stats?.textBytes : null;
+
+  switch (stageId) {
+    case 'source':
+      return `This is the recipe you wrote: ${nonEmptyLines.length} lines of ${langLabel}. Your computer can't read it yet.`;
+    case 'preprocessed':
+      if (hasMacro || hasInclude) {
+        return 'First, GCC tidies your recipe—copying in any #include files and swapping #define nicknames for their real values.';
+      }
+      return 'First, GCC checks for any # lines at the top of your code. Yours are all tidy, so it moves straight ahead.';
+    case 'gimple':
+      return 'Next, GCC breaks any tricky lines down into tiny single steps, one small calculation per line, so it can think clearly.';
+    case 'rtl':
+      return 'Now GCC gets the steps ready for the real kitchen: assigning values to the CPU’s tiny fast storage boxes called registers.';
+    case 'assembly':
+      return instrCount
+        ? `Here are the ${instrCount} actual instructions your processor understands, written out as text.`
+        : 'Here are the exact instructions your processor understands, written out as text.';
+    case 'disassembly':
+      return textBytes
+        ? `Finally, GCC packs those instructions into ${textBytes} bytes of 1s and 0s inside a binary file. That is how your code becomes a program.`
+        : 'Finally, GCC packs those instructions into 1s and 0s. That is how your code becomes a program.';
+    default:
+      return '';
+  }
+}
+
 export function TourPanel({
   tourStep,
   quizActive,
@@ -95,48 +79,11 @@ export function TourPanel({
   compileResult
 }) {
   const [answers, setAnswers] = useState({});
-  const [spotRect, setSpotRect] = useState(null);
 
-  const stepObj = useMemo(
-    () => (tourStep >= 0 ? SPOTLIGHT_STEPS[Math.min(tourStep, SPOTLIGHT_STEPS.length - 1)] : null),
+  const activeStage = useMemo(
+    () => (tourStep >= 0 ? STAGES[tourStep] || STAGES[0] : null),
     [tourStep]
   );
-
-  useEffect(() => {
-    if (!stepObj) {
-      setSpotRect(null);
-      return undefined;
-    }
-
-    function measure() {
-      const el = document.querySelector(`[data-tour-target="${stepObj.target}"]`);
-      if (!el) {
-        setSpotRect(null);
-        return;
-      }
-      const r = el.getBoundingClientRect();
-      setSpotRect({
-        top: Math.max(8, r.top - 6),
-        left: Math.max(8, r.left - 6),
-        width: Math.min(window.innerWidth - 16, r.width + 12),
-        height: r.height + 12,
-        bottom: r.bottom + 6
-      });
-    }
-
-    const el = document.querySelector(`[data-tour-target="${stepObj.target}"]`);
-    if (el) {
-      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    }
-    const timer = setTimeout(measure, 180);
-    window.addEventListener('resize', measure);
-    window.addEventListener('scroll', measure, { passive: true });
-    return () => {
-      clearTimeout(timer);
-      window.removeEventListener('resize', measure);
-      window.removeEventListener('scroll', measure);
-    };
-  }, [stepObj]);
 
   if (quizActive) {
     const answeredCount = Object.keys(answers).length;
@@ -144,11 +91,11 @@ export function TourPanel({
     const allAnswered = answeredCount === QUIZ_QUESTIONS.length;
 
     return (
-      <section aria-label="Tour comprehension check" className="tile-paper space-y-4 px-6 py-5">
+      <section aria-label="Tour comprehension check" className="tile-sage space-y-4 px-6 py-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <span className="mono-label text-[#55635A]">(Quick Check) 3 Questions</span>
-            <h2 className="mt-1 font-serif text-h2 text-[#111A14]">
+            <h2 className="mt-1 font-serif text-3xl text-[#111A14]">
               {allAnswered
                 ? `You finished! (${score} / ${QUIZ_QUESTIONS.length} right)`
                 : 'See what stuck from the 60-second tour'}
@@ -160,7 +107,7 @@ export function TourPanel({
               setAnswers({});
               onClose();
             }}
-            className="h-9 rounded-[10px] border hairline-cream bg-[#F7F4EA] px-3.5 font-mono text-label text-[#111A14] hover:bg-[#E7ECDD]"
+            className="rounded-[10px] border hairline-sage bg-[#F7F4EA] px-3.5 py-2 font-mono text-xs text-[#111A14] hover:bg-[#F1EDE0]"
           >
             Close
           </button>
@@ -173,10 +120,10 @@ export function TourPanel({
             const isCorrect = picked === q.correctIdx;
 
             return (
-              <div key={qIdx} className="tile-paper flex flex-col justify-between p-4">
+              <div key={qIdx} className="tile-cream flex flex-col justify-between p-4">
                 <div>
                   <div className="mono-label text-[#55635A]">Question {qIdx + 1}</div>
-                  <p className="mt-1 font-sans text-body font-medium text-[#111A14]">
+                  <p className="mt-1 font-sans text-base font-medium text-[#111A14]">
                     {q.prompt}
                   </p>
                   <div className="mt-3 space-y-2">
@@ -196,7 +143,7 @@ export function TourPanel({
                           key={oIdx}
                           type="button"
                           onClick={() => setAnswers((prev) => ({ ...prev, [qIdx]: oIdx }))}
-                          className={`w-full rounded-[8px] border px-3 py-2 text-left font-sans text-small transition-colors ${cls}`}
+                          className={`w-full rounded-[8px] border px-3 py-2 text-left font-sans text-sm transition-colors ${cls}`}
                         >
                           {opt}
                         </button>
@@ -206,7 +153,7 @@ export function TourPanel({
                 </div>
 
                 {isAnswered && (
-                  <p className="mt-3 border-t hairline-cream pt-2 font-sans text-label leading-relaxed text-[#55635A]">
+                  <p className="mt-3 border-t hairline-cream pt-2 font-sans text-xs leading-relaxed text-[#55635A]">
                     <strong className="text-[#111A14]">
                       {isCorrect ? 'Spot on!' : 'Not quite:'}
                     </strong>{' '}
@@ -219,147 +166,81 @@ export function TourPanel({
         </div>
 
         {allAnswered && (
-          <div className="tile-ink flex flex-wrap items-center justify-between gap-3 px-5 py-4">
-            <p className="font-serif text-h3 text-[#EFEBDD]">
-              You scored {score} out of {QUIZ_QUESTIONS.length}! Try Watch it run below to see variables change live.
+          <div className="tile-pine flex flex-wrap items-center justify-between gap-3 px-5 py-4">
+            <p className="font-serif text-xl text-[#F1EDE0]">
+              You finished! Try the &ldquo;Watch it run&rdquo; tab below to see variables change live.
             </p>
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setAnswers({})}
-                className="h-9 rounded-[10px] border hairline-pine px-4 font-mono text-label font-medium text-[#EFEBDD] hover:bg-[#194032]"
-              >
-                Try again
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setAnswers({});
-                  onClose();
-                }}
-                className="h-9 rounded-[10px] bg-[#CDF25A] px-4 font-mono text-label font-medium text-[#111A14] hover:bg-[#EFEBDD]"
-              >
-                Back to exploring
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setAnswers({});
+                onClose();
+              }}
+              className="rounded-[10px] bg-[#CDF25A] px-4 py-2 font-mono text-xs font-medium text-[#111A14] hover:bg-[#F1EDE0]"
+            >
+              Back to exploring
+            </button>
           </div>
         )}
       </section>
     );
   }
 
-  if (tourStep >= 0 && stepObj) {
-    const isLast = tourStep === SPOTLIGHT_STEPS.length - 1;
-    const cardBelow = !spotRect || spotRect.bottom + 240 < window.innerHeight;
-    const cardTop = spotRect
-      ? cardBelow
-        ? Math.min(window.innerHeight - 230, spotRect.bottom + 12)
-        : Math.max(16, spotRect.top - 220)
-      : 96;
+  if (tourStep >= 0 && activeStage) {
+    const isLast = tourStep === STAGES.length - 1;
+    const story = buildFriendlyStory(activeStage.id, code, lang, compileResult);
 
     return (
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label="Guided 60-second spotlight tour"
-        className="fixed inset-0 z-50"
-      >
-        {/* Soft cream veil (no heavy dark backdrop or blur) */}
-        <div
-          aria-hidden="true"
-          onClick={onClose}
-          className="absolute inset-0 bg-[#F1EDE0]/82"
-        />
-
-        {/* Highlight frame around the active real UI section */}
-        {spotRect && (
-          <div
-            aria-hidden="true"
-            className="pointer-events-none fixed rounded-[16px] border-2 border-[#0F2B21] ring-4 ring-[#CDF25A]/75 transition-all duration-200"
-            style={{
-              top: `${spotRect.top}px`,
-              left: `${spotRect.left}px`,
-              width: `${spotRect.width}px`,
-              height: `${spotRect.height}px`
-            }}
-          />
-        )}
-
-        {/* Spotlight instruction card */}
-        <div
-          className="tile-ink fixed left-1/2 z-50 w-[min(94vw,680px)] -translate-x-1/2 px-6 py-5"
-          style={{ top: `${Math.max(16, cardTop)}px` }}
-        >
-          <div className="flex flex-wrap items-center justify-between gap-2">
+      <section aria-label="Guided 60-second compiler tour" className="tile-pine px-6 py-5">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="max-w-3xl">
             <span className="mono-label text-[#CDF25A]">
-              Spotlight · Step {tourStep + 1} of {SPOTLIGHT_STEPS.length} · {STAGES.find((s) => s.id === stepObj.stageId)?.plain || ''}
+              (60-Second Tour) Step {tourStep + 1} of {STAGES.length} — {activeStage.title}
             </span>
-            <div className="flex items-center gap-1.5" aria-hidden="true">
-              {SPOTLIGHT_STEPS.map((st, idx) => (
-                <span
-                  key={st.target}
-                  className={`h-2 rounded-full transition-all ${
-                    idx === tourStep
-                      ? 'w-5 bg-[#CDF25A]'
-                      : idx < tourStep
-                        ? 'w-2 bg-[#EFEBDD]/80'
-                        : 'w-2 bg-[#EFEBDD]/30'
-                  }`}
-                />
-              ))}
-            </div>
+            <p className="mt-2 font-serif text-2xl leading-snug text-[#F1EDE0]">
+              {story}
+            </p>
           </div>
 
-          <h2 className="mt-1.5 font-serif text-h2 text-[#EFEBDD]">{stepObj.title}</h2>
-          <p className="mt-1.5 font-sans text-body text-[#EFEBDD]/90">
-            {stepObj.buildText(code, lang, compileResult)}
-          </p>
-          <p className="mt-2 font-mono text-label text-[#CDF25A]">
-            {stepObj.analogy}
-          </p>
-
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t hairline-pine pt-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={onBack}
+              disabled={tourStep === 0}
+              className="rounded-[10px] border hairline-pine px-3.5 py-2 font-mono text-xs text-[#F1EDE0] hover:bg-[#194032] disabled:opacity-35"
+            >
+              Back
+            </button>
+            {!isLast ? (
+              <button
+                type="button"
+                onClick={onNext}
+                className="rounded-[10px] bg-[#CDF25A] px-4 py-2 font-mono text-xs font-medium text-[#111A14] hover:bg-[#F1EDE0]"
+              >
+                Next -&gt;
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  setAnswers({});
+                  onFinishTour();
+                }}
+                className="rounded-[10px] bg-[#CDF25A] px-4 py-2 font-mono text-xs font-medium text-[#111A14] hover:bg-[#F1EDE0]"
+              >
+                Take quick 3-question check -&gt;
+              </button>
+            )}
             <button
               type="button"
               onClick={onClose}
-              className="h-9 rounded-[10px] border hairline-pine px-3 font-mono text-label text-[#EFEBDD]/80 hover:bg-[#194032]"
+              className="rounded-[10px] border hairline-pine px-3 py-2 font-mono text-xs text-[#F1EDE0]/80 hover:bg-[#194032]"
             >
-              Esc · Close
+              Close
             </button>
-
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={onBack}
-                disabled={tourStep === 0}
-                className="h-9 rounded-[10px] border hairline-pine px-3.5 font-mono text-label text-[#EFEBDD] hover:bg-[#194032] disabled:opacity-35"
-              >
-                Back
-              </button>
-              {!isLast ? (
-                <button
-                  type="button"
-                  onClick={onNext}
-                  className="h-9 rounded-[10px] bg-[#CDF25A] px-4 font-mono text-label font-medium text-[#111A14] hover:bg-[#EFEBDD]"
-                >
-                  Next →
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setAnswers({});
-                    onFinishTour();
-                  }}
-                  className="h-9 rounded-[10px] bg-[#CDF25A] px-4 font-mono text-label font-medium text-[#111A14] hover:bg-[#EFEBDD]"
-                >
-                  Take quick check →
-                </button>
-              )}
-            </div>
           </div>
         </div>
-      </div>
+      </section>
     );
   }
 

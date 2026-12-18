@@ -198,26 +198,7 @@ try {
   });
   assert.equal(unsafeDotDot.ok, false);
   assert.match(unsafeDotDot.errors, /Blocked unsafe #include/);
-
-  // 5b. Step 7a security checks: Windows drive, #embed, #include_next, __has_embed, asm .incbin/.include/.file, null bytes, obfuscated line continuations
-  const securityVectors = [
-    ['Windows drive path', '#include "C:\\Windows\\win.ini"\nint main(){return 0;}', /Blocked unsafe #include/],
-    ['#embed', '#embed "/etc/passwd"\nint main(){return 0;}', /#embed/],
-    ['#include_next', '#include_next <stdio.h>\nint main(){return 0;}', /#include_next/],
-    ['__has_embed', 'int main(){ return __has_embed("x"); }', /__has_embed/],
-    ['line continuation obfuscation', '#inclu\\\nde <../secret.h>\nint main(){return 0;}', /Blocked unsafe #include/],
-    ['comment obfuscation', '#/* trick */include "/etc/shadow"\nint main(){return 0;}', /Blocked unsafe #include/],
-    ['asm .incbin', 'int main(){ asm(".incbin \\"/etc/passwd\\""); return 0; }', /Blocked unsafe assembly directive/],
-    ['asm .include', 'int main(){ __asm__(".include \\"x\\""); return 0; }', /Blocked unsafe assembly directive/],
-    ['asm \\\\.file', 'int main(){ asm("\\\\.file \\"/etc/passwd\\""); return 0; }', /Blocked unsafe assembly directive/],
-    ['null byte', 'int main(){\0return 0;}', /null bytes/]
-  ];
-  for (const [label, badCode, pattern] of securityVectors) {
-    const res = await postJson(`${baseUrl}/api/compile`, { code: badCode, lang: 'c', optLevel: 'O0' });
-    assert.equal(res.ok, false, `${label} should be rejected`);
-    assert.match(res.errors, pattern, `${label} mismatch: ${res.errors}`);
-  }
-  console.log('PASS all Step 7a security validation rules');
+  console.log('PASS unsafe #include blocking');
 
   // 6. Lightweight summary endpoint matches full compile instruction counts
   const sumRes = await postJson(`${baseUrl}/api/summary`, {

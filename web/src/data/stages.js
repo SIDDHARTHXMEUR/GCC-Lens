@@ -2,54 +2,64 @@ export const STAGES = [
   {
     id: 'source',
     num: '01',
-    plain: 'Your recipe',
-    tech: 'Source',
-    sentence: 'Your original C or C++ code before {{GCC}} translates it.',
+    title: 'Source',
+    inSimpleWords: 'Your original C or C++ code, before the compiler touches it.',
+    explanation: 'Written for humans to read, edit, and organize.',
     apiField: null,
     cleanField: null
   },
   {
     id: 'preprocessed',
     num: '02',
-    plain: 'Tidy & expand',
-    tech: 'Preprocess',
-    sentence: '{{Preprocess}} pastes in {{#include}} headers and swaps {{#define}} macros for real values.',
+    title: 'Preprocess',
+    inSimpleWords:
+      'Lines starting with # are resolved: headers are copied in and macro names are replaced.',
+    explanation:
+      'Runs before compilation begins to expand includes and directives.',
     apiField: 'preprocessed',
     cleanField: 'preprocessedClean'
   },
   {
     id: 'gimple',
     num: '03',
-    plain: 'Tiny steps',
-    tech: 'GIMPLE',
-    sentence: '{{GIMPLE}} splits your code into one-operation steps so {{GCC}} can analyze it.',
+    title: 'GIMPLE',
+    inSimpleWords:
+      'Complex expressions are broken into single, one-step operations so GCC can analyze them.',
+    explanation:
+      'GCC turns nested expressions into flat three-address statements.',
     apiField: 'gimple',
     cleanField: 'gimpleClean'
   },
   {
     id: 'rtl',
     num: '04',
-    plain: 'Storage slots',
-    tech: 'RTL',
-    sentence: '{{RTL}} maps each step to fast hardware {{registers}} inside your processor.',
+    title: 'RTL',
+    inSimpleWords:
+      'Each step is rewritten in terms of hardware registers inside the processor.',
+    explanation:
+      'Register Transfer Language bridges high-level logic and target CPU instructions.',
     apiField: 'rtl',
     cleanField: 'rtlClean'
   },
   {
     id: 'assembly',
     num: '05',
-    plain: 'CPU words',
-    tech: 'Assembly',
-    sentence: '{{Assembly}} writes out the exact text instructions your {{CPU}} executes.',
+    title: 'Assembly',
+    inSimpleWords:
+      'Human-readable CPU instructions written as text.',
+    explanation:
+      'The exact sequence of machine instructions generated for your architecture.',
     apiField: 'assembly',
     cleanField: 'assemblyClean'
   },
   {
     id: 'disassembly',
     num: '06',
-    plain: 'Machine bytes',
-    tech: 'Object',
-    sentence: 'The {{Object}} file packs your instructions into compact bytes the hardware runs.',
+    title: 'Object',
+    inSimpleWords:
+      'Final compiled machine bytes stored in an object file.',
+    explanation:
+      'Binary machine code produced by the assembler, shown disassembled.',
     apiField: 'disassembly',
     cleanField: 'disassemblyClean'
   }

@@ -38,34 +38,16 @@ app.use(
 
 app.use(express.json({ limit: '64kb' }));
 
-const RATE_LIMIT_MAX = Math.max(20, Number(process.env.RATE_LIMIT_MAX) || 240);
 const compileLimiter = rateLimit({
   windowMs: 60 * 1000,
-  max: RATE_LIMIT_MAX,
+  max: 240,
   standardHeaders: true,
   legacyHeaders: false,
   message: {
     ok: false,
-    errorCode: 'RATE_LIMITED',
-    errors: 'Too many compilation requests from your connection. Please wait a minute and try again.'
+    errors: 'Too many compilation requests. Please wait a minute and try again.'
   }
 });
-
-function logCompileRequest({ endpoint, code, lang, optLevel, durationMs, status, ok, cached }) {
-  const sizeBytes = typeof code === 'string' ? Buffer.byteLength(code, 'utf8') : 0;
-  console.info(
-    JSON.stringify({
-      event: endpoint,
-      sizeBytes,
-      lang: typeof lang === 'string' ? lang : 'unknown',
-      optLevel: typeof optLevel === 'string' ? optLevel : '-',
-      durationMs,
-      status,
-      ok: Boolean(ok),
-      cached: Boolean(cached)
-    })
-  );
-}
 
 let gccInfo = { gccVersion: 'unknown', gccMajor: 0, gccBanner: '' };
 
@@ -91,33 +73,12 @@ app.get('/health', async (_req, res) => {
 });
 
 app.post('/api/compile', compileLimiter, async (req, res) => {
-  const startedAt = Date.now();
-  const { code, lang = 'c', optLevel = 'O0' } = req.body ?? {};
   try {
+    const { code, lang = 'c', optLevel = 'O0' } = req.body ?? {};
     const result = await compileCode({ code, lang, optLevel });
-    const httpStatus = result?.errorCode === 'BUSY' ? 503 : 200;
-    logCompileRequest({
-      endpoint: '/api/compile',
-      code,
-      lang,
-      optLevel,
-      durationMs: Date.now() - startedAt,
-      status: httpStatus,
-      ok: result?.ok,
-      cached: result?.meta?.cached
-    });
-    return res.status(httpStatus).json(result);
-  } catch {
-    logCompileRequest({
-      endpoint: '/api/compile',
-      code,
-      lang,
-      optLevel,
-      durationMs: Date.now() - startedAt,
-      status: 200,
-      ok: false,
-      cached: false
-    });
+    return res.status(200).json(result);
+  } catch (err) {
+    console.error('Compile route error:', err);
     return res.status(200).json({
       ok: false,
       errors: 'Unexpected compiler runner error.'
@@ -126,32 +87,12 @@ app.post('/api/compile', compileLimiter, async (req, res) => {
 });
 
 app.post('/api/summary', compileLimiter, async (req, res) => {
-  const startedAt = Date.now();
-  const { code, lang = 'c' } = req.body ?? {};
   try {
+    const { code, lang = 'c' } = req.body ?? {};
     const result = await compileSummary({ code, lang });
-    logCompileRequest({
-      endpoint: '/api/summary',
-      code,
-      lang,
-      optLevel: 'all',
-      durationMs: Date.now() - startedAt,
-      status: 200,
-      ok: result?.ok,
-      cached: false
-    });
     return res.status(200).json(result);
-  } catch {
-    logCompileRequest({
-      endpoint: '/api/summary',
-      code,
-      lang,
-      optLevel: 'all',
-      durationMs: Date.now() - startedAt,
-      status: 200,
-      ok: false,
-      cached: false
-    });
+  } catch (err) {
+    console.error('Summary route error:', err);
     return res.status(200).json({
       ok: false,
       errors: 'Unexpected compiler summary error.'

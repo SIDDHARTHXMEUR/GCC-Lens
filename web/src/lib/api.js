@@ -1,4 +1,4 @@
-const API_BASE = (import.meta.env?.VITE_API_URL || 'http://localhost:8080').replace(/\/+$/, '');
+const API_BASE = (import.meta.env.VITE_API_URL || 'http://localhost:8080').replace(/\/+$/, '');
 
 const responseCache = new Map();
 const inFlightCompiles = new Map();
@@ -58,26 +58,6 @@ export async function compileSource({ code, lang, optLevel }) {
     for (let attempt = 0; attempt < 2; attempt += 1) {
       try {
         const res = await fetchWithTimeout(`${API_BASE}/api/compile`, reqInit);
-        if (res.status === 429) {
-          const body = await res.json().catch(() => ({}));
-          return {
-            ok: false,
-            errorCode: 'RATE_LIMITED',
-            errors:
-              body.errors ||
-              'You compiled many times quickly. Wait a few seconds before trying again.'
-          };
-        }
-        if (res.status === 503) {
-          const body = await res.json().catch(() => ({}));
-          return {
-            ok: false,
-            errorCode: 'BUSY',
-            errors:
-              body.errors ||
-              'Compiler server is busy helping other users right now. Please try again in a few seconds.'
-          };
-        }
         if (!res.ok) {
           throw new Error(`API returned status ${res.status}`);
         }
@@ -94,10 +74,7 @@ export async function compileSource({ code, lang, optLevel }) {
       }
     }
 
-    if (lastErr?.name === 'AbortError') {
-      throw new Error('The compiler request took too long to respond (timeout). Check your connection and retry.');
-    }
-    throw new Error('Cannot reach the compiler server right now (offline or starting up). Please retry.');
+    throw lastErr || new Error('Failed to reach compiler API.');
   })();
 
   inFlightCompiles.set(key, promise);

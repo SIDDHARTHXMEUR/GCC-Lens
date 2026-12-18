@@ -1,5 +1,4 @@
 import { parseDotCfg } from './dotParser.js';
-import { sanitizeDumpLine, sanitizeDumpText } from './sanitizer.js';
 
 /**
  * Shared loop-counting function used across Flow map, What changed, and Watch it run.
@@ -181,11 +180,31 @@ export function analyzeSolvedInAdvance({ compileResult, interpreterResult }) {
  * and SSA version suffixes like `sum_3` -> `sum`.
  */
 export function cleanGimpleLine(line) {
-  return sanitizeDumpLine(line, { beginner: true });
+  if (!line || typeof line !== 'string') return '';
+  let s = line
+    .replace(/\s*\[(INV|tail call|clobber)\]/gi, '')
+    .replace(/\bD\.\d+\b/g, 'temp')
+    .replace(/\b([A-Za-z][A-Za-z0-9]*)_\d+\b/g, '$1')
+    .replace(/\b_(\d+)\b/g, 't$1')
+    .replace(/<bb\s+(\d+)>\s*:/gi, 'Step group $1:')
+    .replace(/goto\s+<bb\s+(\d+)>/gi, 'go to Step group $1');
+  return s;
 }
 
 export function cleanGimpleText(text) {
-  return sanitizeDumpText(text, { beginner: true });
+  if (!text || typeof text !== 'string') return '';
+  const rawLines = text.replace(/\r\n/g, '\n').split('\n');
+  const out = [];
+  for (const raw of rawLines) {
+    const t = raw.trim();
+    if (t.startsWith(';;')) continue;
+    if (/^\s*int\s+temp\s*;\s*$/.test(cleanGimpleLine(raw))) continue;
+    if (/^\s*int\s+t\d+\s*;\s*$/.test(cleanGimpleLine(raw))) continue;
+    const cleaned = cleanGimpleLine(raw);
+    if (out.length === 0 && !cleaned.trim()) continue;
+    out.push(cleaned);
+  }
+  return out.join('\n').trim();
 }
 
 /**

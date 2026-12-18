@@ -393,43 +393,7 @@ class ReturnSignal {
   }
 }
 
-function detectUnsupportedFeature(code) {
-  const src = code || '';
-  if (/\b(?:printf|scanf|puts|putchar|fprintf|cout|cin|std::cout|std::cin)\b/.test(src)) {
-    return 'This player does not support printf or console input/output yet. Try an example.';
-  }
-  if (/\bstruct\b|\bunion\b|\benum\b/.test(src)) {
-    return 'This player does not support structs or custom types yet. Try an example.';
-  }
-  if (/\bswitch\s*\(/.test(src)) {
-    return 'This player does not support switch statements yet. Try an example.';
-  }
-  if (/\b(?:float|double)\b|\d+\.\d+/.test(src)) {
-    return 'This player only supports whole integers (int), not decimals yet. Try an example.';
-  }
-  if (/\bchar\b|["']/.test(src.replace(/#include\s+[<"][^>"]+[>"]/g, ''))) {
-    return 'This player does not support text strings or characters yet. Try an example.';
-  }
-  // Pointers: catch &var, -> access, `int *p = ...`/`int *p;`, or unary `*ptr` dereference
-  // (without false-triggering multiplication `x * x` or Bubble Sort's `int *arr` param).
-  const noParams = src.replace(/\(\s*(?:[^)]*?)\*\s*[A-Za-z_]\w*\s*(?:,|\))/g, '(');
-  if (
-    /&\s*[A-Za-z_]/.test(src) ||
-    /->/.test(src) ||
-    /\bint\s*\*\s*[A-Za-z_]\w*\s*[=;]/.test(src) ||
-    /(?:^|[=(,;{}\s]return\s+|^\s*|[{;]\s*)\*\s*[A-Za-z_]\w*/m.test(noParams)
-  ) {
-    return 'This player does not support pointers yet. Try an example.';
-  }
-  return '';
-}
-
 export function runCInterpreter(code) {
-  const featureReason = detectUnsupportedFeature(code);
-  if (featureReason) {
-    return { supported: false, reason: featureReason };
-  }
-
   const prep = stripCommentsAndCollectDefines(code || '');
   if (prep.error) {
     return { supported: false, reason: prep.error };
@@ -440,12 +404,7 @@ export function runCInterpreter(code) {
     const tokens = tokenize(prep.lines);
     functions = createParser(tokens).parseProgram();
   } catch (err) {
-    return {
-      supported: false,
-      reason: err?.message
-        ? `Watch it run could not trace this code (${err.message}). Try one of the examples.`
-        : 'This player supports simple integer programs. Try an example.'
-    };
+    return { supported: false, reason: err?.message || 'Unsupported C syntax.' };
   }
 
   if (!functions.has('main')) {
@@ -454,6 +413,7 @@ export function runCInterpreter(code) {
 
   const trace = [];
   const callStack = [];
+  let truncated = false;
   let comparisons = 0;
   let swaps = 0;
   let pendingSwap = null;
@@ -482,6 +442,7 @@ export function runCInterpreter(code) {
 
   function recordStep(line, description, scopes, extra = {}) {
     if (trace.length >= MAX_STEPS) {
+      truncated = true;
       throw new Error('STEP_LIMIT');
     }
     const snap = snapshotLocals(scopes);
@@ -761,7 +722,7 @@ export function runCInterpreter(code) {
         const desc = swapped
           ? `Swapped ${swapped.name}[${swapped.indices[0]}] and ${swapped.name}[${swapped.indices[1]}]`
           : stmt.expr.kind === 'Assign'
-            ? `Update ${stmt.expr.left.name || 'value'} → ${val}`
+            ? `Update ${stmt.expr.left.name || 'value'} -> ${val}`
             : stmt.expr.kind === 'Call'
               ? `Finished ${stmt.expr.name}()`
               : stmt.expr.kind === 'Unary'

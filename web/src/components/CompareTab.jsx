@@ -101,7 +101,7 @@ function buildStoryCards(leftRes, rightRes, leftOpt, rightOpt, interpreterResult
   };
 }
 
-export function CompareTab({ code, lang, currentOpt, currentResult, beginnerMode }) {
+export function CompareTab({ code, lang, currentOpt, currentResult }) {
   const [stageId, setStageId] = useState('assembly');
   const [leftOpt, setLeftOpt] = useState('O0');
   const [rightOpt, setRightOpt] = useState('O3');
@@ -109,13 +109,9 @@ export function CompareTab({ code, lang, currentOpt, currentResult, beginnerMode
   const [rightRes, setRightRes] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-  const [showDiff, setShowDiff] = useState(!beginnerMode);
+  const [showDiff, setShowDiff] = useState(false);
 
   const interpreterResult = useMemo(() => runCInterpreter(code), [code]);
-
-  useEffect(() => {
-    setShowDiff(!beginnerMode);
-  }, [beginnerMode]);
 
   useEffect(() => {
     let cancelled = false;

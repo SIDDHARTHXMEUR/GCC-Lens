@@ -12,10 +12,10 @@ Most beginners treat `gcc` as magic: source code goes in, a program comes out. G
 
 ## Features
 
-- **Beginner Mode (Default) vs Detailed Mode**:
-  - **Beginner mode** keeps plain-English explanations front and center, hides raw internal compiler noise and hex bytes, and surfaces the Factory conveyor, Speed Bars, and story cards.
-  - **Detailed mode** unlocks raw GCC dump toggles, machine hex bytes, and the full unfiltered pass list.
-  - **Jargon Tooltips & Glossary**: Technical words (`compiler`, `CPU`, `register`, `instruction`, `optimization`, `basic block`, `loop`, `constant`, `inline`, `assembly`, `binary`, `macro`) have dotted-underline definitions plus a header **Glossary** dialog.
+- **Unified Plain-English Experience**:
+  - Plain-English `"In simple words"` boxes, **dotted-underline jargon tooltips** (`compiler`, `CPU`, `register`, `instruction`, `optimization`, `basic block`, `loop`, `constant`, `inline`, `assembly`, `binary`, `macro`), and a header **Glossary** dialog.
+  - Clean compiler output by default (no directive noise or raw machine hex), with quiet inline toggles (`Show raw output`, `Show machine bytes`, `Show line-by-line diff`, `Show everything`) whenever you want the full compiler internals.
+  - **The Factory**, **Speed Bars**, **Watch it run**, **Flow map**, **What changed?**, and **Optimizer step by step** are all directly accessible without switching modes.
 - **60-Second Guided Tour + 3-Question Quiz**:
   - Warm, plain-English walkthrough tailored to your active code across all 6 stages, followed by a 3-question check with instant feedback.
 - **The Factory Conveyor**:

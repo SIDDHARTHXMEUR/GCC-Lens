@@ -1,5 +1,17 @@
 import { useEffect, useRef } from 'react';
-import Editor from '@monaco-editor/react';
+import Editor, { loader } from '@monaco-editor/react';
+import * as monaco from 'monaco-editor';
+import editorWorker from 'monaco-editor/editor/editor.worker?worker';
+
+if (typeof self !== 'undefined' && !self.MonacoEnvironment) {
+  self.MonacoEnvironment = {
+    getWorker() {
+      return new editorWorker();
+    }
+  };
+}
+
+loader.config({ monaco });
 
 export function CodeEditorTile({
   code,
@@ -78,12 +90,12 @@ export function CodeEditorTile({
   }, [errorLocation, code]);
 
   const lineCount = (code || '').split('\n').length;
-  const editorHeight = Math.min(480, Math.max(240, lineCount * 22 + 44));
+  const editorHeight = Math.min(440, Math.max(250, lineCount * 22 + 36));
 
   return (
     <section
       aria-label="Source code editor"
-      className="tile-pine flex flex-col overflow-hidden"
+      className="tile-pine flex h-full flex-col overflow-hidden"
     >
       <div className="flex items-center justify-between border-b hairline-pine px-5 py-3">
         <div className="flex items-center gap-2.5">
@@ -105,7 +117,7 @@ export function CodeEditorTile({
         </div>
       </div>
 
-      <div style={{ height: `${editorHeight}px` }} className="w-full pt-2">
+      <div style={{ minHeight: `${editorHeight}px` }} className="w-full flex-1 pt-2">
         <Editor
           height="100%"
           language={lang === 'cpp' ? 'cpp' : 'c'}

@@ -4,7 +4,7 @@ import { EXAMPLES } from './data/examples';
 import { OPT_LEVELS, STAGES } from './data/stages';
 import { compileSource, fetchHealth, parseGccErrorLocation } from './lib/api';
 import { CodeEditorTile } from './components/CodeEditorTile';
-import { StageOutputTile } from './components/StageOutputTile';
+import { StageOutputTile, StageSimpleWordsBox } from './components/StageOutputTile';
 import { CompareTab } from './components/CompareTab';
 import { GraphTab } from './components/GraphTab';
 import { PassesTab } from './components/PassesTab';
@@ -47,8 +47,7 @@ const LOWER_TABS = [
   { id: 'watch', label: 'Watch it run' },
   { id: 'graph', label: 'Flow map' },
   { id: 'compare', label: 'What changed?' },
-  { id: 'passes', label: 'Optimizer step by step' },
-  { id: 'stages', label: 'Full stage view' }
+  { id: 'passes', label: 'Optimizer step by step' }
 ];
 
 const tileTransition = (index = 0) => ({
@@ -71,7 +70,6 @@ export default function App() {
   const [optLevel, setOptLevel] = useState('O0');
   const [activeStageId, setActiveStageId] = useState('assembly');
   const [activeTab, setActiveTab] = useState('watch');
-  const [beginnerMode, setBeginnerMode] = useState(true);
   const [howItWorksOpen, setHowItWorksOpen] = useState(false);
   const [glossaryOpen, setGlossaryOpen] = useState(false);
   const [sizeInfoOpen, setSizeInfoOpen] = useState(false);
@@ -84,7 +82,6 @@ export default function App() {
   // Backend health & GCC version
   const [health, setHealth] = useState(null);
 
-  // Track exact scope & optLevel that produced stats so stale numbers never mislabel
   const [compileResult, setCompileResult] = useState(null);
   const [statsState, setStatsState] = useState({
     scopeKey: '',
@@ -222,9 +219,6 @@ export default function App() {
     setActiveStageId(STAGES[clamped].id);
   }
 
-  // Stats scope rules (Step 1d):
-  // - If scopeKey !== currentScopeKey (example/lang/code changed), show skeleton "Updating..."
-  // - If scopeKey matches and optLevel changed while compiling, keep previous numbers dimmed + label which level they belong to!
   const hasStatsForScope = statsState.scopeKey === currentScopeKey && Boolean(statsState.stats);
   const statsAreFromPrevOpt = hasStatsForScope && statsState.optLevel !== optLevel;
   const shownOpt = hasStatsForScope ? statsState.optLevel : optLevel;
@@ -286,31 +280,6 @@ export default function App() {
                 Glossary
               </button>
 
-              <div
-                role="group"
-                aria-label="Explanation level"
-                className="inline-flex rounded-[10px] border hairline-cream bg-[#F1EDE0] p-0.5"
-              >
-                {[
-                  { id: true, label: 'Beginner' },
-                  { id: false, label: 'Detailed' }
-                ].map((opt) => (
-                  <button
-                    key={opt.label}
-                    type="button"
-                    aria-pressed={beginnerMode === opt.id}
-                    onClick={() => setBeginnerMode(opt.id)}
-                    className={`rounded-[8px] px-2.5 py-1.5 font-mono text-xs transition-colors ${
-                      beginnerMode === opt.id
-                        ? 'bg-[#0F2B21] text-[#F1EDE0]'
-                        : 'text-[#55635A] hover:text-[#111A14]'
-                    }`}
-                  >
-                    {opt.label}
-                  </button>
-                ))}
-              </div>
-
               <label className="flex items-center gap-2">
                 <span className="mono-label text-[#55635A] hidden sm:inline">Example</span>
                 <select
@@ -369,7 +338,6 @@ export default function App() {
 
           {/* 2. SLIM STICKY BAR (~56px tall): Opt Chips Left + Stat Chips Right */}
           <div className="sticky top-2 z-30 tile-cream flex min-h-[56px] flex-wrap items-center justify-between gap-3 px-4 py-2">
-            {/* Left: Optimization chips */}
             <div className="flex flex-wrap items-center gap-3">
               <span className="mono-label text-[#55635A] hidden sm:inline">Optimize</span>
               <div
@@ -411,14 +379,11 @@ export default function App() {
               </span>
             </div>
 
-            {/* Right: Two compact stat chips + info tooltip */}
             <div className="relative flex flex-wrap items-center gap-2">
               {!hasStatsForScope ? (
-                <div className="flex items-center gap-2">
-                  <span className="tag-chip border hairline-cream bg-[#F1EDE0] text-[#55635A]">
-                    {compiling ? 'Updating...' : 'Ready'}
-                  </span>
-                </div>
+                <span className="tag-chip border hairline-cream bg-[#F1EDE0] text-[#55635A]">
+                  {compiling ? 'Updating...' : 'Ready'}
+                </span>
               ) : (
                 <div
                   className={`flex flex-wrap items-center gap-2 transition-opacity ${
@@ -510,7 +475,7 @@ export default function App() {
             compileResult={compileResult}
           />
 
-          {/* 3. SIMPLIFIED HERO (welcome merged into hero, no 05/06 counter) + HOW IT WORKS */}
+          {/* 3. CLEAN HERO + HOW IT WORKS */}
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
             <motion.section
               initial={{ opacity: 0, y: 8 }}
@@ -523,36 +488,28 @@ export default function App() {
                   See what the compiler sees.
                 </h1>
                 <p className="mt-2 font-sans text-base leading-relaxed text-[#55635A]">
-                  <JargonText text="Paste C or C++ on the left. Watch GCC turn your recipe into real CPU instructions right beside it." />
+                  <JargonText text="Paste C or C++ below. Watch GCC turn your recipe into real CPU instructions, step by step." />
                 </p>
               </div>
 
               {showWelcome && (
-                <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-[10px] border hairline-sage bg-[#DDE3D0] px-4 py-2.5">
-                  <span className="font-sans text-sm text-[#111A14]">
-                    <strong>New to compilers?</strong> Start with a quick 60-second walkthrough.
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t hairline-cream pt-2.5 text-sm text-[#55635A]">
+                  <span>
+                    <strong className="font-medium text-[#111A14]">New to compilers?</strong>{' '}
+                    Try the 60-second tour in the top bar for a quick walkthrough.
                   </span>
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => goToTourStep(0)}
-                      className="rounded-[8px] bg-[#0F2B21] px-3 py-1.5 font-sans text-xs font-medium text-[#F1EDE0] hover:bg-[#CDF25A] hover:text-[#111A14]"
-                    >
-                      Take the 60-second tour
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setShowWelcome(false)}
-                      className="rounded-[8px] border hairline-sage bg-[#F7F4EA] px-2.5 py-1.5 font-mono text-xs text-[#55635A] hover:text-[#111A14]"
-                    >
-                      Dismiss
-                    </button>
-                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowWelcome(false)}
+                    className="font-mono text-xs text-[#55635A] underline underline-offset-4 hover:text-[#111A14]"
+                  >
+                    Dismiss
+                  </button>
                 </div>
               )}
 
               {activeExample && (
-                <p className="mt-3 border-t hairline-cream pt-2.5 font-sans text-sm text-[#55635A]">
+                <p className="mt-2.5 border-t hairline-cream pt-2.5 font-sans text-sm text-[#55635A]">
                   <strong className="font-medium text-[#111A14]">What to look for:</strong>{' '}
                   {activeExample.lookFor}
                 </p>
@@ -602,19 +559,17 @@ export default function App() {
             </motion.section>
           </div>
 
-          {/* THE FACTORY CONVEYOR right under hero */}
-          {(beginnerMode || tourStep >= 0) && (
-            <FactoryConveyor
-              activeStageId={activeStageId}
-              onSelectStage={(id) => setActiveStageId(id)}
-              code={code}
-              compileResult={compileResult}
-            />
-          )}
+          {/* THE FACTORY CONVEYOR */}
+          <FactoryConveyor
+            activeStageId={activeStageId}
+            onSelectStage={(id) => setActiveStageId(id)}
+            code={code}
+            compileResult={compileResult}
+          />
 
-          {/* 4. ONE-SCREEN WORKSPACE: Code Editor beside Stage Viewer */}
-          <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
-            <div className="lg:col-span-5">
+          {/* 4. BALANCED WORKSPACE: Code Editor (left 6 cols) + Pipeline Stages & In Simple Words (right 6 cols) */}
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-stretch">
+            <div className="lg:col-span-6">
               <CodeEditorTile
                 code={code}
                 lang={lang}
@@ -629,8 +584,8 @@ export default function App() {
               />
             </div>
 
-            <div className="space-y-4 lg:col-span-7">
-              <div className="tile-cream p-4">
+            <div className="flex flex-col justify-between gap-4 lg:col-span-6">
+              <div className="tile-cream p-5">
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b hairline-cream pb-2.5">
                   <span className="mono-label text-[#55635A]">
                     (Pipeline Stages) Click any step to inspect
@@ -653,7 +608,7 @@ export default function App() {
                         key={stage.id}
                         type="button"
                         onClick={() => setActiveStageId(stage.id)}
-                        className={`flex items-center justify-between rounded-[10px] border px-3 py-2 text-left transition-colors ${
+                        className={`flex items-center justify-between rounded-[10px] border px-3 py-2.5 text-left transition-colors ${
                           isActive
                             ? 'border-[#0F2B21] border-l-4 border-l-[#CDF25A] bg-[#0F2B21] text-[#F1EDE0]'
                             : 'border-[#CFCABA] bg-[#F1EDE0]/65 text-[#111A14] hover:bg-[#DDE3D0]/70'
@@ -683,31 +638,31 @@ export default function App() {
                 </div>
               </div>
 
-              <StageOutputTile
-                stage={activeStage}
-                code={code}
-                compileResult={compileResult}
-                loading={compiling}
-                slowLoading={slowLoading}
-                errorText={errorText}
-                beginnerMode={beginnerMode}
-              />
+              <StageSimpleWordsBox stage={activeStage} />
             </div>
           </div>
 
-          {/* SPEED BARS */}
-          {beginnerMode && (
-            <SpeedBars
-              code={code}
-              lang={lang}
-              optLevel={optLevel}
-              compileResult={compileResult}
-              onSelectOpt={(id) => setOptLevel(id)}
-            />
-          )}
+          {/* FULL-WIDTH SELECTED STAGE OUTPUT (zero blank left space) */}
+          <StageOutputTile
+            stage={activeStage}
+            code={code}
+            compileResult={compileResult}
+            loading={compiling}
+            slowLoading={slowLoading}
+            errorText={errorText}
+          />
+
+          {/* COMPACT SPEED BARS */}
+          <SpeedBars
+            code={code}
+            lang={lang}
+            optLevel={optLevel}
+            compileResult={compileResult}
+            onSelectOpt={(id) => setOptLevel(id)}
+          />
 
           {/* 5. LOWER VISUAL EXPLAINER TABS */}
-          <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
             <div role="tablist" aria-label="Visual explainers" className="flex flex-wrap items-center gap-2.5">
               {LOWER_TABS.map((tab) => {
                 const selected = activeTab === tab.id;
@@ -734,65 +689,40 @@ export default function App() {
           <main>
             <TabErrorBoundary resetKey={`${activeTab}-${selectedExampleId}-${optLevel}-${code.length}`}>
               {activeTab === 'watch' && (
-              <WatchItRunTab
-                code={code}
-                lang={lang}
-                optLevel={optLevel}
-                compileResult={compileResult}
-              />
-            )}
-
-            {activeTab === 'graph' && (
-              <GraphTab
-                code={code}
-                lang={lang}
-                optLevel={optLevel}
-                compileResult={compileResult}
-                loading={compiling}
-              />
-            )}
-
-            {activeTab === 'compare' && (
-              <CompareTab
-                code={code}
-                lang={lang}
-                currentOpt={optLevel}
-                currentResult={compileResult}
-                beginnerMode={beginnerMode}
-              />
-            )}
-
-            {activeTab === 'passes' && (
-              <PassesTab
-                passes={compileResult?.ok ? compileResult.passes : []}
-                loading={compiling}
-                optLevel={optLevel}
-                compileResult={compileResult}
-                beginnerMode={beginnerMode}
-              />
-            )}
-
-            {activeTab === 'stages' && (
-              <div className="space-y-6">
-                {!beginnerMode && (
-                  <SpeedBars
-                    code={code}
-                    lang={lang}
-                    optLevel={optLevel}
-                    compileResult={compileResult}
-                    onSelectOpt={(id) => setOptLevel(id)}
-                  />
-                )}
-                <StageOutputTile
-                  stage={activeStage}
+                <WatchItRunTab
                   code={code}
+                  lang={lang}
+                  optLevel={optLevel}
+                  compileResult={compileResult}
+                />
+              )}
+
+              {activeTab === 'graph' && (
+                <GraphTab
+                  code={code}
+                  lang={lang}
+                  optLevel={optLevel}
                   compileResult={compileResult}
                   loading={compiling}
-                  slowLoading={slowLoading}
-                  errorText={errorText}
-                  beginnerMode={beginnerMode}
                 />
-              </div>
+              )}
+
+              {activeTab === 'compare' && (
+                <CompareTab
+                  code={code}
+                  lang={lang}
+                  currentOpt={optLevel}
+                  currentResult={compileResult}
+                />
+              )}
+
+              {activeTab === 'passes' && (
+                <PassesTab
+                  passes={compileResult?.ok ? compileResult.passes : []}
+                  loading={compiling}
+                  optLevel={optLevel}
+                  compileResult={compileResult}
+                />
               )}
             </TabErrorBoundary>
           </main>

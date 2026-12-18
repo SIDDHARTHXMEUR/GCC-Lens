@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import { OPT_LEVELS } from '../data/stages';
 import { compileSource } from '../lib/api';
@@ -10,16 +10,14 @@ export function SpeedBars({
   compileResult,
   onSelectOpt
 }) {
-  const [counts, setCounts] = useState({});
-  const [scopeKey, setScopeKey] = useState('');
+  const [countsState, setCountsState] = useState({ scope: '', map: {} });
   const [loadingAll, setLoadingAll] = useState(false);
-
   const currentScope = `${lang}:${code}`;
+  const loadedScopeRef = useRef('');
 
-  // Immediately clear stale bars when example, language, or code changes
   useEffect(() => {
-    setCounts({});
-    setScopeKey(currentScope);
+    setCountsState({ scope: currentScope, map: {} });
+    loadedScopeRef.current = '';
   }, [currentScope]);
 
   useEffect(() => {
@@ -28,12 +26,23 @@ export function SpeedBars({
       return undefined;
     }
 
-    setCounts((prev) => ({
-      ...prev,
-      [optLevel]: compileResult.stats?.asmInstructions ?? 0
-    }));
+    setCountsState((prev) => {
+      const baseMap = prev.scope === currentScope ? prev.map : {};
+      return {
+        scope: currentScope,
+        map: {
+          ...baseMap,
+          [optLevel]: compileResult.stats?.asmInstructions ?? 0
+        }
+      };
+    });
 
-    async function loadOthers() {
+    // Fetch missing optimization levels only once per code/lang scope
+    if (loadedScopeRef.current === currentScope) {
+      return undefined;
+    }
+
+    async function loadAllForScope() {
       setLoadingAll(true);
       try {
         const missing = OPT_LEVELS.map((o) => o.id).filter((id) => id !== optLevel);
@@ -44,32 +53,33 @@ export function SpeedBars({
           })
         );
         if (cancelled) return;
-        setCounts((prev) => {
-          const next = { ...prev };
+        loadedScopeRef.current = currentScope;
+        setCountsState((prev) => {
+          const baseMap = prev.scope === currentScope ? prev.map : {};
+          const next = { ...baseMap };
           for (const [id, val] of results) {
             if (val !== null) next[id] = val;
           }
-          return next;
+          return { scope: currentScope, map: next };
         });
       } catch {
-        // Keep whatever we have
+        // Keep whatever loaded
       } finally {
         if (!cancelled) setLoadingAll(false);
       }
     }
 
-    const timer = setTimeout(loadOthers, 150);
+    const timer = setTimeout(loadAllForScope, 150);
     return () => {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [code, lang, optLevel, compileResult]);
+  }, [code, lang, optLevel, compileResult, currentScope]);
 
-  const activeCounts = scopeKey === currentScope ? counts : {};
+  const activeCounts = countsState.scope === currentScope ? countsState.map : {};
   const values = OPT_LEVELS.map((o) => activeCounts[o.id]).filter((v) => Number.isFinite(v));
   const maxCount = Math.max(1, ...values);
 
-  // Detect if any higher level has more instructions than a lower level (e.g. O3 unrolling)
   const hasSizeForSpeedTradeoff = useMemo(() => {
     const order = ['O0', 'O1', 'O2', 'O3'];
     for (let i = 0; i < order.length; i += 1) {
@@ -85,68 +95,69 @@ export function SpeedBars({
   }, [activeCounts]);
 
   return (
-    <section aria-label="Instruction count comparison across optimization levels" className="tile-cream px-6 py-5">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
+    <section
+      aria-label="Instruction count comparison across optimization levels"
+      className="tile-cream px-5 py-4"
+    >
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <div className="flex flex-wrap items-baseline gap-3">
           <span className="mono-label text-[#55635A]">(Speed Bars) CPU Instructions by Level</span>
-          <p className="mt-1 font-sans text-base text-[#111A14]">
+          <span className="font-sans text-sm text-[#55635A]">
             Fewer instructions usually means the computer finishes sooner.
-          </p>
+          </span>
         </div>
         {loadingAll && (
-          <span className="mono-label text-[#55635A]">Updating all 5 levels...</span>
+          <span className="mono-label text-[#55635A]">Measuring all 5 levels...</span>
         )}
       </div>
 
-      <div className="mt-4 space-y-2.5">
+      {/* Compact 5-column horizontal grid so Speed Bars takes minimal vertical height */}
+      <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-5">
         {OPT_LEVELS.map((opt) => {
           const count = activeCounts[opt.id];
           const isSelected = opt.id === optLevel;
-          const pct = Number.isFinite(count) ? Math.max(6, Math.round((count / maxCount) * 100)) : 0;
+          const pct = Number.isFinite(count) ? Math.max(8, Math.round((count / maxCount) * 100)) : 0;
 
           return (
             <button
               key={opt.id}
               type="button"
               onClick={() => onSelectOpt(opt.id)}
-              className="group flex w-full items-center gap-3 text-left"
+              className={`group flex flex-col justify-between rounded-[10px] border p-2.5 text-left transition-colors ${
+                isSelected
+                  ? 'border-[#0F2B21] bg-[#0F2B21] text-[#F1EDE0]'
+                  : 'border-[#CFCABA] bg-[#F1EDE0]/65 text-[#111A14] hover:bg-[#DDE3D0]/70'
+              }`}
               aria-label={`Select -${opt.label}: ${Number.isFinite(count) ? `${count} instructions` : 'updating'}`}
             >
-              <span
-                className={`w-10 shrink-0 font-mono text-xs font-medium ${
-                  isSelected ? 'text-[#0F2B21]' : 'text-[#55635A]'
-                }`}
-              >
-                -{opt.label}
-              </span>
+              <div className="flex items-baseline justify-between">
+                <span className={`font-mono text-xs font-medium ${isSelected ? 'text-[#CDF25A]' : 'text-[#55635A]'}`}>
+                  -{opt.label}
+                </span>
+                <span className="font-mono text-xs font-medium">
+                  {Number.isFinite(count) ? `${count} instr` : '...'}
+                </span>
+              </div>
 
-              <div className="h-6 flex-1 overflow-hidden rounded-[6px] border hairline-cream bg-[#F1EDE0]">
+              <div className={`mt-2 h-2 w-full overflow-hidden rounded-full ${isSelected ? 'bg-[#1D4234]' : 'bg-[#E3DEC9]'}`}>
                 {Number.isFinite(count) ? (
                   <motion.div
                     initial={{ width: 0 }}
                     animate={{ width: `${pct}%` }}
-                    transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
-                    className={`h-full transition-colors ${
-                      isSelected
-                        ? 'bg-[#CDF25A]'
-                        : 'bg-[#0F2B21] group-hover:bg-[#1A4234]'
-                    }`}
+                    transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
+                    className={`h-full rounded-full ${isSelected ? 'bg-[#CDF25A]' : 'bg-[#0F2B21]'}`}
                   />
                 ) : (
-                  <div className="h-full w-1/3 animate-pulse bg-[#E6E0CE]" />
+                  <div className="h-full w-1/3 animate-pulse rounded-full bg-[#CFCABA]" />
                 )}
               </div>
-
-              <span className="w-24 shrink-0 text-right font-mono text-xs text-[#111A14]">
-                {Number.isFinite(count) ? `${count} instr` : 'Updating...'}
-              </span>
             </button>
           );
         })}
       </div>
 
       {hasSizeForSpeedTradeoff && (
-        <p className="mt-3 border-t hairline-cream pt-2.5 font-sans text-sm text-[#55635A]">
+        <p className="mt-2.5 font-sans text-xs text-[#55635A]">
           More instructions here is normal: GCC traded size for speed.
         </p>
       )}

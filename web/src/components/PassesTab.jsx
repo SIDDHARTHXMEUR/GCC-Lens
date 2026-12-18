@@ -18,22 +18,22 @@ function computeChangedLineSet(prevText, currText) {
   return changed;
 }
 
-export function PassesTab({ passes, loading, optLevel, compileResult, beginnerMode }) {
+export function PassesTab({ passes, loading, optLevel, compileResult }) {
   const [selectedIdx, setSelectedIdx] = useState(0);
   const [showEverything, setShowEverything] = useState(false);
 
   const visibleBasePasses = useMemo(() => {
     if (!passes?.length) return [];
-    const filtered = beginnerMode && !showEverything
+    const filtered = !showEverything
       ? passes.filter((p) => !isInternalPass(p.name))
       : passes;
 
     return filtered.map((p, idx) => {
-      const text = beginnerMode || !showEverything
+      const text = !showEverything
         ? p.cleanContent || p.content || ''
         : p.content || p.cleanContent || '';
       const prevText = idx > 0
-        ? (beginnerMode || !showEverything
+        ? (!showEverything
             ? filtered[idx - 1].cleanContent || filtered[idx - 1].content || ''
             : filtered[idx - 1].content || filtered[idx - 1].cleanContent || '')
         : '';
@@ -50,7 +50,7 @@ export function PassesTab({ passes, loading, optLevel, compileResult, beginnerMo
         description: meta.description
       };
     });
-  }, [passes, beginnerMode, showEverything]);
+  }, [passes, showEverything]);
 
   const visiblePasses = useMemo(() => {
     if (showEverything) return visibleBasePasses;
@@ -182,8 +182,7 @@ export function PassesTab({ passes, loading, optLevel, compileResult, beginnerMo
           <div className="max-w-3xl">
             <div className="flex flex-wrap items-center gap-2.5">
               <span className="mono-label text-[#F1EDE0]/75">
-                Step {selectedIdx + 1} / {visiblePasses.length} · {activePhase.title}
-                {!beginnerMode ? ` · #${String(currentPass.index).padStart(3, '0')} (${currentPass.name})` : ''}
+                Step {selectedIdx + 1} / {visiblePasses.length} · {activePhase.title} · #{String(currentPass.index).padStart(3, '0')} ({currentPass.name})
               </span>
               {currentPass.changed && (
                 <span className="tag-chip border border-[#CDF25A]/40 text-[#CDF25A]">

@@ -12,7 +12,7 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test:api": "npm --prefix api test",
-    "test:web": "node web/test/dotParser.test.mjs && node web/test/e2e-analysis.test.mjs",
+    "test:web": "node web/test/dotParser.test.mjs && node web/test/e2e-analysis.test.mjs && node web/test/typographyTokens.test.mjs",
     "test:smoke": "node tests/playwright-smoke.mjs"
   },
   "devDependencies": {

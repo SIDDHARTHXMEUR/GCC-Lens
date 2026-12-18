@@ -1,3 +1,4 @@
+import { TOKENS } from '../styles/tokens';
 import { useEffect, useRef } from 'react';
 import Editor, { loader } from '@monaco-editor/react';
 import * as monaco from 'monaco-editor/editor/editor.api';
@@ -161,7 +162,7 @@ export function CodeEditorTile({
           <span className="mono-label text-[#F1EDE0]/75">(01) Source · Your Code</span>
           {onChangeLanguage ? (
             <div className="flex items-center gap-2">
-              <span className="mono-label text-[#F1EDE0]/70">Language</span>
+              <span className="mono-label text-[#EFEBDD]/80">Language</span>
               <div
                 role="group"
                 aria-label="Language"
@@ -175,7 +176,7 @@ export function CodeEditorTile({
                       type="button"
                       aria-pressed={isActive}
                       onClick={() => onChangeLanguage(item)}
-                      className={`min-h-[28px] rounded-[8px] px-2.5 py-0.5 font-mono text-[11px] font-medium uppercase transition-colors ${
+                      className={`min-h-[28px] rounded-[8px] px-2.5 py-0.5 font-mono text-label font-medium uppercase transition-colors ${
                         isActive
                           ? 'border-b-2 border-b-[#CDF25A] bg-[#0F2B21] text-[#F1EDE0]'
                           : 'border border-[#CFCABA] bg-transparent text-[#111A14] hover:bg-[#DDE3D0]/60'
@@ -197,12 +198,12 @@ export function CodeEditorTile({
         <div className="flex flex-wrap items-center gap-2.5">
           {examples.length > 0 && onSelectExample && (
             <label className="flex items-center gap-1.5">
-              <span className="mono-label text-[#F1EDE0]/60 hidden sm:inline">Example</span>
+              <span className="mono-label text-[#EFEBDD]/80 hidden sm:inline">Example</span>
               <select
                 aria-label="Choose example program"
                 value={selectedExampleId}
                 onChange={(e) => onSelectExample(e.target.value)}
-                className="max-w-[190px] rounded-[8px] border hairline-pine bg-[#0A1F17] px-2.5 py-1 font-sans text-xs text-[#F1EDE0] focus:border-[#CDF25A] focus:outline-none"
+                className="max-w-[190px] rounded-[8px] border hairline-pine bg-[#0A1F17] px-2.5 py-1 font-sans text-label text-[#F1EDE0] focus:border-[#CDF25A] focus:outline-none"
               >
                 {examples.map((ex) => (
                   <option key={ex.id} value={ex.id} className="bg-[#0F2B21] text-[#F1EDE0]">
@@ -217,7 +218,7 @@ export function CodeEditorTile({
             <button
               type="button"
               onClick={onResetExample}
-              className="rounded-[8px] border hairline-pine px-2.5 py-1 font-mono text-[11px] text-[#F1EDE0]/80 transition-colors hover:border-[#CDF25A] hover:text-[#CDF25A]"
+              className="rounded-[8px] border hairline-pine px-2.5 py-1 font-mono text-label text-[#F1EDE0]/80 transition-colors hover:border-[#CDF25A] hover:text-[#CDF25A]"
             >
               Reset
             </button>
@@ -228,7 +229,7 @@ export function CodeEditorTile({
               Line {errorLocation.line}
             </span>
           )}
-          <span className="mono-label text-[#F1EDE0]/55 hidden xl:inline">
+          <span className="mono-label text-[#EFEBDD]/80 hidden xl:inline">
             {compiling ? 'Compiling...' : 'Ctrl+Enter'}
           </span>
         </div>
@@ -244,8 +245,8 @@ export function CodeEditorTile({
           beforeMount={handleBeforeMount}
           onMount={handleMount}
           options={{
-            fontFamily: '"IBM Plex Mono", ui-monospace, monospace',
-            fontSize: 13.5,
+            fontFamily: TOKENS.fonts.mono,
+            fontSize: TOKENS.fontSize.code,
             lineHeight: 22,
             minimap: { enabled: false },
             scrollBeyondLastLine: false,

@@ -97,7 +97,7 @@ export function SpeedBars({
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <div className="flex flex-wrap items-baseline gap-3">
           <span className="mono-label text-[#55635A]">Speed Comparison · Instructions by Level</span>
-          <span className="font-sans text-sm text-[#55635A]">
+          <span className="font-sans text-small text-[#55635A]">
             Fewer instructions usually means the computer finishes sooner.
           </span>
         </div>
@@ -134,10 +134,10 @@ export function SpeedBars({
               aria-label={`Select -${opt.label}: ${Number.isFinite(count) ? `${count} instructions` : 'updating'}`}
             >
               <div className="flex items-baseline justify-between">
-                <span className={`font-mono text-xs font-medium ${isSelected ? 'text-[#CDF25A]' : 'text-[#55635A]'}`}>
+                <span className={`font-mono text-label font-medium ${isSelected ? 'text-[#CDF25A]' : 'text-[#55635A]'}`}>
                   -{opt.label}
                 </span>
-                <span className="font-mono text-xs font-medium">
+                <span className="font-mono text-label font-medium">
                   {Number.isFinite(count) ? `${count} instr` : '...'}
                 </span>
               </div>
@@ -160,7 +160,7 @@ export function SpeedBars({
       </div>
 
       {hasSizeForSpeedTradeoff && (
-        <p className="mt-2.5 font-sans text-xs text-[#55635A]">
+        <p className="mt-2.5 font-sans text-label text-[#55635A]">
           More instructions can be normal: GCC sometimes writes more code to make the program faster.
         </p>
       )}

@@ -83,7 +83,7 @@ export function FactoryConveyor({
               >
                 <div className="relative z-10 flex items-center justify-between">
                   <span
-                    className={`font-mono text-xs ${
+                    className={`font-mono text-label ${
                       isCurrent ? 'text-[#CDF25A]' : 'text-[#4A5A50]'
                     }`}
                   >
@@ -101,11 +101,11 @@ export function FactoryConveyor({
                     )}
                   </div>
                 </div>
-                <div className="relative z-10 mt-2 font-serif text-[19px] leading-tight tracking-tight">
+                <div className="relative z-10 mt-2 font-serif text-h3 leading-tight tracking-tight">
                   {station.plain}
                 </div>
                 <div
-                  className={`relative z-10 mt-1 font-mono text-xs ${
+                  className={`relative z-10 mt-1 font-mono text-label ${
                     isCurrent ? 'text-[#EFEBDD]/75' : 'text-[#4A5A50]'
                   }`}
                 >

@@ -98,7 +98,7 @@ function CodeToAsmMapper({
   return (
     <div className="px-6 py-4">
       <div className="border-b hairline-cream pb-3">
-        <p className="font-sans text-sm text-[#55635A]">
+        <p className="font-sans text-small text-[#55635A]">
           Your source line, what it means in plain English, and the CPU instructions GCC emitted. Hover any row or editor line to highlight the match.
         </p>
       </div>
@@ -147,19 +147,19 @@ function CodeToAsmMapper({
                   <span className="mono-label mt-0.5 shrink-0 text-[#55635A]">
                     {group.sourceLine > 0 ? `L${group.sourceLine}` : 'SETUP'}
                   </span>
-                  <code className="break-words font-mono text-[12.5px] leading-relaxed text-[#111A14]">
+                  <code className="break-words font-mono text-code leading-relaxed text-[#111A14]">
                     {srcText}
                   </code>
                 </div>
                 {inLoop && (
-                  <span className="w-fit rounded-[6px] border border-[#C5CCB6] bg-[#DDE3D0] px-2 py-0.5 font-mono text-[10.5px] font-medium text-[#0F2B21]">
+                  <span className="w-fit rounded-[6px] border border-[#C5CCB6] bg-[#DDE3D0] px-2 py-0.5 font-mono text-label font-medium text-[#0F2B21]">
                     This part repeats
                   </span>
                 )}
               </div>
 
               {/* Column 2: Plain-English sentence */}
-              <div className="font-sans text-sm leading-relaxed text-[#111A14] lg:border-l lg:border-[#CFCABA] lg:pl-4 lg:col-span-3">
+              <div className="font-sans text-small leading-relaxed text-[#111A14] lg:border-l lg:border-[#CFCABA] lg:pl-4 lg:col-span-3">
                 {englishSummary}
               </div>
 
@@ -179,11 +179,11 @@ function CodeToAsmMapper({
                       key={iIdx}
                       className="flex flex-wrap items-baseline justify-between gap-2"
                     >
-                      <code className="font-mono text-[12.5px] text-[#111A14]">
+                      <code className="font-mono text-code text-[#111A14]">
                         {instr}
                       </code>
                       {meaning && (
-                        <span className="font-sans text-xs text-[#55635A]">
+                        <span className="font-sans text-label text-[#55635A]">
                           {meaning}
                         </span>
                       )}
@@ -201,7 +201,7 @@ function CodeToAsmMapper({
           <button
             type="button"
             onClick={() => setShowAllGroups((v) => !v)}
-            className="rounded-[10px] border hairline-cream bg-[#F1EDE0] px-4 py-2 font-mono text-xs text-[#111A14] hover:bg-[#DDE3D0]"
+            className="rounded-[10px] border hairline-cream bg-[#F1EDE0] px-4 py-2 font-mono text-label text-[#111A14] hover:bg-[#DDE3D0]"
           >
             {showAllGroups ? 'Show fewer rows' : `Show all (${groups.length} groups)`}
           </button>
@@ -222,14 +222,14 @@ export function StageSimpleWordsBox({
     <div className="tile-cream px-6 py-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-baseline gap-2.5">
-          <span className="font-mono text-[12px] uppercase tracking-[0.08em] text-[#4A5A50]">
+          <span className="font-mono text-label uppercase tracking-[0.08em] text-[#4A5A50]">
             ({stage.num})
           </span>
-          <span className="font-serif text-lg text-[#111A14]">{stage.plain}</span>
-          <span className="font-mono text-[12px] text-[#4A5A50]">{stage.tech}</span>
+          <span className="font-serif text-h3 text-[#111A14]">{stage.plain}</span>
+          <span className="font-mono text-label text-[#4A5A50]">{stage.tech}</span>
         </div>
         {(onPrevStage || onNextStage) && (
-          <div className="flex items-center gap-1.5 font-mono text-[11px]">
+          <div className="flex items-center gap-1.5 font-mono text-label">
             <button
               type="button"
               onClick={onPrevStage}
@@ -252,7 +252,7 @@ export function StageSimpleWordsBox({
         )}
       </div>
 
-      <p className="mt-2 font-serif text-xl leading-snug text-[#111A14] sm:text-2xl">
+      <p className="mt-2 font-serif text-h3 leading-snug text-[#111A14] sm:text-h2">
         <TwoVoiceText text={stage.sentence} />
       </p>
     </div>
@@ -294,7 +294,8 @@ export function StageOutputTile({
   onHoverSourceLine,
   optLevel,
   o0AssemblyClean,
-  justCompiled = false
+  justCompiled = false,
+  onCopyShareLink
 }) {
   const sectionRef = useRef(null);
   const [showRaw, setShowRaw] = useState(false);
@@ -308,6 +309,7 @@ export function StageOutputTile({
   const [copied, setCopied] = useState(false);
   const [copiedCmd, setCopiedCmd] = useState(false);
   const [savingImage, setSavingImage] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
 
   const friendlyError = useMemo(
     () => (errorText ? explainCompileError(errorText) : null),
@@ -461,8 +463,8 @@ export function StageOutputTile({
           <span className="mono-label text-[#4A5A50]">
             ({stage.num})
           </span>
-          <span className="font-serif text-lg text-[#111A14]">{stage.plain}</span>
-          <span className="font-mono text-[12px] text-[#4A5A50]">{stage.tech}</span>
+          <span className="font-serif text-h3 text-[#111A14]">{stage.plain}</span>
+          <span className="font-mono text-label text-[#4A5A50]">{stage.tech}</span>
           {displayedCount > 0 && !isObjectCard && (
             <span className="tag-chip border hairline-cream text-[#55635A]">
               {displayedCount} {displayedCount === 1 ? 'line' : 'lines'}
@@ -481,7 +483,7 @@ export function StageOutputTile({
                 type="button"
                 onClick={() => setAsmViewMode('mapped')}
                 aria-pressed={asmViewMode === 'mapped'}
-                className={`rounded-[8px] px-2.5 py-1 font-mono text-xs ${
+                className={`rounded-[8px] px-2.5 py-1 font-mono text-label ${
                   asmViewMode === 'mapped'
                     ? 'bg-[#0F2B21] text-[#CDF25A]'
                     : 'text-[#55635A] hover:text-[#111A14]'
@@ -493,7 +495,7 @@ export function StageOutputTile({
                 type="button"
                 onClick={() => setAsmViewMode('list')}
                 aria-pressed={asmViewMode === 'list'}
-                className={`rounded-[8px] px-2.5 py-1 font-mono text-xs ${
+                className={`rounded-[8px] px-2.5 py-1 font-mono text-label ${
                   asmViewMode === 'list'
                     ? 'bg-[#0F2B21] text-[#CDF25A]'
                     : 'text-[#55635A] hover:text-[#111A14]'
@@ -509,7 +511,7 @@ export function StageOutputTile({
               type="button"
               onClick={() => setShowO0Ghost((v) => !v)}
               aria-pressed={showO0Ghost}
-              className={`rounded-[10px] border px-3 py-1.5 font-mono text-xs transition-colors ${
+              className={`rounded-[10px] border px-3 py-1.5 font-mono text-label transition-colors ${
                 showO0Ghost
                   ? 'border-[#0F2B21] bg-[#0F2B21] text-[#CDF25A]'
                   : 'border-[#CFCABA] bg-[#F7F4EA] text-[#111A14] hover:bg-[#F1EDE0]'
@@ -524,7 +526,7 @@ export function StageOutputTile({
               type="button"
               onClick={() => setShowMachineBytes((v) => !v)}
               aria-pressed={showMachineBytes}
-              className={`rounded-[10px] border px-3 py-1.5 font-mono text-xs transition-colors ${
+              className={`rounded-[10px] border px-3 py-1.5 font-mono text-label transition-colors ${
                 showMachineBytes
                   ? 'border-[#0F2B21] bg-[#0F2B21] text-[#CDF25A]'
                   : 'border-[#CFCABA] bg-[#F7F4EA] text-[#111A14] hover:bg-[#F1EDE0]'
@@ -551,7 +553,7 @@ export function StageOutputTile({
                     type="button"
                     onClick={() => setShowRaw(opt.raw)}
                     aria-pressed={selected}
-                    className={`rounded-[8px] px-2.5 py-1 font-mono text-xs transition-colors ${
+                    className={`rounded-[8px] px-2.5 py-1 font-mono text-label transition-colors ${
                       selected
                         ? 'bg-[#0F2B21] text-[#CDF25A]'
                         : 'text-[#55635A] hover:text-[#111A14]'
@@ -564,36 +566,87 @@ export function StageOutputTile({
             </div>
           )}
 
-          {outputText && (
-            <button
-              type="button"
-              onClick={handleDownloadText}
-              aria-label={`Download ${stageLabel} output as text file`}
-              className="rounded-[10px] border hairline-cream px-3 py-1.5 font-mono text-xs uppercase text-[#111A14] transition-colors hover:bg-[#F1EDE0]"
-            >
-              {stage.id === 'assembly' ? 'Save .s' : 'Save .txt'}
-            </button>
-          )}
-
-          <button
-            type="button"
-            onClick={handleSaveImage}
-            disabled={savingImage}
-            aria-label={`Save ${stageLabel} section as PNG image`}
-            className="rounded-[10px] border hairline-cream px-3 py-1.5 font-mono text-xs uppercase text-[#111A14] transition-colors hover:bg-[#F1EDE0] disabled:opacity-40"
-          >
-            {savingImage ? 'Saving...' : 'Save image'}
-          </button>
-
           <button
             type="button"
             onClick={handleCopy}
             disabled={!outputText}
             aria-label="Copy stage output"
-            className="rounded-[10px] border hairline-cream px-3 py-1.5 font-mono text-xs uppercase text-[#111A14] transition-colors hover:bg-[#F1EDE0] disabled:opacity-40"
+            className="h-9 rounded-[10px] border hairline-cream px-3 font-mono text-label uppercase text-[#111A14] transition-colors hover:bg-[#F1EDE0] disabled:opacity-40"
           >
             {copied ? 'Copied' : 'Copy'}
           </button>
+
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setMoreOpen((v) => !v)}
+              aria-expanded={moreOpen}
+              aria-haspopup="menu"
+              aria-label="More output actions"
+              className="h-9 rounded-[10px] border hairline-cream px-3 font-mono text-label uppercase text-[#111A14] transition-colors hover:bg-[#F1EDE0]"
+            >
+              More
+            </button>
+            {moreOpen && (
+              <div
+                role="menu"
+                onMouseLeave={() => setMoreOpen(false)}
+                className="absolute right-0 top-full z-40 mt-2 flex w-52 flex-col gap-1 rounded-[12px] border border-[#CFCABA] bg-[#F7F4EA] p-1.5"
+              >
+                {outputText && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setMoreOpen(false);
+                      handleDownloadText();
+                    }}
+                    className="rounded-[8px] px-3 py-2 text-left font-mono text-label text-[#111A14] hover:bg-[#E7ECDD]"
+                  >
+                    {stage.id === 'assembly' ? 'Save .S' : 'Save .txt'}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  role="menuitem"
+                  disabled={savingImage}
+                  onClick={() => {
+                    setMoreOpen(false);
+                    handleSaveImage();
+                  }}
+                  className="rounded-[8px] px-3 py-2 text-left font-mono text-label text-[#111A14] hover:bg-[#E7ECDD] disabled:opacity-40"
+                >
+                  {savingImage ? 'Saving...' : 'Save image'}
+                </button>
+                {onCopyShareLink && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setMoreOpen(false);
+                      onCopyShareLink();
+                    }}
+                    className="rounded-[8px] px-3 py-2 text-left font-mono text-label text-[#111A14] hover:bg-[#E7ECDD]"
+                  >
+                    Copy share link
+                  </button>
+                )}
+                {gccCommand && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setMoreOpen(false);
+                      handleCopyCommand(gccCommand);
+                    }}
+                    className="rounded-[8px] px-3 py-2 text-left font-mono text-label text-[#111A14] hover:bg-[#E7ECDD]"
+                  >
+                    Copy GCC command
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
         </div>
       </div>
 
@@ -621,14 +674,14 @@ export function StageOutputTile({
           className="m-5 rounded-[12px] border border-[#CFCABA] border-l-4 border-l-[#C9573B] bg-[#F1EDE0] p-6"
         >
           <span className="mono-label text-[#C9573B]">Compile Error</span>
-          <h3 className="mt-1 font-serif text-2xl text-[#111A14]">{friendlyError.title}</h3>
-          <p className="mt-2 font-sans text-base leading-relaxed text-[#111A14]">
+          <h3 className="mt-1 font-serif text-h2 text-[#111A14]">{friendlyError.title}</h3>
+          <p className="mt-2 font-sans text-body leading-relaxed text-[#111A14]">
             {friendlyError.plain}
           </p>
 
           <div className="mt-3.5 rounded-[10px] border hairline-sage bg-[#DDE3D0]/85 px-4 py-3">
             <span className="mono-label text-[#0F2B21]">How to fix</span>
-            <p className="mt-1 font-sans text-sm leading-relaxed text-[#111A14]">
+            <p className="mt-1 font-sans text-small leading-relaxed text-[#111A14]">
               {friendlyError.hint}
             </p>
           </div>
@@ -638,12 +691,12 @@ export function StageOutputTile({
               type="button"
               onClick={() => setShowRawGccError((v) => !v)}
               aria-expanded={showRawGccError}
-              className="rounded-[10px] border hairline-cream bg-[#F7F4EA] px-3.5 py-2 font-mono text-xs text-[#111A14] hover:bg-[#DDE3D0]"
+              className="rounded-[10px] border hairline-cream bg-[#F7F4EA] px-3.5 py-2 font-mono text-label text-[#111A14] hover:bg-[#DDE3D0]"
             >
               {showRawGccError ? "Hide GCC's message" : "Show GCC's message"}
             </button>
             {showRawGccError && (
-              <pre className="mt-3 overflow-x-auto whitespace-pre-wrap rounded-[10px] border hairline-cream bg-[#F7F4EA] p-4 font-mono text-xs leading-relaxed text-[#111A14]">
+              <pre className="mt-3 overflow-x-auto whitespace-pre-wrap rounded-[10px] border hairline-cream bg-[#F7F4EA] p-4 font-mono text-label leading-relaxed text-[#111A14]">
                 {errorText}
               </pre>
             )}
@@ -653,10 +706,10 @@ export function StageOutputTile({
 
       {!loading && !errorText && !outputText && stage.id !== 'source' && (
         <div className="px-6 py-8 text-center">
-          <p className="font-serif text-2xl text-[#111A14]">
+          <p className="font-serif text-h2 text-[#111A14]">
             Ready to compile your code.
           </p>
-          <p className="mt-1.5 font-sans text-base text-[#55635A]">
+          <p className="mt-1.5 font-sans text-body text-[#55635A]">
             Pick an example above or press Compile to inspect this stage.
           </p>
         </div>
@@ -666,10 +719,10 @@ export function StageOutputTile({
         <div className="p-6">
           <div className="flex flex-wrap items-center justify-between gap-4 rounded-[12px] border hairline-cream bg-[#F1EDE0]/70 p-5">
             <div>
-              <h3 className="font-serif text-2xl text-[#111A14]">
+              <h3 className="font-serif text-h2 text-[#111A14]">
                 This is the final file the computer runs
               </h3>
-              <p className="mt-1 font-sans text-base text-[#55635A]">
+              <p className="mt-1 font-sans text-body text-[#55635A]">
                 All of your code has been packed into compact machine numbers inside the object file.
               </p>
             </div>
@@ -677,13 +730,13 @@ export function StageOutputTile({
             <div className="flex flex-wrap items-center gap-3">
               <div className="rounded-[10px] border hairline-cream bg-[#F7F4EA] px-4 py-2.5">
                 <span className="mono-label text-[#55635A]">Program size</span>
-                <div className="font-serif text-3xl italic text-[#0F2B21]">
+                <div className="font-serif text-h2 italic text-[#0F2B21]">
                   {compileResult.stats?.textBytes ?? compileResult.stats?.objectBytes ?? 0} B
                 </div>
               </div>
               <div className="rounded-[10px] border hairline-cream bg-[#F7F4EA] px-4 py-2.5">
                 <span className="mono-label text-[#55635A]">Instructions</span>
-                <div className="font-serif text-3xl italic text-[#0F2B21]">
+                <div className="font-serif text-h2 italic text-[#0F2B21]">
                   {compileResult.stats?.asmInstructions ?? 0}
                 </div>
               </div>
@@ -691,7 +744,7 @@ export function StageOutputTile({
                 type="button"
                 onClick={() => setShowObjectTech((v) => !v)}
                 aria-expanded={showObjectTech}
-                className="rounded-[10px] border hairline-cream bg-[#F7F4EA] px-3.5 py-2 font-mono text-xs text-[#111A14] hover:bg-[#DDE3D0]"
+                className="rounded-[10px] border hairline-cream bg-[#F7F4EA] px-3.5 py-2 font-mono text-label text-[#111A14] hover:bg-[#DDE3D0]"
               >
                 {showObjectTech ? 'Hide disassembly' : 'See disassembly'}
               </button>
@@ -700,7 +753,7 @@ export function StageOutputTile({
 
           {showObjectTech && (
             <div className="mt-4 rounded-[10px] border hairline-cream bg-[#F7F4EA] px-3 py-3">
-              <table className="w-full border-collapse font-mono text-[12.5px] leading-[1.65]">
+              <table className="w-full border-collapse font-mono text-code leading-code">
                 <tbody>
                   {(lines.length > MAX_LINES && !showAllLines ? lines.slice(0, MAX_LINES) : lines).map((line, idx) => (
                     <tr key={idx} className="hover:bg-[#F1EDE0]">
@@ -717,7 +770,7 @@ export function StageOutputTile({
                   <button
                     type="button"
                     onClick={() => setShowAllLines((v) => !v)}
-                    className="rounded-[10px] border hairline-cream bg-[#F1EDE0] px-4 py-1.5 font-mono text-xs text-[#111A14] hover:bg-[#DDE3D0]"
+                    className="rounded-[10px] border hairline-cream bg-[#F1EDE0] px-4 py-1.5 font-mono text-label text-[#111A14] hover:bg-[#DDE3D0]"
                   >
                     {showAllLines ? `Show first ${MAX_LINES} lines` : `Show all (${lines.length} lines)`}
                   </button>
@@ -745,7 +798,7 @@ export function StageOutputTile({
                   Left: -O0 ({wipePercent}%) · Right: -{optLevel} ({100 - wipePercent}%)
                 </span>
               </div>
-              <div className="flex items-center gap-2 font-mono text-xs">
+              <div className="flex items-center gap-2 font-mono text-label">
                 <button
                   type="button"
                   onClick={() => setWipePercent(100)}
@@ -775,11 +828,11 @@ export function StageOutputTile({
               <div className="p-4">
                 <div className="mb-2 flex items-center justify-between border-b hairline-cream pb-2">
                   <span className="mono-label text-[#0F2B21]">After (-{optLevel})</span>
-                  <span className="font-mono text-[11px] text-[#0F2B21]">
+                  <span className="font-mono text-label text-[#0F2B21]">
                     {lines.length} lines
                   </span>
                 </div>
-                <pre className="whitespace-pre-wrap font-mono text-[12px] leading-relaxed">
+                <pre className="whitespace-pre-wrap font-mono text-label leading-relaxed">
                   {lines.map((line, i) => {
                     const trimmed = line.trim();
                     const added = trimmed && !trimmed.endsWith(':') && !o0LineSet.has(trimmed);
@@ -807,11 +860,11 @@ export function StageOutputTile({
               >
                 <div className="mb-2 flex items-center justify-between border-b border-[#CFCABA] pb-2">
                   <span className="mono-label text-[#9E3F27]">Before (-O0)</span>
-                  <span className="font-mono text-[11px] text-[#55635A]">
+                  <span className="font-mono text-label text-[#55635A]">
                     {o0AssemblyClean.split('\n').length} lines
                   </span>
                 </div>
-                <pre className="whitespace-pre-wrap font-mono text-[12px] leading-relaxed">
+                <pre className="whitespace-pre-wrap font-mono text-label leading-relaxed">
                   {o0AssemblyClean.split('\n').map((line, i) => {
                     const trimmed = line.trim();
                     const removed = trimmed && !trimmed.endsWith(':') && !activeLineSet.has(trimmed);
@@ -840,7 +893,7 @@ export function StageOutputTile({
             </div>
 
             <div className="mt-3 flex items-center gap-3">
-              <span className="font-mono text-[11px] text-[#55635A]">-O0</span>
+              <span className="font-mono text-label text-[#55635A]">-O0</span>
               <input
                 type="range"
                 aria-label="Drag divider to compare before and after assembly"
@@ -850,7 +903,7 @@ export function StageOutputTile({
                 onChange={(e) => setWipePercent(Number(e.target.value))}
                 className="w-full cursor-ew-resize accent-[#0F2B21]"
               />
-              <span className="font-mono text-[11px] text-[#0F2B21]">-{optLevel}</span>
+              <span className="font-mono text-label text-[#0F2B21]">-{optLevel}</span>
             </div>
           </div>
         )}
@@ -879,7 +932,7 @@ export function StageOutputTile({
             outputText &&
             !(stage.id === 'assembly' && !showRaw && asmViewMode === 'mapped' && asmGroups.length > 0))) && (
           <div className="overflow-x-auto bg-[#F7F4EA] px-3 py-3">
-            <table className="w-full border-collapse font-mono text-[12.5px] leading-[1.65]">
+            <table className="w-full border-collapse font-mono text-code leading-code">
               <tbody>
                 {(lines.length > MAX_LINES && !showAllLines ? lines.slice(0, MAX_LINES) : lines).map((line, idx) => (
                   <tr key={idx} className="hover:bg-[#F1EDE0]">
@@ -896,7 +949,7 @@ export function StageOutputTile({
                 <button
                   type="button"
                   onClick={() => setShowAllLines((v) => !v)}
-                  className="rounded-[10px] border hairline-cream bg-[#F1EDE0] px-4 py-1.5 font-mono text-xs text-[#111A14] hover:bg-[#DDE3D0]"
+                  className="rounded-[10px] border hairline-cream bg-[#F1EDE0] px-4 py-1.5 font-mono text-label text-[#111A14] hover:bg-[#DDE3D0]"
                 >
                   {showAllLines ? `Show first ${MAX_LINES} lines` : `Show all (${lines.length} lines)`}
                 </button>
@@ -909,7 +962,7 @@ export function StageOutputTile({
         <div className="flex flex-wrap items-center justify-between gap-2 border-t hairline-cream bg-[#F1EDE0]/65 px-5 py-2.5">
           <div className="flex flex-wrap items-center gap-2">
             <span className="mono-label text-[#55635A]">GCC command</span>
-            <code className="rounded-[6px] border hairline-cream bg-[#F7F4EA] px-2.5 py-1 font-mono text-xs text-[#111A14]">
+            <code className="rounded-[6px] border hairline-cream bg-[#F7F4EA] px-2.5 py-1 font-mono text-label text-[#111A14]">
               {gccCommand}
             </code>
           </div>
@@ -917,7 +970,7 @@ export function StageOutputTile({
             type="button"
             onClick={() => handleCopyCommand(gccCommand)}
             aria-label="Copy GCC command"
-            className="rounded-[8px] border hairline-cream bg-[#F7F4EA] px-3 py-1 font-mono text-xs text-[#111A14] transition-colors hover:bg-[#DDE3D0]"
+            className="rounded-[8px] border hairline-cream bg-[#F7F4EA] px-3 py-1 font-mono text-label text-[#111A14] transition-colors hover:bg-[#DDE3D0]"
           >
             {copiedCmd ? 'Copied command' : 'Copy command'}
           </button>

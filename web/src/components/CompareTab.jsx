@@ -1,3 +1,4 @@
+import { TOKENS } from '../styles/tokens';
 import { useEffect, useMemo, useState } from 'react';
 import ReactDiffViewerImport from 'react-diff-viewer-continued';
 import { OPT_LEVELS, STAGES } from '../data/stages';
@@ -44,8 +45,8 @@ const DIFF_STYLES = {
     }
   },
   diffContainer: {
-    fontFamily: '"IBM Plex Mono", ui-monospace, monospace',
-    fontSize: '12.5px',
+    fontFamily: TOKENS.fonts.mono,
+    fontSize: TOKENS.fontSize.code,
     lineHeight: '1.6'
   },
   line: {
@@ -183,7 +184,7 @@ export function CompareTab({ code, lang, currentOpt, currentResult, onJumpToFlow
           <span className="mono-label text-[#55635A]">
             Optimization Story · -{leftOpt} to -{rightOpt}
           </span>
-          <div className="flex flex-wrap items-center gap-2 font-mono text-xs text-[#55635A]">
+          <div className="flex flex-wrap items-center gap-2 font-mono text-label text-[#55635A]">
             <button
               type="button"
               onClick={() => {
@@ -236,7 +237,7 @@ export function CompareTab({ code, lang, currentOpt, currentResult, onJumpToFlow
         )}
 
         {!loading && error && (
-          <p className="mt-3 font-sans text-base text-[#111A14]">
+          <p className="mt-3 font-sans text-body text-[#111A14]">
             Fix the compile error in your code to see what GCC changed between optimization levels.
           </p>
         )}
@@ -246,7 +247,7 @@ export function CompareTab({ code, lang, currentOpt, currentResult, onJumpToFlow
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <span className="mono-label text-[#55635A]">Quick Prediction</span>
-                <p className="mt-0.5 font-sans text-sm font-medium text-[#111A14]">
+                <p className="mt-0.5 font-sans text-small font-medium text-[#111A14]">
                   At -{rightOpt}, did GCC eliminate loops and solve the final answer before running?
                 </p>
               </div>
@@ -259,7 +260,7 @@ export function CompareTab({ code, lang, currentOpt, currentResult, onJumpToFlow
                     key={opt.id}
                     type="button"
                     onClick={() => setPrediction(opt.id)}
-                    className={`rounded-[8px] border px-3 py-1.5 font-mono text-xs transition-colors ${
+                    className={`rounded-[8px] border px-3 py-1.5 font-mono text-label transition-colors ${
                       prediction === opt.id
                         ? 'border-[#0F2B21] bg-[#0F2B21] text-[#CDF25A]'
                         : 'border-[#CFCABA] bg-[#F1EDE0] text-[#111A14] hover:bg-[#DDE3D0]'
@@ -271,7 +272,7 @@ export function CompareTab({ code, lang, currentOpt, currentResult, onJumpToFlow
               </div>
             </div>
             {prediction && (
-              <p className="mt-2.5 border-t hairline-cream pt-2 font-sans text-xs text-[#55635A]">
+              <p className="mt-2.5 border-t hairline-cream pt-2 font-sans text-label text-[#55635A]">
                 <strong className="text-[#111A14]">
                   {(prediction === 'yes') === story.solvedLabel.startsWith('Yes')
                     ? 'Correct:'
@@ -295,22 +296,22 @@ export function CompareTab({ code, lang, currentOpt, currentResult, onJumpToFlow
               className="tile-pine flex cursor-pointer flex-col justify-between p-5 transition-colors hover:border-[#CDF25A]"
             >
               <div className="flex w-full items-center justify-between gap-2">
-                <span className="mono-label text-[#F1EDE0]/70">01 · Instructions</span>
+                <span className="mono-label text-[#EFEBDD]/80">01 · Instructions</span>
                 <button
                   type="button"
                   onClick={() => {
                     setStageId('assembly');
                     setShowDiff(true);
                   }}
-                  className="font-mono text-[11px] text-[#CDF25A] underline-offset-4 hover:underline"
+                  className="font-mono text-label text-[#CDF25A] underline-offset-4 hover:underline"
                 >
                   View diff -&gt;
                 </button>
               </div>
-              <div className="my-2 font-serif text-4xl italic text-[#CDF25A]">
+              <div className="my-2 font-serif text-h1 italic text-[#CDF25A]">
                 {story.leftAsm} -&gt; {story.rightAsm}
               </div>
-              <p className="font-sans text-sm leading-relaxed text-[#F1EDE0]/85">
+              <p className="font-sans text-small leading-relaxed text-[#F1EDE0]/85">
                 <JargonText text={story.instrCaption} />
               </p>
             </div>
@@ -337,15 +338,15 @@ export function CompareTab({ code, lang, currentOpt, currentResult, onJumpToFlow
                       setShowDiff(true);
                     }
                   }}
-                  className="font-mono text-[11px] text-[#0F2B21] underline-offset-4 hover:underline"
+                  className="font-mono text-label text-[#0F2B21] underline-offset-4 hover:underline"
                 >
                   Flow map -&gt;
                 </button>
               </div>
-              <div className="my-2 font-serif text-4xl italic text-[#0F2B21]">
+              <div className="my-2 font-serif text-h1 italic text-[#0F2B21]">
                 {story.loopValue}
               </div>
-              <p className="font-sans text-sm leading-relaxed text-[#55635A]">
+              <p className="font-sans text-small leading-relaxed text-[#55635A]">
                 <JargonText text={story.loopCaption} />
               </p>
             </div>
@@ -366,15 +367,15 @@ export function CompareTab({ code, lang, currentOpt, currentResult, onJumpToFlow
                     setStageId('optimized');
                     setShowDiff(true);
                   }}
-                  className="font-mono text-xs text-[#0F2B21] underline-offset-4 hover:underline"
+                  className="font-mono text-label text-[#0F2B21] underline-offset-4 hover:underline"
                 >
                   Final GIMPLE diff →
                 </button>
               </div>
-              <div className="my-2 font-serif text-3xl italic text-[#0F2B21]">
+              <div className="my-2 font-serif text-h2 italic text-[#0F2B21]">
                 {story.solvedLabel}
               </div>
-              <p className="font-sans text-sm leading-relaxed text-[#55635A]">
+              <p className="font-sans text-small leading-relaxed text-[#55635A]">
                 <JargonText text={story.solvedCaption} />
               </p>
             </div>
@@ -385,13 +386,13 @@ export function CompareTab({ code, lang, currentOpt, currentResult, onJumpToFlow
       {/* Collapsible Side-by-Side Diff Tile */}
       <div className="tile-cream overflow-hidden">
         <div className="flex flex-wrap items-center justify-between gap-4 px-5 py-4">
-          <div className="flex flex-wrap items-center gap-2 font-sans text-base text-[#111A14]">
+          <div className="flex flex-wrap items-center gap-2 font-sans text-body text-[#111A14]">
             <span>Compare</span>
             <select
               aria-label="Comparison stage"
               value={stageId}
               onChange={(e) => setStageId(e.target.value)}
-              className="rounded-[10px] border hairline-cream bg-[#F1EDE0] px-3 py-1.5 font-mono text-xs text-[#111A14]"
+              className="rounded-[10px] border hairline-cream bg-[#F1EDE0] px-3 py-1.5 font-mono text-label text-[#111A14]"
             >
               {COMPARE_STAGES.map((s) => (
                 <option key={s.id} value={s.id}>
@@ -403,15 +404,15 @@ export function CompareTab({ code, lang, currentOpt, currentResult, onJumpToFlow
           </div>
 
           <div className="flex flex-wrap items-center gap-4">
-            <div className="flex flex-wrap items-center gap-3 font-mono text-xs text-[#3A4740]">
+            <div className="flex flex-wrap items-center gap-3 font-mono text-label text-[#3A4740]">
               <span className="flex items-center gap-1.5">
-                <span className="inline-flex h-4 w-4 items-center justify-center rounded border border-[#9E3F27] border-dashed bg-[#F3DFD9] text-[10px] font-bold text-[#9E3F27]">
+                <span className="inline-flex h-4 w-4 items-center justify-center rounded border border-[#9E3F27] border-dashed bg-[#F3DFD9] text-label font-medium text-[#9E3F27]">
                   -
                 </span>
                 removed (-O0)
               </span>
               <span className="flex items-center gap-1.5">
-                <span className="inline-flex h-4 w-4 items-center justify-center rounded border border-[#0F2B21] bg-[#E4EBD6] text-[10px] font-bold text-[#0F2B21]">
+                <span className="inline-flex h-4 w-4 items-center justify-center rounded border border-[#0F2B21] bg-[#E4EBD6] text-label font-medium text-[#0F2B21]">
                   +
                 </span>
                 added (-{rightOpt})
@@ -422,7 +423,7 @@ export function CompareTab({ code, lang, currentOpt, currentResult, onJumpToFlow
               type="button"
               onClick={() => setShowDiff((v) => !v)}
               aria-expanded={showDiff}
-              className="rounded-[10px] border hairline-cream bg-[#F1EDE0] px-3.5 py-1.5 font-mono text-xs text-[#111A14] hover:bg-[#DDE3D0]"
+              className="rounded-[10px] border hairline-cream bg-[#F1EDE0] px-3.5 py-1.5 font-mono text-label text-[#111A14] hover:bg-[#DDE3D0]"
             >
               {showDiff ? 'Hide line-by-line diff' : 'Show line-by-line diff'}
             </button>
@@ -440,7 +441,7 @@ export function CompareTab({ code, lang, currentOpt, currentResult, onJumpToFlow
 
             {!loading && error && (
               <div className="m-5 rounded-[10px] border border-[#CFCABA] border-l-4 border-l-[#C9573B] bg-[#F1EDE0] p-4">
-                <pre className="whitespace-pre-wrap font-mono text-xs text-[#111A14]">{error}</pre>
+                <pre className="whitespace-pre-wrap font-mono text-label text-[#111A14]">{error}</pre>
               </div>
             )}
 

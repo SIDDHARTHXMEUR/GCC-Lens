@@ -1,8 +1,8 @@
+import { TOKENS } from '../styles/tokens';
 import { useEffect, useMemo, useState } from 'react';
 import { compileSource } from '../lib/api';
 import { cleanGimpleLine, countLoopsInCfg } from '../lib/analysis';
 import { parseDotCfg } from '../lib/dotParser';
-import { JargonText } from './JargonText';
 
 function buildTravelOrder(graph) {
   if (!graph || !graph.nodes?.length) return [];
@@ -50,7 +50,7 @@ function FlowMapSvg({
 }) {
   if (!graph || graph.nodes.length === 0) {
     return (
-      <div className="flex h-64 items-center justify-center rounded-[12px] bg-[#0F2B21] p-6 text-center font-sans text-base text-[#F1EDE0]/80">
+      <div className="flex h-64 items-center justify-center rounded-[12px] bg-[#0F2B21] p-6 text-center font-sans text-body text-[#F1EDE0]/80">
         This function was removed or combined into another function at this level.
       </div>
     );
@@ -60,13 +60,13 @@ function FlowMapSvg({
     return (
       <div className="flex min-h-[260px] flex-col items-center justify-center rounded-[12px] border border-[#CFCABA] bg-[#F7F4EA] p-6 text-center">
         <span className="mono-label text-[#55635A]">Simplified Summary</span>
-        <p className="mt-1 font-serif text-2xl text-[#111A14]">
+        <p className="mt-1 font-serif text-h2 text-[#111A14]">
           Too many steps to draw clearly ({graph.nodes.length} boxes)
         </p>
-        <p className="mt-2 max-w-md font-sans text-base text-[#55635A]">
+        <p className="mt-2 max-w-md font-sans text-body text-[#55635A]">
           Flow map draws up to 40 boxes so every label stays large and readable. Try switching to -O2 or -O3 to let GCC simplify this function.
         </p>
-        <div className="mt-4 flex flex-wrap justify-center gap-3 font-mono text-xs text-[#111A14]">
+        <div className="mt-4 flex flex-wrap justify-center gap-3 font-mono text-label text-[#111A14]">
           <span className="tag-chip border hairline-cream bg-[#F1EDE0]">
             {graph.nodes.length} boxes
           </span>
@@ -202,8 +202,8 @@ function FlowMapSvg({
                     textAnchor="middle"
                     dominantBaseline="middle"
                     fill={edge.isBackEdge || isHighlighted ? '#CDF25A' : '#F1EDE0'}
-                    fontFamily='"IBM Plex Mono", ui-monospace, monospace'
-                    fontSize="10"
+                    fontFamily={TOKENS.fonts.mono}
+                    fontSize={TOKENS.fontSize.label}
                   >
                     {edgeLabel}
                   </text>
@@ -245,8 +245,8 @@ function FlowMapSvg({
               textAnchor="middle"
               dominantBaseline="middle"
               fill="#111A14"
-              fontFamily='"Inter Tight", system-ui, sans-serif'
-              fontSize="15"
+              fontFamily={TOKENS.fonts.sans}
+              fontSize={TOKENS.fontSize.small}
               fontWeight="600"
             >
               {node.plainTitle}
@@ -257,8 +257,8 @@ function FlowMapSvg({
               textAnchor="middle"
               dominantBaseline="middle"
               fill="#55635A"
-              fontFamily='"IBM Plex Mono", ui-monospace, monospace'
-              fontSize="12"
+              fontFamily={TOKENS.fonts.mono}
+              fontSize={TOKENS.fontSize.label}
             >
               {subText}
             </text>
@@ -451,7 +451,7 @@ export function GraphTab({ code, lang, optLevel, compileResult, loading, onHighl
     return (
       <section aria-label="Program flow map" className="tile-cream border-l-4 border-l-[#C9573B] p-6">
         <p className="mono-label text-[#111A14]">Cannot draw Flow map yet</p>
-        <p className="mt-2 font-sans text-base text-[#55635A]">
+        <p className="mt-2 font-sans text-body text-[#55635A]">
           Fix the compile error in your code first, then GCC will generate the flow steps for each function.
         </p>
       </section>
@@ -461,8 +461,8 @@ export function GraphTab({ code, lang, optLevel, compileResult, loading, onHighl
   if (!cfg || fnNames.length === 0 || !activeGraph) {
     return (
       <section aria-label="Program flow map" className="tile-cream p-10 text-center">
-        <p className="font-serif text-2xl text-[#111A14]">Flow map unavailable for this code.</p>
-        <p className="mt-2 font-sans text-base text-[#55635A]">
+        <p className="font-serif text-h2 text-[#111A14]">Flow map unavailable for this code.</p>
+        <p className="mt-2 font-sans text-body text-[#55635A]">
           GCC did not emit basic-block flow data for this snippet. Try compiling one of the built-in examples.
         </p>
       </section>
@@ -520,21 +520,15 @@ export function GraphTab({ code, lang, optLevel, compileResult, loading, onHighl
 
   return (
     <section aria-label="Program flow map" className="space-y-6">
-      {/* Plain-English Legend Sage Tile */}
-      <div className="tile-sage flex flex-wrap items-center justify-between gap-4 px-6 py-5">
-        <div className="max-w-3xl">
-          <span className="mono-label text-[#55635A]">Flow Map · Control Flow</span>
-          <p className="mt-1 font-serif text-2xl text-[#111A14]">
-            <JargonText text="Each box is a step. Arrows show where the program can go next. An arrow pointing back up means a loop." />
-          </p>
-        </div>
+      <div className="tile-cream flex flex-wrap items-center justify-between gap-4 px-5 py-3.5">
+        <span className="mono-label text-[#4A5A50]">Control flow</span>
 
         <div className="flex flex-wrap items-center gap-2">
           {optLevel === 'O0' && (
             <button
               type="button"
               onClick={() => setCompareO3InO0((v) => !v)}
-              className={`rounded-[10px] border px-3.5 py-2 font-mono text-xs transition-colors ${
+              className={`rounded-[10px] border px-3.5 py-2 font-mono text-label transition-colors ${
                 compareO3InO0
                   ? 'border-[#0F2B21] bg-[#0F2B21] text-[#CDF25A]'
                   : 'border-[#C5CCB6] bg-[#F7F4EA] text-[#111A14] hover:bg-[#F1EDE0]'
@@ -549,7 +543,7 @@ export function GraphTab({ code, lang, optLevel, compileResult, loading, onHighl
               <button
                 type="button"
                 onClick={() => setRoadPlaying((v) => !v)}
-                className="rounded-[10px] border border-[#0F2B21] bg-[#0F2B21] px-3.5 py-2 font-mono text-xs text-[#CDF25A] hover:bg-[#194032]"
+                className="rounded-[10px] border border-[#0F2B21] bg-[#0F2B21] px-3.5 py-2 font-mono text-label text-[#CDF25A] hover:bg-[#194032]"
               >
                 {roadPlaying ? 'Pause dot' : 'Play dot'}
               </button>
@@ -559,7 +553,7 @@ export function GraphTab({ code, lang, optLevel, compileResult, loading, onHighl
                   setRoadPlaying(false);
                   setTravelIdx((v) => v + 1);
                 }}
-                className="rounded-[10px] border hairline-sage bg-[#F7F4EA] px-3 py-2 font-mono text-xs text-[#111A14] hover:bg-[#F1EDE0]"
+                className="rounded-[10px] border hairline-sage bg-[#F7F4EA] px-3 py-2 font-mono text-label text-[#111A14] hover:bg-[#F1EDE0]"
               >
                 Step dot
               </button>
@@ -585,7 +579,7 @@ export function GraphTab({ code, lang, optLevel, compileResult, loading, onHighl
                       setSelectedBlock(null);
                       setTravelIdx(0);
                     }}
-                    className={`rounded-[8px] px-3 py-1 font-mono text-xs transition-colors ${
+                    className={`rounded-[8px] px-3 py-1 font-mono text-label transition-colors ${
                       isActive
                         ? 'bg-[#0F2B21] text-[#CDF25A]'
                         : 'text-[#55635A] hover:bg-[#F1EDE0] hover:text-[#111A14]'
@@ -603,7 +597,7 @@ export function GraphTab({ code, lang, optLevel, compileResult, loading, onHighl
       {/* Caption comparing O0 vs selected optimization level */}
       {(optLevel !== 'O0' || compareO3InO0) && (
         <div className="tile-cream flex flex-wrap items-center justify-between gap-2 px-6 py-3.5">
-          <span className="font-sans text-base font-medium text-[#111A14]">
+          <span className="font-sans text-body font-medium text-[#111A14]">
             {loadingO0 && optLevel !== 'O0'
               ? 'Loading the -O0 baseline map for comparison...'
               : twoLevelCaption}
@@ -611,22 +605,6 @@ export function GraphTab({ code, lang, optLevel, compileResult, loading, onHighl
           <span className="mono-label text-[#55635A]">Click any box to inspect it</span>
         </div>
       )}
-
-      {/* Legend & Equal-scale Flow Map Canvas(es) + Side Inspector */}
-      <div className="tile-cream flex flex-wrap items-center gap-4 px-5 py-3 text-xs font-mono text-[#55635A]">
-        <span className="flex items-center gap-2">
-          <span className="inline-block h-3 w-5 rounded border border-[#0F2B21] bg-[#F7F4EA]" />
-          Box = straight group of steps
-        </span>
-        <span className="flex items-center gap-2">
-          <span className="inline-block w-5 border-t-2 border-[#0F2B21]" />
-          Solid arrow = next step (yes / no)
-        </span>
-        <span className="flex items-center gap-2">
-          <span className="inline-block w-5 border-t-2 border-dashed border-[#5D7A4E]" />
-          Dashed arrow = go back and repeat (loop)
-        </span>
-      </div>
 
       <p className="sr-only">
         {`Flow map for ${effectiveFn}: ${twoLevelCaption}`}
@@ -764,8 +742,11 @@ export function GraphTab({ code, lang, optLevel, compileResult, loading, onHighl
           })()}
 
           <div className="tile-cream px-5 py-3.5">
-            <p className="font-sans text-base text-[#111A14]">
+            <p className="font-sans text-body text-[#111A14]">
               {twoLevelCaption}
+            </p>
+            <p className="mt-1 font-mono text-label text-[#4A5A50]">
+              Boxes = step sequences · Solid arrow = next step (yes / no) · Dashed arrow = repeat loop
             </p>
           </div>
         </div>
@@ -777,16 +758,16 @@ export function GraphTab({ code, lang, optLevel, compileResult, loading, onHighl
         >
           <div className="border-b hairline-cream px-5 py-4">
             <span className="mono-label text-[#4A5A50]">Inspector</span>
-            <h3 className="mt-1 flex flex-wrap items-baseline gap-2 font-serif text-2xl text-[#111A14]">
+            <h3 className="mt-1 flex flex-wrap items-baseline gap-2 font-serif text-h2 text-[#111A14]">
               <span>{selectedBlock ? selectedBlock.node.plainTitle : 'Click a box'}</span>
               {selectedBlock && selectedBlock.node.shortLabel && (
-                <span className="font-mono text-xs text-[#4A5A50]">
+                <span className="font-mono text-label text-[#4A5A50]">
                   {selectedBlock.node.shortLabel}
                 </span>
               )}
             </h3>
             {selectedBlock && (
-              <p className="mt-1.5 font-sans text-base text-[#55635A]">
+              <p className="mt-1.5 font-sans text-body text-[#55635A]">
                 {selectedBlock.node.plainSummary}
               </p>
             )}
@@ -801,7 +782,7 @@ export function GraphTab({ code, lang, optLevel, compileResult, loading, onHighl
                 <div
                   role="group"
                   aria-label="Inspector view"
-                  className="inline-flex rounded-[8px] border hairline-cream bg-[#F1EDE0] p-0.5 font-mono text-xs"
+                  className="inline-flex rounded-[8px] border hairline-cream bg-[#F1EDE0] p-0.5 font-mono text-label"
                 >
                   <button
                     type="button"
@@ -825,7 +806,7 @@ export function GraphTab({ code, lang, optLevel, compileResult, loading, onHighl
                   </button>
                 </div>
               </div>
-              <pre className="mt-3 whitespace-pre-wrap font-mono text-[13px] leading-relaxed text-[#111A14]">
+              <pre className="mt-3 whitespace-pre-wrap font-mono text-code leading-relaxed text-[#111A14]">
                 {(showRawInspector
                   ? selectedBlock.node.lines
                   : selectedBlock.node.lines.map(cleanGimpleLine).filter(Boolean)
@@ -834,10 +815,10 @@ export function GraphTab({ code, lang, optLevel, compileResult, loading, onHighl
             </div>
           ) : (
             <div className="flex flex-1 flex-col justify-center p-6 text-center">
-              <p className="font-serif text-xl text-[#111A14]">
+              <p className="font-serif text-h3 text-[#111A14]">
                 Pick any box on the Flow map.
               </p>
-              <p className="mt-2 font-sans text-base text-[#55635A]">
+              <p className="mt-2 font-sans text-body text-[#55635A]">
                 You will see the exact steps inside that box and what role it plays in your program.
               </p>
             </div>

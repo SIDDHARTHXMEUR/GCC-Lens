@@ -104,7 +104,7 @@ export function TourPanel({
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <span className="mono-label text-[#55635A]">(Quick Check) 3 Questions</span>
-            <h2 className="mt-1 font-serif text-3xl text-[#111A14]">
+            <h2 className="mt-1 font-serif text-h2 text-[#111A14]">
               {allAnswered
                 ? `You finished! (${score} / ${QUIZ_QUESTIONS.length} right)`
                 : 'See what stuck from the 60-second tour'}
@@ -116,7 +116,7 @@ export function TourPanel({
               setAnswers({});
               onClose();
             }}
-            className="rounded-[10px] border hairline-sage bg-[#F7F4EA] px-3.5 py-2 font-mono text-xs text-[#111A14] hover:bg-[#F1EDE0]"
+            className="rounded-[10px] border hairline-sage bg-[#F7F4EA] px-3.5 py-2 font-mono text-label text-[#111A14] hover:bg-[#F1EDE0]"
           >
             Close
           </button>
@@ -132,7 +132,7 @@ export function TourPanel({
               <div key={qIdx} className="tile-cream flex flex-col justify-between p-4">
                 <div>
                   <div className="mono-label text-[#55635A]">Question {qIdx + 1}</div>
-                  <p className="mt-1 font-sans text-base font-medium text-[#111A14]">
+                  <p className="mt-1 font-sans text-body font-medium text-[#111A14]">
                     {q.prompt}
                   </p>
                   <div className="mt-3 space-y-2">
@@ -152,7 +152,7 @@ export function TourPanel({
                           key={oIdx}
                           type="button"
                           onClick={() => setAnswers((prev) => ({ ...prev, [qIdx]: oIdx }))}
-                          className={`w-full rounded-[8px] border px-3 py-2 text-left font-sans text-sm transition-colors ${cls}`}
+                          className={`w-full rounded-[8px] border px-3 py-2 text-left font-sans text-small transition-colors ${cls}`}
                         >
                           {opt}
                         </button>
@@ -162,7 +162,7 @@ export function TourPanel({
                 </div>
 
                 {isAnswered && (
-                  <p className="mt-3 border-t hairline-cream pt-2 font-sans text-xs leading-relaxed text-[#55635A]">
+                  <p className="mt-3 border-t hairline-cream pt-2 font-sans text-label leading-relaxed text-[#55635A]">
                     <strong className="text-[#111A14]">
                       {isCorrect ? 'Spot on!' : 'Not quite:'}
                     </strong>{' '}
@@ -176,14 +176,14 @@ export function TourPanel({
 
         {allAnswered && (
           <div className="tile-pine flex flex-wrap items-center justify-between gap-3 px-5 py-4">
-            <p className="font-serif text-xl text-[#F1EDE0]">
+            <p className="font-serif text-h3 text-[#F1EDE0]">
               You scored {score} out of {QUIZ_QUESTIONS.length}! Try the &ldquo;Watch it run&rdquo; tab below to see variables change live.
             </p>
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
                 onClick={() => setAnswers({})}
-                className="rounded-[10px] border hairline-pine px-4 py-2 font-mono text-xs font-medium text-[#F1EDE0] hover:bg-[#194032]"
+                className="rounded-[10px] border hairline-pine px-4 py-2 font-mono text-label font-medium text-[#F1EDE0] hover:bg-[#194032]"
               >
                 Try again
               </button>
@@ -193,7 +193,7 @@ export function TourPanel({
                   setAnswers({});
                   onClose();
                 }}
-                className="rounded-[10px] bg-[#CDF25A] px-4 py-2 font-mono text-xs font-medium text-[#111A14] hover:bg-[#F1EDE0]"
+                className="rounded-[10px] bg-[#CDF25A] px-4 py-2 font-mono text-label font-medium text-[#111A14] hover:bg-[#F1EDE0]"
               >
                 Back to exploring
               </button>
@@ -234,11 +234,11 @@ export function TourPanel({
                 ))}
               </div>
             </div>
-            <p className="mt-2 font-serif text-2xl leading-snug text-[#F1EDE0]">
+            <p className="mt-2 font-serif text-h2 leading-snug text-[#F1EDE0]">
               {story}
             </p>
             {analogy && (
-              <p className="mt-2 font-sans text-sm text-[#F1EDE0]/80">
+              <p className="mt-2 font-sans text-small text-[#F1EDE0]/80">
                 {analogy}
               </p>
             )}
@@ -249,7 +249,7 @@ export function TourPanel({
               type="button"
               onClick={onBack}
               disabled={tourStep === 0}
-              className="rounded-[10px] border hairline-pine px-3.5 py-2 font-mono text-xs text-[#F1EDE0] hover:bg-[#194032] disabled:opacity-35"
+              className="rounded-[10px] border hairline-pine px-3.5 py-2 font-mono text-label text-[#F1EDE0] hover:bg-[#194032] disabled:opacity-35"
             >
               Back
             </button>
@@ -257,7 +257,7 @@ export function TourPanel({
               <button
                 type="button"
                 onClick={onNext}
-                className="rounded-[10px] bg-[#CDF25A] px-4 py-2 font-mono text-xs font-medium text-[#111A14] hover:bg-[#F1EDE0]"
+                className="rounded-[10px] bg-[#CDF25A] px-4 py-2 font-mono text-label font-medium text-[#111A14] hover:bg-[#F1EDE0]"
               >
                 Next -&gt;
               </button>
@@ -268,7 +268,7 @@ export function TourPanel({
                   setAnswers({});
                   onFinishTour();
                 }}
-                className="rounded-[10px] bg-[#CDF25A] px-4 py-2 font-mono text-xs font-medium text-[#111A14] hover:bg-[#F1EDE0]"
+                className="rounded-[10px] bg-[#CDF25A] px-4 py-2 font-mono text-label font-medium text-[#111A14] hover:bg-[#F1EDE0]"
               >
                 Take quick 3-question check -&gt;
               </button>
@@ -276,7 +276,7 @@ export function TourPanel({
             <button
               type="button"
               onClick={onClose}
-              className="rounded-[10px] border hairline-pine px-3 py-2 font-mono text-xs text-[#F1EDE0]/80 hover:bg-[#194032]"
+              className="rounded-[10px] border hairline-pine px-3 py-2 font-mono text-label text-[#F1EDE0]/80 hover:bg-[#194032]"
             >
               Close
             </button>

@@ -3,9 +3,7 @@ import { AnimatePresence, MotionConfig, motion } from 'framer-motion';
 import { EXAMPLES } from './data/examples';
 import { OPT_LEVELS, STAGES } from './data/stages';
 import { compileSource, fetchHealth, parseGccErrorLocation } from './lib/api';
-import { buildOptimizationCallouts } from './lib/analysis';
 import { decodeShareHash, encodeShareHash } from './lib/shareLink';
-import { runCInterpreter } from './lib/cInterpreter';
 import { CodeEditorTile } from './components/CodeEditorTile';
 import { StageOutputTile, StageSimpleWordsBox } from './components/StageOutputTile';
 import { CompareTab } from './components/CompareTab';
@@ -37,7 +35,7 @@ class TabErrorBoundary extends Component {
       return (
         <section className="tile-cream border-l-4 border-l-[#C9573B] p-6">
           <p className="mono-label text-[#111A14]">Tab Recovery</p>
-          <p className="mt-2 font-sans text-base text-[#3A4740]">
+          <p className="mt-2 font-sans text-body text-[#3A4740]">
             This tab hit a problem. Try another or reload.
           </p>
         </section>
@@ -80,7 +78,6 @@ export default function App() {
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [sizeInfoOpen, setSizeInfoOpen] = useState(false);
   const [shareCopied, setShareCopied] = useState(false);
-  const [fontSizePx, setFontSizePx] = useState(16);
   const [lastRequestMeta, setLastRequestMeta] = useState(null);
   const [recentTimings, setRecentTimings] = useState([]);
 
@@ -90,12 +87,6 @@ export default function App() {
       new URLSearchParams(window.location.search).get('debug') === '1',
     []
   );
-
-  useEffect(() => {
-    if (typeof document !== 'undefined') {
-      document.documentElement.style.fontSize = `${fontSizePx}px`;
-    }
-  }, [fontSizePx]);
 
   // Tour + Quiz state
   const [tourStep, setTourStep] = useState(-1);
@@ -190,11 +181,6 @@ export default function App() {
     const id = setTimeout(() => setSlowLoading(true), 2500);
     return () => clearTimeout(id);
   }, [compiling]);
-
-  const activeExample = useMemo(
-    () => EXAMPLES.find((ex) => ex.id === selectedExampleId) || null,
-    [selectedExampleId]
-  );
 
   const activeStage = useMemo(
     () => STAGES.find((s) => s.id === activeStageId) || STAGES[4],
@@ -438,21 +424,9 @@ export default function App() {
       ? formatDelta(
           textBytes,
           o0Baseline.stats.textBytes ?? o0Baseline.stats.objectBytes,
-          ' B'
+          '\u00A0B'
         )
       : null;
-
-  const interpreterResult = useMemo(() => runCInterpreter(code), [code]);
-  const optimizationCallouts = useMemo(
-    () =>
-      buildOptimizationCallouts({
-        o0Cfg: hasO0ForScope ? o0Baseline.cfg : null,
-        compileResult,
-        optLevel: shownOpt,
-        interpreterResult
-      }),
-    [hasO0ForScope, o0Baseline.cfg, compileResult, shownOpt, interpreterResult]
-  );
 
   const isOldGcc = health && health.gccMajor > 0 && health.gccMajor < 11;
 
@@ -468,7 +442,7 @@ export default function App() {
             className="tile-cream flex flex-wrap items-center justify-between gap-4 px-6 py-3.5"
           >
             <div className="flex flex-wrap items-baseline gap-3">
-              <span className="font-serif text-3xl tracking-tight text-[#111A14]">
+              <span className="font-serif text-h2 tracking-tight text-[#111A14]">
                 GCC Lens
               </span>
               <span className="tag-chip border hairline-cream text-[#55635A]">
@@ -480,59 +454,34 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => goToTourStep(0)}
-                className="min-h-[44px] rounded-[10px] border border-[#0F2B21] bg-[#DDE3D0] px-3.5 py-2 font-sans text-sm font-medium text-[#111A14] transition-colors hover:bg-[#0F2B21] hover:text-[#F1EDE0]"
+                className="min-h-[44px] rounded-[10px] border border-[#0F2B21] bg-[#E7ECDD] px-3.5 py-2 font-sans text-small font-medium text-[#111A14] transition-colors hover:bg-[#0F2B21] hover:text-[#EFEBDD]"
               >
-                Take the 60-second tour
+                Tour
               </button>
 
               <button
                 type="button"
                 onClick={handleCopyShareLink}
-                aria-label="Copy share link to clipboard"
-                className="min-h-[44px] rounded-[10px] border hairline-cream px-3 py-2 font-mono text-xs uppercase text-[#111A14] hover:bg-[#F1EDE0]"
+                aria-label="Share link"
+                className="min-h-[44px] rounded-[10px] border hairline-cream px-3 py-2 font-mono text-label uppercase text-[#111A14] hover:bg-[#F1EDE0]"
               >
-                {shareCopied ? 'Copied link' : 'Copy share link'}
+                {shareCopied ? 'Copied' : 'Share'}
               </button>
 
               <button
                 type="button"
                 onClick={() => setGlossaryOpen(true)}
-                className="min-h-[44px] rounded-[10px] border hairline-cream px-3 py-2 font-mono text-xs uppercase text-[#111A14] hover:bg-[#F1EDE0]"
+                className="min-h-[44px] rounded-[10px] border hairline-cream px-3 py-2 font-mono text-label uppercase text-[#111A14] hover:bg-[#F1EDE0]"
               >
                 Glossary
               </button>
-
-              <div
-                role="group"
-                aria-label="Text size"
-                className="inline-flex min-h-[44px] items-center rounded-[10px] border hairline-cream bg-[#F1EDE0] p-0.5 font-mono text-xs"
-              >
-                <button
-                  type="button"
-                  aria-label="Decrease text size"
-                  disabled={fontSizePx <= 14}
-                  onClick={() => setFontSizePx((s) => Math.max(14, s - 1))}
-                  className="min-h-[38px] rounded-[8px] px-2.5 text-[#111A14] hover:bg-[#DDE3D0] disabled:opacity-40"
-                >
-                  A-
-                </button>
-                <button
-                  type="button"
-                  aria-label="Increase text size"
-                  disabled={fontSizePx >= 20}
-                  onClick={() => setFontSizePx((s) => Math.min(20, s + 1))}
-                  className="min-h-[38px] rounded-[8px] px-2.5 text-[#111A14] hover:bg-[#DDE3D0] disabled:opacity-40"
-                >
-                  A+
-                </button>
-              </div>
 
               <button
                 type="button"
                 aria-label="Keyboard shortcuts"
                 title="Keyboard shortcuts (?)"
                 onClick={() => setShortcutsOpen(true)}
-                className="flex h-11 w-11 items-center justify-center rounded-[10px] border hairline-cream font-mono text-xs text-[#55635A] hover:bg-[#F1EDE0] hover:text-[#111A14]"
+                className="flex h-11 w-11 items-center justify-center rounded-[10px] border hairline-cream font-mono text-label text-[#55635A] hover:bg-[#F1EDE0] hover:text-[#111A14]"
               >
                 ?
               </button>
@@ -570,7 +519,7 @@ export default function App() {
                       role="radio"
                       aria-checked={selected}
                       onClick={() => setOptLevel(opt.id)}
-                      className="relative rounded-[8px] px-3 py-1 font-mono text-xs font-medium transition-colors"
+                      className="relative rounded-[8px] px-3 py-1 font-mono text-label font-medium transition-colors"
                     >
                       {selected && (
                         <motion.span
@@ -590,7 +539,7 @@ export default function App() {
                   );
                 })}
               </div>
-              <span className="font-sans text-xs text-[#55635A] hidden xl:inline">
+              <span className="font-sans text-label text-[#55635A] hidden xl:inline">
                 {OPT_LEVELS.find((o) => o.id === optLevel)?.summary}
               </span>
             </div>
@@ -606,27 +555,27 @@ export default function App() {
                     compiling || statsAreFromPrevOpt ? 'opacity-60' : 'opacity-100'
                   }`}
                 >
-                  <span className="rounded-[8px] bg-[#0F2B21] px-3 py-1 font-mono text-xs text-[#F1EDE0]">
+                  <span className="rounded-[8px] bg-[#0F2B21] px-3 py-1 font-mono text-label text-[#F1EDE0]">
                     <strong className="font-semibold text-[#CDF25A]">
                       <CountUpNumber value={asmCount} />
                     </strong>{' '}
                     instructions
                     {asmDelta ? (
-                      <span className="ml-1.5 text-[11px] text-[#F1EDE0]/75">({asmDelta})</span>
+                      <span className="ml-1.5 text-label text-[#F1EDE0]/75">({asmDelta})</span>
                     ) : null}
                   </span>
 
-                  <span className="rounded-[8px] bg-[#0F2B21] px-3 py-1 font-mono text-xs text-[#F1EDE0]">
+                  <span className="rounded-[8px] bg-[#0F2B21] px-3 py-1 font-mono text-label text-[#F1EDE0]">
                     <strong className="font-semibold text-[#CDF25A]">
                       <CountUpNumber value={textBytes} />
                     </strong>{' '}
                     B
                     {bytesDelta ? (
-                      <span className="ml-1.5 text-[11px] text-[#F1EDE0]/75">({bytesDelta})</span>
+                      <span className="ml-1.5 text-label text-[#F1EDE0]/75">({bytesDelta})</span>
                     ) : null}
                   </span>
 
-                  <span className="font-mono text-[11px] text-[#55635A]">
+                  <span className="font-mono text-label text-[#55635A]">
                     {statsAreFromPrevOpt
                       ? `at -${shownOpt} (updating to -${optLevel}...)`
                       : compiling
@@ -647,14 +596,14 @@ export default function App() {
                   onClick={() => setSizeInfoOpen((v) => !v)}
                   onFocus={() => setSizeInfoOpen(true)}
                   onBlur={() => setSizeInfoOpen(false)}
-                  className="flex h-6 w-6 items-center justify-center rounded-full border hairline-cream bg-[#F1EDE0] font-mono text-xs text-[#55635A] hover:text-[#111A14]"
+                  className="flex h-6 w-6 items-center justify-center rounded-full border hairline-cream bg-[#F1EDE0] font-mono text-label text-[#55635A] hover:text-[#111A14]"
                 >
                   i
                 </button>
                 {sizeInfoOpen && (
                   <div
                     role="tooltip"
-                    className="absolute right-0 top-full z-40 mt-2 w-64 rounded-[10px] border border-[#CFCABA] bg-[#0F2B21] p-3 font-sans text-xs leading-relaxed text-[#F1EDE0]"
+                    className="absolute right-0 top-full z-40 mt-2 w-64 rounded-[10px] border border-[#CFCABA] bg-[#0F2B21] p-3 font-sans text-label leading-relaxed text-[#F1EDE0]"
                   >
                     Debug info is excluded so the numbers show only your program.
                   </div>
@@ -665,7 +614,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => scrollToResults({ highlight: true })}
-                  className="min-h-[38px] rounded-[10px] border border-[#0F2B21] bg-[#DDE3D0] px-3 py-1.5 font-mono text-xs font-medium text-[#0F2B21] hover:bg-[#CDF25A]"
+                  className="min-h-[38px] rounded-[10px] border border-[#0F2B21] bg-[#DDE3D0] px-3 py-1.5 font-mono text-label font-medium text-[#0F2B21] hover:bg-[#CDF25A]"
                 >
                   Jump to results
                 </button>
@@ -676,7 +625,7 @@ export default function App() {
                 onClick={handleCompileClick}
                 disabled={compiling}
                 aria-label="Compile code with GCC"
-                className="group inline-flex min-h-[40px] items-center gap-2 rounded-[10px] bg-[#0F2B21] px-4 py-1.5 font-sans text-sm font-medium text-[#F1EDE0] transition-colors hover:bg-[#CDF25A] hover:text-[#111A14] disabled:opacity-60"
+                className="group inline-flex min-h-[40px] items-center gap-2 rounded-[10px] bg-[#0F2B21] px-4 py-1.5 font-sans text-small font-medium text-[#F1EDE0] transition-colors hover:bg-[#CDF25A] hover:text-[#111A14] disabled:opacity-60"
               >
                 <span>{compiling ? 'Compiling...' : 'Compile'}</span>
                 <span
@@ -692,7 +641,7 @@ export default function App() {
           {/* Old GCC Warning Banner if < 11 */}
           {isOldGcc && (
             <div className="tile-cream border-l-4 border-l-[#C9573B] px-6 py-3.5">
-              <p className="font-sans text-base text-[#111A14]">
+              <p className="font-sans text-body text-[#111A14]">
                 <strong>Old GCC detected ({health.gccVersion}):</strong> some features may not work. GCC 12 or higher is recommended.
               </p>
             </div>
@@ -717,85 +666,20 @@ export default function App() {
             compileResult={compileResult}
           />
 
-          {/* 3. EDITORIAL HERO + GRAPHIC (STAGE NUMERAL) MOTIF */}
-          <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-            <motion.section
-              initial={{ opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={tileTransition(1)}
-              className="tile-cream flex flex-col justify-between px-7 py-6 lg:col-span-8"
-            >
-              <div>
-                <h1 className="font-serif text-4xl tracking-[-0.03em] text-[#111A14] sm:text-[56px] sm:leading-[1.01]">
-                  See what the compiler <span className="italic">actually</span> sees.
-                </h1>
-                <p className="mt-3 max-w-2xl font-sans text-base leading-relaxed text-[#55635A]">
-                  Paste C or C++ below and follow real GCC stage by stage, from raw source down to machine instructions.
-                </p>
-              </div>
-
-              {activeExample && (
-                <div className="mt-5 flex flex-col gap-1.5 border-t hairline-cream pt-3">
-                  <p className="font-sans text-sm text-[#55635A]">
-                    <strong className="font-medium text-[#111A14]">What to look for:</strong>{' '}
-                    {activeExample.lookFor}
-                  </p>
-                  {activeExample.tryThis && (
-                    <p className="font-sans text-sm text-[#0F2B21]">
-                      <span className="mr-1.5 inline-block rounded-[6px] bg-[#DDE3D0] px-2 py-0.5 font-mono text-[11px] font-medium uppercase text-[#0F2B21]">
-                        Try this
-                      </span>
-                      {activeExample.tryThis}
-                    </p>
-                  )}
-                </div>
-              )}
-            </motion.section>
-
-            <motion.section
-              initial={{ opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={tileTransition(2)}
-              className="tile-pine flex flex-col justify-between px-7 py-6 lg:col-span-4"
-            >
-              <div className="flex items-start justify-between gap-2">
-                <span className="mono-label text-[#F1EDE0]/65">
-                  Active Stage · {activeStage.num} / 06
-                </span>
-                <span className="mono-label text-[#CDF25A]">
-                  -{optLevel}
-                </span>
-              </div>
-
-              <div className="my-4 flex items-baseline gap-4">
-                <span className="font-serif text-6xl italic leading-none tracking-tight text-[#CDF25A] sm:text-7xl">
-                  ({activeStage.num})
-                </span>
-                <span className="font-serif text-2xl text-[#F1EDE0] sm:text-3xl">
-                  {activeStage.plain}
-                </span>
-              </div>
-
-              <div className="flex flex-wrap items-center justify-between gap-3 border-t hairline-pine pt-3 font-sans text-xs leading-relaxed text-[#F1EDE0]/75">
-                <span>1. Simplify steps · 2. Optimize work · 3. Emit CPU binary</span>
-                <div className="flex items-center gap-1.5" aria-label={`Stage ${activeStage.num} of 06`}>
-                  {STAGES.map((st) => (
-                    <button
-                      key={st.id}
-                      type="button"
-                      onClick={() => setActiveStageId(st.id)}
-                      aria-label={`Jump to stage ${st.num}: ${st.plain}`}
-                      className={`h-2 rounded-full transition-all ${
-                        st.id === activeStage.id
-                          ? 'w-5 bg-[#CDF25A]'
-                          : 'w-2 bg-[#F1EDE0]/30 hover:bg-[#F1EDE0]/60'
-                      }`}
-                    />
-                  ))}
-                </div>
-              </div>
-            </motion.section>
-          </div>
+          {/* 3. EDITORIAL TAGLINE HERO */}
+          <motion.section
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={tileTransition(1)}
+            className="tile-cream px-7 py-6"
+          >
+            <h1 className="font-serif text-h1 tracking-[-0.02em] text-[#111A14] sm:text-display">
+              See what the compiler <span className="italic">actually</span> sees.
+            </h1>
+            <p className="mt-2 font-sans text-body text-[#55635A]">
+              Paste C or C++ below and follow real GCC stage by stage, from raw source down to machine instructions.
+            </p>
+          </motion.section>
 
           {/* UNIFIED 6-STATION FACTORY CONVEYOR */}
           <FactoryConveyor
@@ -807,8 +691,8 @@ export default function App() {
             tourStep={tourStep}
           />
 
-          {/* 4. BALANCED WORKSPACE: Code Editor (left 6 cols) + Plain-English Stage Guide (right 6 cols) */}
-          <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-stretch">
+          {/* 4. WORKSPACE: Code Editor + Plain-English Stage Guide */}
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
             <div className="lg:col-span-6">
               <CodeEditorTile
                 code={code}
@@ -833,7 +717,7 @@ export default function App() {
               />
             </div>
 
-            <div className="flex flex-col gap-4 lg:col-span-6">
+            <div className="lg:col-span-6">
               {(() => {
                 const activeStageIdx = STAGES.findIndex((s) => s.id === activeStage.id);
                 return (
@@ -852,91 +736,6 @@ export default function App() {
                   />
                 );
               })()}
-
-              <div
-                className={`tile-cream flex flex-1 flex-col justify-between gap-4 p-6 ${
-                  errorText ? 'border-l-4 border-l-[#C9573B]' : ''
-                }`}
-              >
-                <div className="space-y-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-b hairline-cream pb-2.5">
-                    <span className="mono-label text-[#55635A]">
-                      What GCC did · -{optLevel}
-                    </span>
-                    <span className="font-mono text-[11px] uppercase tracking-wider text-[#55635A]">
-                      ({activeStage.num}) · {activeStage.plain} · {activeStage.tech}
-                    </span>
-                  </div>
-
-                  {errorText ? (
-                    <p className="font-sans text-sm leading-relaxed text-[#55635A]">
-                      <strong className="font-medium text-[#C9573B]">
-                        {errorLocation?.line ? `Error near line ${errorLocation.line}:` : 'Compile error:'}
-                      </strong>{' '}
-                      Fix the syntax in the editor and click Compile -&gt; to unlock Flow map, What changed, and Optimizer step by step.
-                    </p>
-                  ) : (
-                    <>
-                      <div className="grid grid-cols-3 divide-x divide-[#CFCABA] overflow-hidden rounded-[10px] border hairline-cream bg-[#F1EDE0]/65">
-                        <div className="px-3.5 py-2.5">
-                          <span className="mono-label text-[#55635A]">Functions</span>
-                          <div className="mt-0.5 font-serif text-2xl italic text-[#111A14]">
-                            {compileResult?.ok && compileResult.cfg
-                              ? Object.keys(compileResult.cfg).length
-                              : '--'}
-                          </div>
-                        </div>
-                        <div className="px-3.5 py-2.5">
-                          <span className="mono-label text-[#55635A]">
-                            Passes
-                          </span>
-                          <div className="mt-0.5 font-serif text-2xl italic text-[#111A14]">
-                            {compileResult?.ok ? compileResult.passes?.length ?? 0 : '--'}
-                          </div>
-                        </div>
-                        <div className="px-3.5 py-2.5">
-                          <span className="mono-label text-[#55635A]">Instructions</span>
-                          <div className="mt-0.5 font-serif text-2xl italic text-[#111A14]">
-                            {compileResult?.ok ? asmCount || '--' : '--'}
-                          </div>
-                        </div>
-                      </div>
-
-                      {optimizationCallouts.length > 0 ? (
-                        <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-                          {optimizationCallouts.map((callout) => (
-                            <span
-                              key={callout}
-                              className="rounded-[6px] border border-[#C5CCB6] bg-[#DDE3D0]/85 px-2.5 py-0.5 font-mono text-[11px] font-medium text-[#0F2B21]"
-                            >
-                              {callout}
-                            </span>
-                          ))}
-                        </div>
-                      ) : (
-                        <p className="font-sans text-sm text-[#55635A]">
-                          {compileResult?.ok
-                            ? `GCC ran ${compileResult.passes?.length ?? 0} passes on your code.`
-                            : optLevel === 'O0'
-                              ? 'Running literal unoptimized code. Switch to -O2 or -O3 above to compare.'
-                              : 'Select Flow map or What changed below to inspect transformations.'}
-                        </p>
-                      )}
-                    </>
-                  )}
-                </div>
-
-                <div className="flex flex-wrap items-center justify-between gap-2 border-t hairline-cream pt-3 font-mono text-[11px] text-[#55635A]">
-                  <span>Keys 1–6 switch stages · ? shortcuts</span>
-                  <span>
-                    {compileResult?.ok
-                      ? `${compileResult.passes?.length ?? 0} passes · ${
-                          compileResult.cfg ? Object.keys(compileResult.cfg).length : 0
-                        } fns`
-                      : 'Waiting for compile'}
-                  </span>
-                </div>
-              </div>
             </div>
           </div>
 
@@ -963,6 +762,7 @@ export default function App() {
                 optLevel={shownOpt}
                 o0AssemblyClean={hasO0ForScope ? o0Baseline.assemblyClean : ''}
                 justCompiled={justCompiled}
+                onCopyShareLink={handleCopyShareLink}
               />
             </motion.div>
           </AnimatePresence>
@@ -993,7 +793,7 @@ export default function App() {
                     type="button"
                     aria-selected={selected}
                     onClick={() => setActiveTab(tab.id)}
-                    className={`relative pb-3.5 font-serif text-xl tracking-tight transition-colors sm:text-2xl ${
+                    className={`relative pb-3.5 font-serif text-h3 tracking-tight transition-colors sm:text-h2 ${
                       selected
                         ? 'text-[#111A14]'
                         : 'text-[#55635A] hover:text-[#111A14]'
@@ -1086,7 +886,7 @@ export default function App() {
           {/* FOOTER TILE */}
           <footer className="tile-cream flex flex-wrap items-center justify-between gap-3 px-6 py-4">
             <div className="flex flex-wrap items-center gap-3">
-              <span className="font-mono text-xs text-[#55635A]">
+              <span className="font-mono text-label text-[#55635A]">
                 Built with real GCC.
               </span>
               {health?.gccVersion && health.gccVersion !== 'unknown' && (
@@ -1099,7 +899,7 @@ export default function App() {
               href="https://github.com/SIDDHARTHXMEUR/GCC-Lens"
               target="_blank"
               rel="noreferrer"
-              className="font-mono text-xs text-[#111A14] underline decoration-[#CFCABA] underline-offset-4 hover:decoration-[#0F2B21]"
+              className="font-mono text-label text-[#111A14] underline decoration-[#CFCABA] underline-offset-4 hover:decoration-[#0F2B21]"
             >
               github.com/SIDDHARTHXMEUR/GCC-Lens
             </a>

@@ -148,7 +148,7 @@ export function PassesTab({ passes, loading, optLevel, compileResult }) {
     return (
       <section aria-label="The optimizer step by step" className="tile-cream border-l-4 border-l-[#C9573B] p-6">
         <p className="mono-label text-[#111A14]">No passes to show</p>
-        <p className="mt-2 font-sans text-base text-[#55635A]">
+        <p className="mt-2 font-sans text-body text-[#55635A]">
           Your code has a syntax error, so GCC stopped before running its optimization steps.
         </p>
       </section>
@@ -158,8 +158,8 @@ export function PassesTab({ passes, loading, optLevel, compileResult }) {
   if (!visiblePasses.length) {
     return (
       <section aria-label="The optimizer step by step" className="tile-cream p-10 text-center">
-        <p className="font-serif text-2xl text-[#111A14]">No optimization passes to show yet.</p>
-        <p className="mt-2 font-sans text-base text-[#55635A]">
+        <p className="font-serif text-h2 text-[#111A14]">No optimization passes to show yet.</p>
+        <p className="mt-2 font-sans text-body text-[#55635A]">
           Click Compile above, or switch from -O0 to -O2 / -O3 to watch GCC optimize step by step.
         </p>
       </section>
@@ -179,14 +179,14 @@ export function PassesTab({ passes, loading, optLevel, compileResult }) {
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
             <span className="mono-label text-[#55635A]">Optimization Passes · -{optLevel}</span>
-            <p className="mt-1 font-sans text-base text-[#111A14]">
+            <p className="mt-1 font-sans text-body text-[#111A14]">
               <JargonText
                 text={`Showing ${visiblePasses.length} meaningful steps out of ${passes.length} total GCC passes.`}
               />
             </p>
           </div>
 
-          <label className="flex cursor-pointer items-center gap-2.5 rounded-[10px] border hairline-sage bg-[#F7F4EA] px-3.5 py-2 font-sans text-sm text-[#111A14]">
+          <label className="flex cursor-pointer items-center gap-2.5 rounded-[10px] border hairline-sage bg-[#F7F4EA] px-3.5 py-2 font-sans text-small text-[#111A14]">
             <input
               type="checkbox"
               checked={showEverything}
@@ -219,10 +219,10 @@ export function PassesTab({ passes, loading, optLevel, compileResult }) {
                     : 'bg-[#F7F4EA] text-[#111A14] hover:bg-[#F1EDE0]'
                 }`}
               >
-                <div className={`font-sans text-xs font-medium ${isCurr ? 'text-[#CDF25A]' : 'text-[#111A14]'}`}>
+                <div className={`font-sans text-label font-medium ${isCurr ? 'text-[#CDF25A]' : 'text-[#111A14]'}`}>
                   {phase.title}
                 </div>
-                <div className={`mt-1 font-sans text-[11px] leading-snug ${isCurr ? 'text-[#F1EDE0]/80' : 'text-[#55635A]'}`}>
+                <div className={`mt-1 font-sans text-label leading-snug ${isCurr ? 'text-[#F1EDE0]/80' : 'text-[#55635A]'}`}>
                   {phase.summary}
                 </div>
               </button>
@@ -245,10 +245,10 @@ export function PassesTab({ passes, loading, optLevel, compileResult }) {
                 </span>
               )}
             </div>
-            <h2 className="mt-1.5 font-serif text-3xl tracking-tight text-[#F1EDE0]">
+            <h2 className="mt-1.5 font-serif text-h2 tracking-tight text-[#F1EDE0]">
               {currentPass.plainTitle}
             </h2>
-            <p className="mt-1.5 font-sans text-base leading-relaxed text-[#F1EDE0]/85">
+            <p className="mt-1.5 font-sans text-body leading-relaxed text-[#F1EDE0]/85">
               {currentPass.description}
             </p>
           </div>
@@ -258,7 +258,7 @@ export function PassesTab({ passes, loading, optLevel, compileResult }) {
               type="button"
               onClick={() => setSelectedIdx((i) => Math.max(0, i - 1))}
               disabled={selectedIdx === 0}
-              className="rounded-[10px] border hairline-pine px-3.5 py-2 font-mono text-xs text-[#F1EDE0] hover:bg-[#194032] disabled:opacity-35"
+              className="rounded-[10px] border hairline-pine px-3.5 py-2 font-mono text-label text-[#F1EDE0] hover:bg-[#194032] disabled:opacity-35"
             >
               Prev
             </button>
@@ -266,7 +266,7 @@ export function PassesTab({ passes, loading, optLevel, compileResult }) {
               type="button"
               onClick={() => setSelectedIdx((i) => Math.min(visiblePasses.length - 1, i + 1))}
               disabled={selectedIdx === visiblePasses.length - 1}
-              className="rounded-[10px] border hairline-pine px-3.5 py-2 font-mono text-xs text-[#F1EDE0] hover:bg-[#194032] disabled:opacity-35"
+              className="rounded-[10px] border hairline-pine px-3.5 py-2 font-mono text-label text-[#F1EDE0] hover:bg-[#194032] disabled:opacity-35"
             >
               Next
             </button>
@@ -311,7 +311,7 @@ export function PassesTab({ passes, loading, optLevel, compileResult }) {
             onChange={(e) => setSelectedIdx(Number(e.target.value))}
             className="lens-slider w-full cursor-pointer"
           />
-          <div className="mt-2 flex items-center justify-between font-mono text-xs text-[#F1EDE0]/65">
+          <div className="mt-2 flex items-center justify-between font-mono text-label text-[#EFEBDD]/80">
             <span>{visiblePasses[0]?.plainTitle}</span>
             <span>Bright ticks = code changed · Click any tick or press Left / Right</span>
             <span>{visiblePasses[visiblePasses.length - 1]?.plainTitle}</span>
@@ -333,7 +333,7 @@ export function PassesTab({ passes, loading, optLevel, compileResult }) {
         </div>
 
         <div className="overflow-x-auto px-3 py-3">
-          <table className="w-full border-collapse font-mono text-[13px] leading-[1.65]">
+          <table className="w-full border-collapse font-mono text-code leading-code">
             <tbody>
               {(passLines.length > 60 && !showAllPassLines ? passLines.slice(0, 60) : passLines).map((line, idx) => {
                 const isChanged = currentPass.changedLines.has(idx);
@@ -363,7 +363,7 @@ export function PassesTab({ passes, loading, optLevel, compileResult }) {
               <button
                 type="button"
                 onClick={() => setShowAllPassLines((v) => !v)}
-                className="min-h-[44px] rounded-[10px] border hairline-cream bg-[#F1EDE0] px-4 py-2 font-mono text-xs text-[#111A14] hover:bg-[#DDE3D0]"
+                className="min-h-[44px] rounded-[10px] border hairline-cream bg-[#F1EDE0] px-4 py-2 font-mono text-label text-[#111A14] hover:bg-[#DDE3D0]"
               >
                 {showAllPassLines ? 'Show first 60 lines' : `Show all (${passLines.length} lines)`}
               </button>

@@ -81,6 +81,39 @@ function findDfsBackEdges(nodes, edges) {
   return { backEdgeIds, loopHeaders };
 }
 
+function summarizeBlockSubtitle(node, isLoopBody, hasIf, branchesOut, hasReturn) {
+  const cleaned = (node.lines || [])
+    .map((l) => sanitizeDumpLine(l, { beginner: true }).trim())
+    .filter(Boolean);
+  const joined = cleaned.join(' ');
+
+  if (hasIf || branchesOut) {
+    const ifMatch = joined.match(/if\s*\(([^)]+)\)/);
+    if (ifMatch) {
+      const cond = ifMatch[1]
+        .replace(/<=/g, ' <= ')
+        .replace(/>=/g, ' >= ')
+        .replace(/\s+/g, ' ')
+        .trim();
+      return `Check: ${cond}?`;
+    }
+    return 'Pick which path to follow';
+  }
+  if (isLoopBody) {
+    const op = cleaned.find((l) => /[=+\-*/]/.test(l) && !/^jump\b|^if\b/.test(l));
+    if (op) return `Repeat: ${op.replace(/;$/, '').slice(0, 26)}`;
+    return 'Repeat steps inside loop';
+  }
+  if (hasReturn) {
+    const ret = cleaned.find((l) => /\breturn\b/.test(l));
+    if (ret) return `Send back: ${ret.replace(/^return\s+/, '').replace(/;$/, '').slice(0, 22)}`;
+    return 'Send back the answer';
+  }
+  const firstOp = cleaned.find((l) => l && !/^jump\b/.test(l));
+  if (firstOp) return firstOp.replace(/;$/, '').slice(0, 28);
+  return 'Move straight to next step';
+}
+
 export function parseDotCfg(dotText) {
   if (!dotText || typeof dotText !== 'string') {
     return { nodes: [], edges: [], loopCount: 0, decisionCount: 0, tooLarge: false };
@@ -220,8 +253,9 @@ export function parseDotCfg(dotText) {
     const hasIf = node.lines.some((l) => /\bif\s*\(/.test(l));
     const hasReturn = node.lines.some((l) => /\breturn\b/.test(l));
     const branchesOut = (outCount.get(node.id) || 0) > 1;
+    const isLoopBody = loopNodeIds.has(node.id) && !(hasIf || branchesOut);
 
-    let plainTitle = 'STEP';
+    let plainTitle = 'DO THE WORK';
     let plainSummary = 'Runs these operations straight through from top to bottom.';
 
     if (node.kind === 'entry') {
@@ -235,17 +269,25 @@ export function parseDotCfg(dotText) {
       plainSummary = 'Checks a condition and chooses which arrow to follow next.';
       decisionCount += 1;
     } else if (loopNodeIds.has(node.id)) {
-      plainTitle = 'LOOP BODY';
+      plainTitle = 'REPEAT';
       plainSummary = 'Part of a repeating loop; runs again while the check stays true.';
     } else if (hasReturn) {
       plainTitle = 'RETURN';
       plainSummary = 'Computes or hands back the final answer.';
     }
 
+    const friendlySubtitle =
+      node.kind === 'entry'
+        ? 'Function starts'
+        : node.kind === 'exit'
+          ? 'Function ends'
+          : summarizeBlockSubtitle(node, isLoopBody, hasIf, branchesOut, hasReturn);
+
     return {
       ...node,
       plainTitle,
-      plainSummary
+      plainSummary,
+      friendlySubtitle
     };
   });
 

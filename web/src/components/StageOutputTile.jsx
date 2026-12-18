@@ -140,13 +140,16 @@ export function StageSimpleWordsBox({
   hasPrev = false,
   hasNext = false,
   onPrevStage,
-  onNextStage
+  onNextStage,
+  beginnerMode = true
 }) {
+  const displayName = beginnerMode ? stage.friendlyTitle || stage.title : stage.title;
   return (
     <div className="tile-sage px-6 py-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="mono-label text-[#55635A]">
-          Stage {stage.num} · Plain English
+          Stage {stage.num} · {displayName}
+          {beginnerMode ? '' : ` · Technical`}
         </span>
         {(onPrevStage || onNextStage) && (
           <div className="flex items-center gap-1.5 font-mono text-[11px]">
@@ -154,6 +157,7 @@ export function StageSimpleWordsBox({
               type="button"
               onClick={onPrevStage}
               disabled={!hasPrev}
+              aria-label="Previous compiler stage"
               className="rounded-[8px] border border-[#C5CCB6] bg-[#F7F4EA] px-2.5 py-1 text-[#111A14] transition-colors hover:bg-[#F1EDE0] disabled:opacity-35"
             >
               &lt;- Prev
@@ -162,6 +166,7 @@ export function StageSimpleWordsBox({
               type="button"
               onClick={onNextStage}
               disabled={!hasNext}
+              aria-label="Next compiler stage"
               className="rounded-[8px] border border-[#C5CCB6] bg-[#F7F4EA] px-2.5 py-1 text-[#111A14] transition-colors hover:bg-[#F1EDE0] disabled:opacity-35"
             >
               Next -&gt;
@@ -169,12 +174,24 @@ export function StageSimpleWordsBox({
           </div>
         )}
       </div>
+
       <p className="mt-2 font-serif text-xl leading-snug text-[#111A14] sm:text-2xl">
         <JargonText text={stage.inSimpleWords} />
       </p>
-      <p className="mt-2 font-sans text-sm leading-relaxed text-[#55635A]">
-        {stage.explanation}
-      </p>
+
+      {stage.whyMatters && (
+        <p className="mt-2 font-sans text-sm leading-relaxed text-[#111A14]/85">
+          <strong className="font-medium text-[#0F2B21]">Why does this matter?</strong>{' '}
+          {stage.whyMatters}
+        </p>
+      )}
+
+      {stage.analogyText && (
+        <div className="mt-3 flex flex-wrap items-baseline gap-2 rounded-[10px] border border-[#C5CCB6] bg-[#F7F4EA]/75 px-3.5 py-2">
+          <span className="mono-label text-[#0F2B21]">{stage.analogyTag}</span>
+          <span className="font-sans text-sm text-[#55635A]">{stage.analogyText}</span>
+        </div>
+      )}
     </div>
   );
 }
@@ -190,7 +207,8 @@ export function StageOutputTile({
   highlightedLines,
   onHoverSourceLine,
   optLevel,
-  o0AssemblyClean
+  o0AssemblyClean,
+  beginnerMode = true
 }) {
   const [showRaw, setShowRaw] = useState(false);
   const [showMachineBytes, setShowMachineBytes] = useState(false);
@@ -295,13 +313,18 @@ export function StageOutputTile({
 
   const MAX_LINES = 40;
 
+  const stageLabel = beginnerMode ? stage.friendlyTitle || stage.title : stage.title;
+
   return (
-    <section aria-label={`${stage.title} output`} className="tile-cream overflow-hidden">
+    <section aria-label={`${stageLabel} output`} className="tile-cream overflow-hidden">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b hairline-cream px-5 py-3">
         <div className="flex flex-wrap items-center gap-2.5">
           <span className="mono-label text-[#55635A]">
-            {stage.num} · {stage.title} Output
+            {stage.num} · {stageLabel} Output
           </span>
+          {!beginnerMode && stage.friendlyTitle && stage.friendlyTitle !== stage.title && (
+            <span className="font-mono text-[11px] text-[#55635A]">({stage.title})</span>
+          )}
           {displayedCount > 0 && !isObjectCard && (
             <span className="tag-chip border hairline-cream text-[#55635A]">
               {displayedCount} {displayedCount === 1 ? 'line' : 'lines'}
@@ -373,7 +396,7 @@ export function StageOutputTile({
             </button>
           )}
 
-          {allowRawToggle && (
+          {allowRawToggle && (!beginnerMode || showRaw) && (
             <button
               type="button"
               onClick={() => setShowRaw((v) => !v)}

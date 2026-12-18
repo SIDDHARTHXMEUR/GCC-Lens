@@ -95,6 +95,19 @@ export function JargonText({ text }) {
 }
 
 export function GlossaryModal({ open, onClose }) {
+  const [query, setQuery] = useState('');
+
+  const filteredTerms = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return GLOSSARY_TERMS;
+    return GLOSSARY_TERMS.filter(
+      (item) =>
+        item.term.toLowerCase().includes(q) ||
+        item.definition.toLowerCase().includes(q) ||
+        item.aliases.some((a) => a.toLowerCase().includes(q))
+    );
+  }, [query]);
+
   if (!open) return null;
 
   return (
@@ -111,7 +124,7 @@ export function GlossaryModal({ open, onClose }) {
       >
         <div className="flex items-center justify-between border-b hairline-cream px-6 py-4">
           <div>
-            <span className="mono-label text-[#55635A]">(Glossary) Plain English</span>
+            <span className="mono-label text-[#55635A]">Glossary · Plain English</span>
             <h2 className="mt-0.5 font-serif text-3xl text-[#111A14]">
               Words you will see here
             </h2>
@@ -125,15 +138,34 @@ export function GlossaryModal({ open, onClose }) {
           </button>
         </div>
 
-        <div className="code-scroll max-h-[65vh] divide-y hairline-cream overflow-y-auto px-6 py-2">
-          {GLOSSARY_TERMS.map((item) => (
-            <div key={item.term} className="py-3.5">
-              <div className="font-serif text-xl text-[#111A14]">{item.term}</div>
-              <p className="mt-1 font-sans text-base leading-relaxed text-[#55635A]">
-                {item.definition}
-              </p>
-            </div>
-          ))}
+        <div className="border-b hairline-cream bg-[#F1EDE0]/55 px-6 py-3">
+          <label className="block">
+            <span className="sr-only">Search glossary terms</span>
+            <input
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search terms (e.g. loop, register, stack, inline)..."
+              className="w-full rounded-[10px] border hairline-cream bg-[#F7F4EA] px-3.5 py-2 font-sans text-sm text-[#111A14] placeholder:text-[#55635A] focus:border-[#0F2B21] focus:outline-none"
+            />
+          </label>
+        </div>
+
+        <div className="code-scroll max-h-[58vh] divide-y hairline-cream overflow-y-auto px-6 py-2">
+          {filteredTerms.length === 0 ? (
+            <p className="py-8 text-center font-sans text-sm text-[#55635A]">
+              No glossary terms match &ldquo;{query}&rdquo;.
+            </p>
+          ) : (
+            filteredTerms.map((item) => (
+              <div key={item.term} className="py-3.5">
+                <div className="font-serif text-xl text-[#111A14]">{item.term}</div>
+                <p className="mt-1 font-sans text-base leading-relaxed text-[#55635A]">
+                  {item.definition}
+                </p>
+              </div>
+            ))
+          )}
         </div>
       </div>
     </div>

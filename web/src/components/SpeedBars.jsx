@@ -153,7 +153,7 @@ export function SpeedBars({
 
       {hasSizeForSpeedTradeoff && (
         <p className="mt-2.5 font-sans text-xs text-[#55635A]">
-          More instructions here is normal: GCC traded size for speed.
+          More instructions can be normal: GCC sometimes writes more code to make the program faster.
         </p>
       )}
     </section>

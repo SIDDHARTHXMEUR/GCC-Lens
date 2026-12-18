@@ -3,7 +3,11 @@ export const STAGES = [
     id: 'source',
     num: '01',
     title: 'Source',
-    inSimpleWords: 'Your original C or C++ code, before the compiler touches it.',
+    friendlyTitle: 'Your Code',
+    inSimpleWords: 'The recipe you wrote in C or C++, before GCC changes anything.',
+    whyMatters: 'This is the human-friendly starting point — easy for you to read, too ambiguous for hardware.',
+    analogyTag: 'Analogy · Recipe',
+    analogyText: 'Like handwritten kitchen notes before a chef prepares them.',
     explanation: 'Written for humans to read, edit, and organize.',
     apiField: null,
     cleanField: null
@@ -12,10 +16,14 @@ export const STAGES = [
     id: 'preprocessed',
     num: '02',
     title: 'Preprocess',
+    friendlyTitle: 'Tidy Up & Expand',
     inSimpleWords:
-      'Lines starting with # are resolved: headers are copied in and macro names are replaced.',
+      'GCC tidies the recipe first: it pastes in included headers and replaces #define nicknames with their real values.',
+    whyMatters: 'So the compiler has one complete, self-contained file with zero shortcuts or missing constants.',
+    analogyTag: 'Analogy · Recipe Prep',
+    analogyText: 'Expanding shorthand abbreviations on a recipe card into full measurements.',
     explanation:
-      'Runs before compilation begins to expand includes and directives.',
+      'Runs before compilation begins to resolve #include and #define lines.',
     apiField: 'preprocessed',
     cleanField: 'preprocessedClean'
   },
@@ -23,10 +31,14 @@ export const STAGES = [
     id: 'gimple',
     num: '03',
     title: 'GIMPLE',
+    friendlyTitle: 'One Tiny Step at a Time',
     inSimpleWords:
-      'Complex expressions are broken into single, one-step operations so GCC can analyze them.',
+      'Your code is rewritten as tiny, single-action steps so GCC can check math and spot shortcuts easily.',
+    whyMatters: 'Simple one-step lines make it safe for GCC to delete dead code and solve constant math early.',
+    analogyTag: 'Analogy · Factory Station',
+    analogyText: 'Splitting a big assembly task into small, repeatable conveyor steps.',
     explanation:
-      'GCC turns nested expressions into flat three-address statements.',
+      'GCC turns nested expressions into simple one-tiny-step-at-a-time statements.',
     apiField: 'gimple',
     cleanField: 'gimpleClean'
   },
@@ -34,10 +46,14 @@ export const STAGES = [
     id: 'rtl',
     num: '04',
     title: 'RTL',
+    friendlyTitle: 'Processor Storage Slots',
     inSimpleWords:
-      'Each step is rewritten in terms of hardware registers inside the processor.',
+      'The tiny steps are rewritten closer to real hardware, choosing fast storage boxes inside the processor called registers.',
+    whyMatters: 'Your variables must move from abstract names into real hardware slots before machine instructions exist.',
+    analogyTag: 'Analogy · Kitchen Counters',
+    analogyText: 'Placing ingredients into exact bowls within arm’s reach on the stove.',
     explanation:
-      'Register Transfer Language bridges high-level logic and target CPU instructions.',
+      'Bridges high-level logic and target CPU registers.',
     apiField: 'rtl',
     cleanField: 'rtlClean'
   },
@@ -45,10 +61,14 @@ export const STAGES = [
     id: 'assembly',
     num: '05',
     title: 'Assembly',
+    friendlyTitle: 'CPU Words',
     inSimpleWords:
-      'Human-readable CPU instructions written as text.',
+      'The exact step-by-step instructions the processor understands, written out as readable text commands.',
+    whyMatters: 'This lets you see every jump, addition, comparison, or shortcut GCC generated for speed.',
+    analogyTag: 'Analogy · Translator',
+    analogyText: 'Turning cooking steps into the exact spoken commands the kitchen crew obeys.',
     explanation:
-      'The exact sequence of machine instructions generated for your architecture.',
+      'The exact sequence of machine instructions generated for your processor.',
     apiField: 'assembly',
     cleanField: 'assemblyClean'
   },
@@ -56,8 +76,12 @@ export const STAGES = [
     id: 'disassembly',
     num: '06',
     title: 'Object',
+    friendlyTitle: 'Machine Bytes',
     inSimpleWords:
-      'Final compiled machine bytes stored in an object file.',
+      'The final instructions packed into 1s and 0s (shown as compact bytes) that the computer actually runs.',
+    whyMatters: 'Computers only execute binary numbers — this shows the compact result ready to become a runnable app.',
+    analogyTag: 'Analogy · Finished Shortcut',
+    analogyText: 'Laminating the final instruction sheet so the CPU can execute it immediately.',
     explanation:
       'Binary machine code produced by the assembler, shown disassembled.',
     apiField: 'disassembly',

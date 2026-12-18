@@ -2,11 +2,11 @@ import { useMemo } from 'react';
 import { motion } from 'framer-motion';
 
 const STATIONS = [
-  { id: 'source', plain: 'Your code', tech: 'Source', apiField: null },
-  { id: 'preprocessed', plain: 'Macros & headers', tech: 'Preprocess', apiField: 'preprocessed' },
-  { id: 'gimple', plain: 'Simplified steps', tech: 'GIMPLE', apiField: 'gimple' },
-  { id: 'rtl', plain: 'Hardware registers', tech: 'RTL', apiField: 'rtl' },
-  { id: 'assembly', plain: 'CPU instructions', tech: 'Assembly', apiField: 'assembly' },
+  { id: 'source', plain: 'Your recipe', tech: 'Source', apiField: null },
+  { id: 'preprocessed', plain: 'Tidy & expand', tech: 'Preprocess', apiField: 'preprocessed' },
+  { id: 'gimple', plain: 'Tiny steps', tech: 'Simplified steps', apiField: 'gimple' },
+  { id: 'rtl', plain: 'Storage slots', tech: 'Register plan', apiField: 'rtl' },
+  { id: 'assembly', plain: 'CPU words', tech: 'Assembly', apiField: 'assembly' },
   { id: 'disassembly', plain: 'Machine bytes', tech: 'Object', apiField: 'disassembly' }
 ];
 
@@ -20,47 +20,58 @@ function firstMeaningfulLine(text) {
 }
 
 function buildSnippetForStation(stationId, code, compileResult) {
-  const srcFirst = firstMeaningfulLine(code) || 'int main() ...';
+  const nonEmptyCount = (code || '').split('\n').filter((l) => l.trim()).length;
   if (stationId === 'source') {
-    return { before: 'Human code', after: srcFirst.slice(0, 46) };
+    return {
+      give: `${nonEmptyCount} lines of code`,
+      back: 'Saved ready to compile'
+    };
   }
   if (compileResult && !compileResult.ok) {
-    return { before: srcFirst.slice(0, 32), after: 'Compile error — check editor line', isError: true };
+    return {
+      give: `${nonEmptyCount} lines of code`,
+      back: 'Compile mistake — see line highlighted in editor',
+      isError: true
+    };
   }
   if (!compileResult?.ok) {
-    return { before: srcFirst.slice(0, 32), after: 'Waiting for GCC...', isError: false };
+    return { give: `${nonEmptyCount} lines of code`, back: 'Waiting for GCC...', isError: false };
   }
   switch (stationId) {
     case 'preprocessed': {
       const hasDefine = /#\s*define\b/.test(code);
       return {
-        before: hasDefine ? '#define macro' : 'Clean # lines',
-        after: hasDefine ? 'Replaced nicknames with values' : (firstMeaningfulLine(compileResult.preprocessed) || 'Ready for GCC').slice(0, 44)
+        give: hasDefine ? 'Nicknames (#define) and #include lines' : 'Source lines with # checks',
+        back: hasDefine ? 'Macros replaced with their real numbers' : 'Headers resolved cleanly'
       };
     }
     case 'gimple': {
       const line = firstMeaningfulLine(compileResult.gimpleClean || compileResult.gimple);
-      return { before: 'Nested math', after: (line || 'One tiny step per line').slice(0, 44) };
+      return {
+        give: 'Full C lines (loops and multi-part math)',
+        back: line ? `One tiny step per line (starts with "${line.slice(0, 26)}")` : 'Split into one tiny step per line'
+      };
     }
     case 'rtl': {
-      const line = firstMeaningfulLine(compileResult.rtlClean || compileResult.rtl);
-      return { before: 'Abstract vars', after: (line || 'Assigned to CPU registers').slice(0, 44) };
+      return {
+        give: 'Tiny variable steps',
+        back: 'Assigned into CPU register storage slots'
+      };
     }
     case 'assembly': {
-      const line = firstMeaningfulLine(compileResult.assemblyClean || compileResult.assembly);
       return {
-        before: 'Register plan',
-        after: `${compileResult.stats?.asmInstructions ?? 0} instructions (${(line || 'mov ...').slice(0, 26)})`
+        give: 'CPU storage-slot plan',
+        back: `${compileResult.stats?.asmInstructions ?? 0} real processor instructions`
       };
     }
     case 'disassembly': {
       return {
-        before: 'Text words',
-        after: `${compileResult.stats?.textBytes ?? compileResult.stats?.objectBytes ?? 0} bytes of machine code`
+        give: `${compileResult.stats?.asmInstructions ?? 0} text instructions`,
+        back: `${compileResult.stats?.textBytes ?? compileResult.stats?.objectBytes ?? 0} bytes of machine code`
       };
     }
     default:
-      return { before: '', after: '' };
+      return { give: '', back: '' };
   }
 }
 
@@ -68,7 +79,8 @@ export function FactoryConveyor({
   activeStageId,
   onSelectStage,
   code,
-  compileResult
+  compileResult,
+  beginnerMode = true
 }) {
   const activeIdx = Math.max(
     0,
@@ -162,13 +174,15 @@ export function FactoryConveyor({
                 <div className="relative z-10 mt-2 font-serif text-[19px] leading-tight tracking-tight">
                   {station.plain}
                 </div>
-                <div
-                  className={`relative z-10 mt-1 font-mono text-[11px] ${
-                    isCurrent ? 'text-[#F1EDE0]/75' : 'text-[#55635A]'
-                  }`}
-                >
-                  {station.tech}
-                </div>
+                {!beginnerMode && (
+                  <div
+                    className={`relative z-10 mt-1 font-mono text-[11px] ${
+                      isCurrent ? 'text-[#F1EDE0]/75' : 'text-[#55635A]'
+                    }`}
+                  >
+                    {station.tech}
+                  </div>
+                )}
               </button>
             );
           })}
@@ -183,19 +197,19 @@ export function FactoryConveyor({
         transition={{ duration: 0.22, ease: 'easeOut' }}
         className="mt-3.5 flex flex-wrap items-center justify-between gap-3 pt-0.5"
       >
-        <div className="flex flex-wrap items-center gap-2 font-mono text-xs text-[#111A14]">
-          <span className="text-[#55635A]">In</span>
-          <span className="border-b border-[#CFCABA] px-1 text-[#111A14]">{snippet.before}</span>
-          <span aria-hidden="true" className="text-[#55635A]">-&gt;</span>
-          <span className="text-[#55635A]">Out</span>
+        <div className="flex flex-wrap items-center gap-2 font-sans text-sm text-[#111A14]">
+          <span className="mono-label text-[#55635A]">You give GCC:</span>
+          <span className="border-b border-[#CFCABA] px-1 text-[#111A14]">{snippet.give}</span>
+          <span aria-hidden="true" className="font-mono text-[#55635A]">-&gt;</span>
+          <span className="mono-label text-[#55635A]">GCC gives back:</span>
           <span
-            className={`rounded-[6px] px-2 py-0.5 ${
+            className={`rounded-[6px] px-2.5 py-0.5 font-mono text-xs ${
               snippet.isError
                 ? 'bg-[#C9573B] text-[#F1EDE0]'
                 : 'bg-[#0F2B21] text-[#CDF25A]'
             }`}
           >
-            {snippet.after}
+            {snippet.back}
           </span>
         </div>
         <span className="font-sans text-xs text-[#55635A]">

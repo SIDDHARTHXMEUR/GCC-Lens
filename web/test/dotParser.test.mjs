@@ -40,7 +40,7 @@ const bb3 = parsed.nodes.find((n) => n.shortLabel === 'BB 3');
 const bb5 = parsed.nodes.find((n) => n.shortLabel === 'BB 5');
 const exitNode = parsed.nodes.find((n) => n.kind === 'exit');
 assert.equal(bb4?.plainTitle, 'CHECK');
-assert.equal(bb3?.plainTitle, 'LOOP BODY');
+assert.equal(bb3?.plainTitle, 'REPEAT');
 assert.equal(bb5?.plainTitle, 'RETURN');
 assert.equal(exitNode?.plainTitle, 'END');
 assert.equal(countLoopsInCfg({ main: SAMPLE_DOT }), 1);
@@ -71,6 +71,11 @@ assert.equal(describeInstruction('sall $2, %eax'), 'shift the bits: a fast way t
 assert.equal(describeInstruction('leaq (%rcx,%rdx,4), %rax'), 'calculate an address or do quick arithmetic');
 assert.equal(describeInstruction('xorl %eax, %eax'), 'set it to zero');
 assert.equal(describeInstruction('movl $55, %eax'), 'copy a value');
+assert.equal(describeInstruction('cmp $10, %eax'), 'compare two values');
+assert.equal(describeInstruction('test %eax, %eax'), 'check a value (often against zero)');
+assert.equal(describeInstruction('call compute'), 'run a function');
+assert.equal(describeInstruction('pushq %rbp'), 'save a value onto the stack');
+assert.equal(describeInstruction('popq %rbp'), 'take a saved value back off the stack');
 assert.equal(describeInstruction('ret'), 'finish and go back');
 assert.equal(
   describeInstructionPair('cmpl $10, -8(%rbp)', 'jle .L3'),

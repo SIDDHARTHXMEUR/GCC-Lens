@@ -70,6 +70,7 @@ export default function App() {
   const [code, setCode] = useState(EXAMPLES[0].code);
   const [lang, setLang] = useState(EXAMPLES[0].lang);
   const [optLevel, setOptLevel] = useState('O0');
+  const [beginnerMode, setBeginnerMode] = useState(true);
   const [activeStageId, setActiveStageId] = useState('assembly');
   const [activeTab, setActiveTab] = useState('watch');
   const [highlightedLine, setHighlightedLine] = useState(null);
@@ -373,6 +374,34 @@ export default function App() {
             </div>
 
             <nav aria-label="Primary actions" className="flex flex-wrap items-center gap-2.5">
+              <div
+                role="group"
+                aria-label="Explanation depth mode"
+                className="inline-flex rounded-[10px] border hairline-cream bg-[#F1EDE0] p-0.5"
+              >
+                {[
+                  { id: true, label: 'Beginner' },
+                  { id: false, label: 'Detailed' }
+                ].map((m) => {
+                  const selected = beginnerMode === m.id;
+                  return (
+                    <button
+                      key={m.label}
+                      type="button"
+                      aria-pressed={selected}
+                      onClick={() => setBeginnerMode(m.id)}
+                      className={`rounded-[8px] px-3 py-1.5 font-mono text-xs transition-colors ${
+                        selected
+                          ? 'bg-[#0F2B21] text-[#CDF25A]'
+                          : 'text-[#55635A] hover:text-[#111A14]'
+                      }`}
+                    >
+                      {m.label}
+                    </button>
+                  );
+                })}
+              </div>
+
               <button
                 type="button"
                 onClick={() => goToTourStep(0)}
@@ -574,11 +603,19 @@ export default function App() {
               </div>
 
               {activeExample && (
-                <div className="mt-5 border-t hairline-cream pt-3">
+                <div className="mt-5 flex flex-col gap-1.5 border-t hairline-cream pt-3">
                   <p className="font-sans text-sm text-[#55635A]">
                     <strong className="font-medium text-[#111A14]">What to look for:</strong>{' '}
                     {activeExample.lookFor}
                   </p>
+                  {activeExample.tryThis && (
+                    <p className="font-sans text-sm text-[#0F2B21]">
+                      <span className="mr-1.5 inline-block rounded-[6px] bg-[#DDE3D0] px-2 py-0.5 font-mono text-[11px] font-medium uppercase text-[#0F2B21]">
+                        Try this
+                      </span>
+                      {activeExample.tryThis}
+                    </p>
+                  )}
                 </div>
               )}
             </motion.section>
@@ -603,7 +640,7 @@ export default function App() {
                   ({activeStage.num})
                 </span>
                 <span className="font-serif text-2xl text-[#F1EDE0] sm:text-3xl">
-                  {activeStage.title}
+                  {beginnerMode ? activeStage.friendlyTitle || activeStage.title : activeStage.title}
                 </span>
               </div>
 
@@ -619,6 +656,7 @@ export default function App() {
             onSelectStage={(id) => setActiveStageId(id)}
             code={code}
             compileResult={compileResult}
+            beginnerMode={beginnerMode}
           />
 
           {/* 4. BALANCED WORKSPACE: Code Editor (left 6 cols) + Plain-English Stage Guide (right 6 cols) */}
@@ -653,6 +691,7 @@ export default function App() {
                 return (
                   <StageSimpleWordsBox
                     stage={activeStage}
+                    beginnerMode={beginnerMode}
                     hasPrev={activeStageIdx > 0}
                     hasNext={activeStageIdx >= 0 && activeStageIdx < STAGES.length - 1}
                     onPrevStage={() => {
@@ -675,10 +714,10 @@ export default function App() {
                 <div className="space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2 border-b hairline-cream pb-2.5">
                     <span className="mono-label text-[#55635A]">
-                      Optimization Summary · -{optLevel}
+                      What GCC did · -{optLevel}
                     </span>
                     <span className="font-mono text-[11px] uppercase tracking-wider text-[#55635A]">
-                      {activeStage.num} · {activeStage.title}
+                      {activeStage.num} · {beginnerMode ? activeStage.friendlyTitle || activeStage.title : activeStage.title}
                     </span>
                   </div>
 
@@ -687,7 +726,7 @@ export default function App() {
                       <strong className="font-medium text-[#C9573B]">
                         {errorLocation?.line ? `Error near line ${errorLocation.line}:` : 'Compile error:'}
                       </strong>{' '}
-                      Fix the syntax in the editor and click Compile -&gt; to unlock Flow map, What changed, and Passes.
+                      Fix the syntax in the editor and click Compile -&gt; to unlock Flow map, What changed, and Optimizer step by step.
                     </p>
                   ) : (
                     <>
@@ -701,13 +740,15 @@ export default function App() {
                           </div>
                         </div>
                         <div className="px-3.5 py-2.5">
-                          <span className="mono-label text-[#55635A]">Passes</span>
+                          <span className="mono-label text-[#55635A]">
+                            {beginnerMode ? 'Checks' : 'Passes'}
+                          </span>
                           <div className="mt-0.5 font-serif text-2xl italic text-[#111A14]">
                             {compileResult?.ok ? compileResult.passes?.length ?? 0 : '--'}
                           </div>
                         </div>
                         <div className="px-3.5 py-2.5">
-                          <span className="mono-label text-[#55635A]">Lines</span>
+                          <span className="mono-label text-[#55635A]">Instructions</span>
                           <div className="mt-0.5 font-serif text-2xl italic text-[#111A14]">
                             {compileResult?.ok ? asmCount || '--' : '--'}
                           </div>
@@ -727,9 +768,11 @@ export default function App() {
                         </div>
                       ) : (
                         <p className="font-sans text-sm text-[#55635A]">
-                          {optLevel === 'O0'
-                            ? 'Running literal unoptimized code. Switch to -O2 or -O3 in the bar above to compare.'
-                            : 'Select Flow map or What changed below to inspect GCC transformations.'}
+                          {compileResult?.ok && beginnerMode
+                            ? `GCC made ${compileResult.passes?.length ?? 0} small checks while turning your code into machine instructions.`
+                            : optLevel === 'O0'
+                              ? 'Running literal unoptimized code. Switch to -O2 or -O3 in the bar above to compare.'
+                              : 'Select Flow map or What changed below to inspect GCC transformations.'}
                         </p>
                       )}
                     </>
@@ -740,9 +783,11 @@ export default function App() {
                   <span>Keys 1–6 switch stages · ? shortcuts</span>
                   <span>
                     {compileResult?.ok
-                      ? `${compileResult.passes?.length ?? 0} passes · ${
-                          compileResult.cfg ? Object.keys(compileResult.cfg).length : 0
-                        } fns`
+                      ? beginnerMode
+                        ? `${compileResult.passes?.length ?? 0} compiler checks finished`
+                        : `${compileResult.passes?.length ?? 0} passes · ${
+                            compileResult.cfg ? Object.keys(compileResult.cfg).length : 0
+                          } fns`
                       : 'Waiting for compile'}
                   </span>
                 </div>
@@ -771,6 +816,7 @@ export default function App() {
                 onHoverSourceLine={setHighlightedLine}
                 optLevel={shownOpt}
                 o0AssemblyClean={hasO0ForScope ? o0Baseline.assemblyClean : ''}
+                beginnerMode={beginnerMode}
               />
             </motion.div>
           </AnimatePresence>
@@ -854,6 +900,7 @@ export default function App() {
                       compileResult={compileResult}
                       loading={compiling}
                       onHighlightSourceLines={setFlowHighlightLines}
+                      beginnerMode={beginnerMode}
                     />
                   )}
 
@@ -863,6 +910,7 @@ export default function App() {
                       lang={lang}
                       currentOpt={optLevel}
                       currentResult={compileResult}
+                      beginnerMode={beginnerMode}
                       onJumpToFlowMap={(targetOpt) => {
                         if (targetOpt && targetOpt !== optLevel) setOptLevel(targetOpt);
                         setActiveTab('graph');
@@ -876,6 +924,7 @@ export default function App() {
                       loading={compiling}
                       optLevel={optLevel}
                       compileResult={compileResult}
+                      beginnerMode={beginnerMode}
                     />
                   )}
                 </motion.div>

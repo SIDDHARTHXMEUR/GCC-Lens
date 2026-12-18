@@ -44,7 +44,8 @@ function FlowMapSvg({
   selectedBlockKey,
   onSelectBlock,
   markerSuffix,
-  travelDotPos
+  travelDotPos,
+  beginnerMode = true
 }) {
   if (!graph || graph.nodes.length === 0) {
     return (
@@ -210,10 +211,9 @@ function FlowMapSvg({
         const isSelected = selectedBlockKey === key;
         const isDotHere = travelDotPos?.id === node.id;
         const fill = isSelected ? '#CDF25A' : '#F7F4EA';
-        const subText =
-          node.kind === 'block'
-            ? `${node.shortLabel} · ${node.instructionCount} ${node.instructionCount === 1 ? 'step' : 'steps'}`
-            : node.shortLabel;
+        const subText = beginnerMode
+          ? node.friendlySubtitle || node.plainTitle
+          : `${node.shortLabel} · ${node.instructionCount} ${node.instructionCount === 1 ? 'step' : 'steps'}`;
 
         return (
           <g
@@ -309,7 +309,7 @@ function matchBlockToSourceLines(blockNode, code) {
   return matched;
 }
 
-export function GraphTab({ code, lang, optLevel, compileResult, loading, onHighlightSourceLines }) {
+export function GraphTab({ code, lang, optLevel, compileResult, loading, onHighlightSourceLines, beginnerMode = true }) {
   const cfg = compileResult?.ok ? compileResult.cfg : null;
   const fnNames = useMemo(() => (cfg ? Object.keys(cfg) : []), [cfg]);
 
@@ -396,7 +396,7 @@ export function GraphTab({ code, lang, optLevel, compileResult, loading, onHighl
     if (!activeGraph?.nodes?.length) return;
     const picked =
       activeGraph.nodes.find((n) => n.plainTitle === 'CHECK') ||
-      activeGraph.nodes.find((n) => n.plainTitle === 'LOOP BODY') ||
+      activeGraph.nodes.find((n) => n.plainTitle === 'REPEAT') ||
       activeGraph.nodes.find((n) => n.plainTitle === 'RETURN') ||
       activeGraph.nodes.find((n) => n.kind === 'block') ||
       activeGraph.nodes[0];
@@ -630,6 +630,7 @@ export function GraphTab({ code, lang, optLevel, compileResult, loading, onHighl
                 onSelectBlock={setSelectedBlock}
                 markerSuffix="single"
                 travelDotPos={activeDot}
+                beginnerMode={beginnerMode}
               />
             </div>
           ) : optLevel === 'O0' && compareO3InO0 ? (
@@ -648,6 +649,7 @@ export function GraphTab({ code, lang, optLevel, compileResult, loading, onHighl
                   onSelectBlock={setSelectedBlock}
                   markerSuffix="left"
                   travelDotPos={activeDot}
+                  beginnerMode={beginnerMode}
                 />
               </div>
 
@@ -668,6 +670,7 @@ export function GraphTab({ code, lang, optLevel, compileResult, loading, onHighl
                     onSelectBlock={setSelectedBlock}
                     markerSuffix="right"
                     travelDotPos={o3PreviewDot}
+                    beginnerMode={beginnerMode}
                   />
                 )}
               </div>
@@ -691,6 +694,7 @@ export function GraphTab({ code, lang, optLevel, compileResult, loading, onHighl
                     onSelectBlock={setSelectedBlock}
                     markerSuffix="left"
                     travelDotPos={o0Dot}
+                    beginnerMode={beginnerMode}
                   />
                 )}
               </div>
@@ -709,6 +713,7 @@ export function GraphTab({ code, lang, optLevel, compileResult, loading, onHighl
                   onSelectBlock={setSelectedBlock}
                   markerSuffix="right"
                   travelDotPos={activeDot}
+                  beginnerMode={beginnerMode}
                 />
               </div>
             </div>
@@ -730,7 +735,9 @@ export function GraphTab({ code, lang, optLevel, compileResult, loading, onHighl
             <span className="mono-label text-[#55635A]">Inspector · Selected Step</span>
             <h3 className="mt-1 font-serif text-2xl text-[#111A14]">
               {selectedBlock
-                ? `${selectedBlock.node.plainTitle} (${selectedBlock.node.shortLabel})`
+                ? beginnerMode
+                  ? selectedBlock.node.plainTitle
+                  : `${selectedBlock.node.plainTitle} (${selectedBlock.node.shortLabel})`
                 : 'Click a box'}
             </h3>
             {selectedBlock && (
@@ -746,18 +753,20 @@ export function GraphTab({ code, lang, optLevel, compileResult, loading, onHighl
                 <span className="mono-label text-[#55635A]">
                   Steps inside this box (-{selectedBlock.layer}):
                 </span>
-                <button
-                  type="button"
-                  onClick={() => setShowRawInspector((v) => !v)}
-                  className="rounded-[8px] border hairline-cream bg-[#F1EDE0] px-2.5 py-1 font-mono text-[11px] text-[#55635A] hover:text-[#111A14]"
-                >
-                  {showRawInspector ? 'Simple view' : 'Raw GIMPLE'}
-                </button>
+                {!beginnerMode && (
+                  <button
+                    type="button"
+                    onClick={() => setShowRawInspector((v) => !v)}
+                    className="rounded-[8px] border hairline-cream bg-[#F1EDE0] px-2.5 py-1 font-mono text-[11px] text-[#55635A] hover:text-[#111A14]"
+                  >
+                    {showRawInspector ? 'Simple view' : 'Raw technical dump'}
+                  </button>
+                )}
               </div>
               <pre className="mt-3 whitespace-pre-wrap font-mono text-[13px] leading-relaxed text-[#111A14]">
-                {(showRawInspector
+                {(!beginnerMode && showRawInspector
                   ? selectedBlock.node.lines
-                  : selectedBlock.node.lines.map(cleanGimpleLine)
+                  : selectedBlock.node.lines.map(cleanGimpleLine).filter(Boolean)
                 ).join('\n')}
               </pre>
             </div>

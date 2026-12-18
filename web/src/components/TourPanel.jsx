@@ -168,18 +168,27 @@ export function TourPanel({
         {allAnswered && (
           <div className="tile-pine flex flex-wrap items-center justify-between gap-3 px-5 py-4">
             <p className="font-serif text-xl text-[#F1EDE0]">
-              You finished! Try the &ldquo;Watch it run&rdquo; tab below to see variables change live.
+              You scored {score} out of {QUIZ_QUESTIONS.length}! Try the &ldquo;Watch it run&rdquo; tab below to see variables change live.
             </p>
-            <button
-              type="button"
-              onClick={() => {
-                setAnswers({});
-                onClose();
-              }}
-              className="rounded-[10px] bg-[#CDF25A] px-4 py-2 font-mono text-xs font-medium text-[#111A14] hover:bg-[#F1EDE0]"
-            >
-              Back to exploring
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setAnswers({})}
+                className="rounded-[10px] border hairline-pine px-4 py-2 font-mono text-xs font-medium text-[#F1EDE0] hover:bg-[#194032]"
+              >
+                Try again
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setAnswers({});
+                  onClose();
+                }}
+                className="rounded-[10px] bg-[#CDF25A] px-4 py-2 font-mono text-xs font-medium text-[#111A14] hover:bg-[#F1EDE0]"
+              >
+                Back to exploring
+              </button>
+            </div>
           </div>
         )}
       </section>

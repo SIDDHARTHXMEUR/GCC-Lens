@@ -3,7 +3,7 @@ import { AnimatePresence, MotionConfig, motion } from 'framer-motion';
 import { EXAMPLES } from './data/examples';
 import { OPT_LEVELS, STAGES } from './data/stages';
 import { compileSource, fetchHealth, parseGccErrorLocation } from './lib/api';
-import { buildOptimizationCallouts } from './lib/analysis';
+import { buildOptimizationCallouts, countLoopsInCfg } from './lib/analysis';
 import { runCInterpreter } from './lib/cInterpreter';
 import { CodeEditorTile } from './components/CodeEditorTile';
 import { StageOutputTile, StageSimpleWordsBox } from './components/StageOutputTile';
@@ -322,12 +322,17 @@ export default function App() {
     [hasO0ForScope, o0Baseline.cfg, compileResult, shownOpt, interpreterResult]
   );
 
+  const activeLoopCount = useMemo(
+    () => (compileResult?.ok && compileResult.cfg ? countLoopsInCfg(compileResult.cfg) : null),
+    [compileResult]
+  );
+
   const isOldGcc = health && health.gccMajor > 0 && health.gccMajor < 11;
 
   return (
     <MotionConfig reducedMotion="user">
       <div className="min-h-screen bg-[#F1EDE0] text-[#111A14]">
-        <div className="mx-auto max-w-[1440px] space-y-6 px-4 py-5 sm:px-6 lg:px-8">
+        <div className="mx-auto max-w-[1440px] space-y-5 px-4 py-5 sm:px-6 lg:px-8">
           {/* 1. HEADER TILE ROW */}
           <motion.header
             initial={{ opacity: 0, y: 8 }}
@@ -447,13 +452,13 @@ export default function App() {
                     ) : null}
                   </span>
 
-                  <span className="font-mono text-[11px] text-[#55635A]">
-                    {statsAreFromPrevOpt
-                      ? `at -${shownOpt} (updating to -${optLevel}...)`
-                      : compiling
-                        ? `updating -${optLevel}...`
-                        : `at -${shownOpt}`}
-                  </span>
+                  {(statsAreFromPrevOpt || compiling) && (
+                    <span className="font-mono text-[11px] text-[#55635A]">
+                      {statsAreFromPrevOpt
+                        ? `at -${shownOpt} (updating to -${optLevel}...)`
+                        : `updating -${optLevel}...`}
+                    </span>
+                  )}
                 </div>
               )}
 
@@ -649,9 +654,6 @@ export default function App() {
                     <span className="mono-label text-[#55635A]">
                       Optimization Summary · -{optLevel}
                     </span>
-                    <span className="font-mono text-[11px] uppercase tracking-wider text-[#55635A]">
-                      {activeStage.num} · {activeStage.title}
-                    </span>
                   </div>
 
                   {errorText ? (
@@ -679,9 +681,9 @@ export default function App() {
                           </div>
                         </div>
                         <div className="px-3.5 py-2.5">
-                          <span className="mono-label text-[#55635A]">Lines</span>
+                          <span className="mono-label text-[#55635A]">Loops</span>
                           <div className="mt-0.5 font-serif text-2xl italic text-[#111A14]">
-                            {compileResult?.ok ? asmCount || '--' : '--'}
+                            {activeLoopCount !== null ? activeLoopCount : '--'}
                           </div>
                         </div>
                       </div>
@@ -700,7 +702,7 @@ export default function App() {
                       ) : (
                         <p className="font-sans text-sm text-[#55635A]">
                           {optLevel === 'O0'
-                            ? 'Running literal unoptimized code. Switch to -O2 or -O3 in the bar above to compare.'
+                            ? 'Running literal unoptimized code. Switch to -O2 or -O3 above to compare.'
                             : 'Select Flow map or What changed below to inspect GCC transformations.'}
                         </p>
                       )}
@@ -708,15 +710,8 @@ export default function App() {
                   )}
                 </div>
 
-                <div className="flex flex-wrap items-center justify-between gap-2 border-t hairline-cream pt-3 font-mono text-[11px] text-[#55635A]">
-                  <span>Keys 1–6 switch stages · ? shortcuts</span>
-                  <span>
-                    {compileResult?.ok
-                      ? `${compileResult.passes?.length ?? 0} passes · ${
-                          compileResult.cfg ? Object.keys(compileResult.cfg).length : 0
-                        } fns`
-                      : 'Waiting for compile'}
-                  </span>
+                <div className="border-t hairline-cream pt-3 font-mono text-[11px] text-[#55635A]">
+                  Keys 1–6 switch stages · ? shortcuts
                 </div>
               </div>
             </div>

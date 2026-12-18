@@ -90,7 +90,7 @@ export function SpeedBars({
   return (
     <section
       aria-label="Instruction count comparison across optimization levels"
-      className="tile-cream px-6 py-5"
+      className="tile-cream px-6 py-4"
     >
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <div className="flex flex-wrap items-baseline gap-3">

@@ -90,7 +90,7 @@ export function FactoryConveyor({
           Pipeline · 6 Stages
         </span>
         <span className="font-mono text-[11px] tracking-wider uppercase text-[#55635A]">
-          Station {activeIdx + 1} / 6 · {STATIONS[activeIdx].tech}
+          {activeIdx + 1} / 6
         </span>
       </div>
 
@@ -186,9 +186,6 @@ export function FactoryConveyor({
             {snippet.after}
           </span>
         </div>
-        <span className="font-sans text-xs text-[#55635A]">
-          Click any stage to inspect its output
-        </span>
       </motion.div>
     </section>
   );

@@ -111,13 +111,20 @@ export function FactoryConveyor({
               aria-current={isCurrent ? 'step' : undefined}
               className={`relative flex flex-col justify-between px-4 py-3.5 text-left transition-colors ${
                 isCurrent
-                  ? 'border-t-2 border-t-[#CDF25A] bg-[#0F2B21] text-[#F1EDE0]'
+                  ? 'text-[#F1EDE0]'
                   : passed
                     ? 'bg-[#DDE3D0]/55 text-[#111A14] hover:bg-[#DDE3D0]/85'
                     : 'bg-[#F7F4EA] text-[#55635A] hover:bg-[#F1EDE0]'
               }`}
             >
-              <div className="flex items-center justify-between">
+              {isCurrent && (
+                <motion.span
+                  layoutId="factory-active"
+                  transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
+                  className="pointer-events-none absolute inset-0 border-t-2 border-t-[#CDF25A] bg-[#0F2B21]"
+                />
+              )}
+              <div className="relative z-10 flex items-center justify-between">
                 <span
                   className={`font-mono text-[11px] ${
                     isCurrent ? 'text-[#CDF25A]' : 'text-[#55635A]'
@@ -141,11 +148,11 @@ export function FactoryConveyor({
                   )}
                 </div>
               </div>
-              <div className="mt-2 font-serif text-[19px] leading-tight tracking-tight">
+              <div className="relative z-10 mt-2 font-serif text-[19px] leading-tight tracking-tight">
                 {station.plain}
               </div>
               <div
-                className={`mt-1 font-mono text-[11px] ${
+                className={`relative z-10 mt-1 font-mono text-[11px] ${
                   isCurrent ? 'text-[#F1EDE0]/70' : 'text-[#55635A]'
                 }`}
               >

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   describeInstruction,
   describeInstructionPair,
@@ -134,14 +134,45 @@ function CodeToAsmMapper({
   );
 }
 
-export function StageSimpleWordsBox({ stage }) {
+export function StageSimpleWordsBox({
+  stage,
+  hasPrev = false,
+  hasNext = false,
+  onPrevStage,
+  onNextStage
+}) {
   return (
     <div className="tile-sage px-6 py-5">
-      <span className="mono-label text-[#55635A]">
-        Stage {stage.num} · Plain English
-      </span>
-      <p className="mt-1.5 font-serif text-xl leading-snug text-[#111A14] sm:text-2xl">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="mono-label text-[#55635A]">
+          Stage {stage.num} · Plain English
+        </span>
+        {(onPrevStage || onNextStage) && (
+          <div className="flex items-center gap-1.5 font-mono text-[11px]">
+            <button
+              type="button"
+              onClick={onPrevStage}
+              disabled={!hasPrev}
+              className="rounded-[8px] border border-[#C5CCB6] bg-[#F7F4EA] px-2.5 py-1 text-[#111A14] transition-colors hover:bg-[#F1EDE0] disabled:opacity-35"
+            >
+              &lt;- Prev
+            </button>
+            <button
+              type="button"
+              onClick={onNextStage}
+              disabled={!hasNext}
+              className="rounded-[8px] border border-[#C5CCB6] bg-[#F7F4EA] px-2.5 py-1 text-[#111A14] transition-colors hover:bg-[#F1EDE0] disabled:opacity-35"
+            >
+              Next -&gt;
+            </button>
+          </div>
+        )}
+      </div>
+      <p className="mt-2 font-serif text-xl leading-snug text-[#111A14] sm:text-2xl">
         <JargonText text={stage.inSimpleWords} />
+      </p>
+      <p className="mt-2 font-sans text-sm leading-relaxed text-[#55635A]">
+        {stage.explanation}
       </p>
     </div>
   );
@@ -194,6 +225,25 @@ export function StageOutputTile({
     if (!outputText) return [];
     return outputText.split('\n');
   }, [outputText]);
+
+  const activeLineSet = useMemo(
+    () => new Set(lines.map((l) => l.trim()).filter(Boolean)),
+    [lines]
+  );
+  const o0LineSet = useMemo(
+    () =>
+      new Set(
+        (o0AssemblyClean || '')
+          .split('\n')
+          .map((l) => l.trim())
+          .filter(Boolean)
+      ),
+    [o0AssemblyClean]
+  );
+
+  useEffect(() => {
+    setShowAllLines(false);
+  }, [stage.id, outputText]);
 
   const sourceLines = useMemo(() => (code || '').split('\n'), [code]);
 
@@ -472,8 +522,8 @@ export function StageOutputTile({
               </div>
               <pre className="whitespace-pre-wrap font-mono text-[12px] leading-relaxed">
                 {o0AssemblyClean.split('\n').map((line, i) => {
-                  const activeSet = new Set(lines.map((l) => l.trim()));
-                  const removed = line.trim() && !line.trim().endsWith(':') && !activeSet.has(line.trim());
+                  const trimmed = line.trim();
+                  const removed = trimmed && !trimmed.endsWith(':') && !activeLineSet.has(trimmed);
                   return (
                     <div
                       key={i}
@@ -492,8 +542,8 @@ export function StageOutputTile({
               </div>
               <pre className="whitespace-pre-wrap font-mono text-[12px] leading-relaxed">
                 {lines.map((line, i) => {
-                  const o0Set = new Set(o0AssemblyClean.split('\n').map((l) => l.trim()));
-                  const added = line.trim() && !line.trim().endsWith(':') && !o0Set.has(line.trim());
+                  const trimmed = line.trim();
+                  const added = trimmed && !trimmed.endsWith(':') && !o0LineSet.has(trimmed);
                   return (
                     <div
                       key={i}

@@ -200,6 +200,38 @@ try {
   assert.match(unsafeDotDot.errors, /Blocked unsafe #include/);
   console.log('PASS unsafe #include blocking');
 
+  // 6. Lightweight summary endpoint matches full compile instruction counts
+  const sumRes = await postJson(`${baseUrl}/api/summary`, {
+    code: EXAMPLES[0].code,
+    lang: 'c'
+  });
+  assert.equal(sumRes.ok, true);
+  assert.deepEqual(Object.keys(sumRes.counts).sort(), ['O0', 'O1', 'O2', 'O3', 'Os'].sort());
+  const loopO0 = await postJson(`${baseUrl}/api/compile`, {
+    code: EXAMPLES[0].code,
+    lang: 'c',
+    optLevel: 'O0'
+  });
+  const loopO3 = await postJson(`${baseUrl}/api/compile`, {
+    code: EXAMPLES[0].code,
+    lang: 'c',
+    optLevel: 'O3'
+  });
+  assert.equal(sumRes.counts.O0, loopO0.stats.asmInstructions);
+  assert.equal(sumRes.counts.O3, loopO3.stats.asmInstructions);
+  console.log('PASS /api/summary counts match /api/compile', sumRes.counts);
+
+  // 7. Concurrent identical requests coalesce cleanly
+  const freshSnippet = 'int main() { volatile int x = 7; return x + 5; }';
+  const [c1, c2] = await Promise.all([
+    postJson(`${baseUrl}/api/compile`, { code: freshSnippet, lang: 'c', optLevel: 'O1' }),
+    postJson(`${baseUrl}/api/compile`, { code: freshSnippet, lang: 'c', optLevel: 'O1' })
+  ]);
+  assert.equal(c1.ok, true);
+  assert.equal(c2.ok, true);
+  assert.equal(c1.stats.asmInstructions, c2.stats.asmInstructions);
+  console.log('PASS concurrent compile coalescing');
+
   console.log('ALL API TESTS PASSED');
 } finally {
   server.close();

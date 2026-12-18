@@ -33,7 +33,11 @@ export function CodeEditorTile({
   highlightedLines,
   onHoverLine,
   canReset,
-  onResetExample
+  onResetExample,
+  examples = [],
+  selectedExampleId = '',
+  onSelectExample,
+  onChangeLanguage
 }) {
   const editorRef = useRef(null);
   const monacoRef = useRef(null);
@@ -152,21 +156,64 @@ export function CodeEditorTile({
       aria-label="Source code editor"
       className="tile-pine flex h-full flex-col overflow-hidden"
     >
-      <div className="flex items-center justify-between border-b hairline-pine px-5 py-3">
-        <div className="flex items-center gap-2.5">
-          <span className="mono-label text-[#F1EDE0]/75">(01) Your Code</span>
-          <span className="tag-chip border hairline-pine text-[#F1EDE0]">
-            {lang === 'cpp' ? 'C++' : 'C'}
-          </span>
+      <div className="flex flex-wrap items-center justify-between gap-2.5 border-b hairline-pine px-5 py-3">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <span className="mono-label text-[#F1EDE0]/75">(01) Source · Your Code</span>
+          {onChangeLanguage ? (
+            <div
+              role="group"
+              aria-label="Source language"
+              className="inline-flex rounded-[8px] border hairline-pine bg-[#0A1F17] p-0.5"
+            >
+              {['c', 'cpp'].map((item) => (
+                <button
+                  key={item}
+                  type="button"
+                  aria-pressed={lang === item}
+                  onClick={() => onChangeLanguage(item)}
+                  className={`rounded-[6px] px-2.5 py-0.5 font-mono text-[11px] uppercase transition-colors ${
+                    lang === item
+                      ? 'bg-[#F1EDE0] font-medium text-[#111A14]'
+                      : 'text-[#F1EDE0]/70 hover:text-[#F1EDE0]'
+                  }`}
+                >
+                  {item === 'cpp' ? 'C++' : 'C'}
+                </button>
+              ))}
+            </div>
+          ) : (
+            <span className="tag-chip border hairline-pine text-[#F1EDE0]">
+              {lang === 'cpp' ? 'C++' : 'C'}
+            </span>
+          )}
         </div>
-        <div className="flex items-center gap-3">
+
+        <div className="flex flex-wrap items-center gap-2.5">
+          {examples.length > 0 && onSelectExample && (
+            <label className="flex items-center gap-1.5">
+              <span className="mono-label text-[#F1EDE0]/60 hidden sm:inline">Example</span>
+              <select
+                aria-label="Choose example program"
+                value={selectedExampleId}
+                onChange={(e) => onSelectExample(e.target.value)}
+                className="max-w-[190px] rounded-[8px] border hairline-pine bg-[#0A1F17] px-2.5 py-1 font-sans text-xs text-[#F1EDE0] focus:border-[#CDF25A] focus:outline-none"
+              >
+                {examples.map((ex) => (
+                  <option key={ex.id} value={ex.id} className="bg-[#0F2B21] text-[#F1EDE0]">
+                    {ex.title}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+
           {canReset && onResetExample && (
             <button
               type="button"
               onClick={onResetExample}
-              className="rounded-[8px] border hairline-pine px-2.5 py-0.5 font-mono text-[11px] text-[#F1EDE0]/80 transition-colors hover:border-[#CDF25A] hover:text-[#CDF25A]"
+              className="rounded-[8px] border hairline-pine px-2.5 py-1 font-mono text-[11px] text-[#F1EDE0]/80 transition-colors hover:border-[#CDF25A] hover:text-[#CDF25A]"
             >
-              Reset example
+              Reset
             </button>
           )}
           {errorLocation?.line && (
@@ -175,8 +222,8 @@ export function CodeEditorTile({
               Line {errorLocation.line}
             </span>
           )}
-          <span className="mono-label text-[#F1EDE0]/60 hidden sm:inline">
-            {compiling ? 'Compiling...' : 'Ctrl / Cmd + Enter'}
+          <span className="mono-label text-[#F1EDE0]/55 hidden xl:inline">
+            {compiling ? 'Compiling...' : 'Ctrl+Enter'}
           </span>
         </div>
       </div>

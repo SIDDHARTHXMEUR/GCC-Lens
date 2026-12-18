@@ -4,7 +4,7 @@ import express from 'express';
 import cors from 'cors';
 import rateLimit from 'express-rate-limit';
 import { loadApiEnv } from './env.js';
-import { compileCode, detectGccVersion } from './compiler.js';
+import { compileCode, compileSummary, detectGccVersion } from './compiler.js';
 
 loadApiEnv();
 
@@ -40,7 +40,7 @@ app.use(express.json({ limit: '64kb' }));
 
 const compileLimiter = rateLimit({
   windowMs: 60 * 1000,
-  max: 60,
+  max: 240,
   standardHeaders: true,
   legacyHeaders: false,
   message: {
@@ -82,6 +82,20 @@ app.post('/api/compile', compileLimiter, async (req, res) => {
     return res.status(200).json({
       ok: false,
       errors: 'Unexpected compiler runner error.'
+    });
+  }
+});
+
+app.post('/api/summary', compileLimiter, async (req, res) => {
+  try {
+    const { code, lang = 'c' } = req.body ?? {};
+    const result = await compileSummary({ code, lang });
+    return res.status(200).json(result);
+  } catch (err) {
+    console.error('Summary route error:', err);
+    return res.status(200).json({
+      ok: false,
+      errors: 'Unexpected compiler summary error.'
     });
   }
 });

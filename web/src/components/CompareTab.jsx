@@ -74,7 +74,7 @@ function buildStoryCards(leftRes, rightRes, leftOpt, rightOpt, interpreterResult
   const leftFns = leftRes.cfg ? Object.keys(leftRes.cfg).length : 0;
   const rightFns = rightRes.cfg ? Object.keys(rightRes.cfg).length : 0;
 
-  let card2Label = '(2) Loop Removed?';
+  let card2Label = '02 · Loop Removed?';
   let loopValue = 'No loops';
   let loopCaption = 'This program had no repeating loops to begin with.';
   if (leftLoops > 0 && rightLoops === 0) {
@@ -87,7 +87,7 @@ function buildStoryCards(leftRes, rightRes, leftOpt, rightOpt, interpreterResult
     loopValue = 'No';
     loopCaption = `Still has ${rightLoops} ${rightLoops === 1 ? 'loop' : 'loops'}, streamlined inside.`;
   } else if (leftFns > rightFns && rightFns > 0) {
-    card2Label = '(2) Function Inlined?';
+    card2Label = '02 · Function Inlined?';
     loopValue = 'Yes';
     loopCaption = `GCC merged helper code directly into its caller (${leftFns} -> ${rightFns} functions).`;
   }
@@ -112,7 +112,7 @@ function buildStoryCards(leftRes, rightRes, leftOpt, rightOpt, interpreterResult
 export function CompareTab({ code, lang, currentOpt, currentResult, onJumpToFlowMap }) {
   const [stageId, setStageId] = useState('assembly');
   const [leftOpt, setLeftOpt] = useState('O0');
-  const [rightOpt, setRightOpt] = useState('O3');
+  const [rightOpt, setRightOpt] = useState(currentOpt === 'O0' ? 'O3' : currentOpt);
   const [leftRes, setLeftRes] = useState(null);
   const [rightRes, setRightRes] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -120,6 +120,10 @@ export function CompareTab({ code, lang, currentOpt, currentResult, onJumpToFlow
   const [showDiff, setShowDiff] = useState(false);
   const [predictOpen, setPredictOpen] = useState(false);
   const [prediction, setPrediction] = useState(null);
+
+  useEffect(() => {
+    setRightOpt(currentOpt === 'O0' ? 'O3' : currentOpt);
+  }, [currentOpt]);
 
   const interpreterResult = useMemo(() => runCInterpreter(code), [code]);
 
@@ -291,7 +295,7 @@ export function CompareTab({ code, lang, currentOpt, currentResult, onJumpToFlow
               className="tile-pine flex cursor-pointer flex-col justify-between p-5 transition-colors hover:border-[#CDF25A]"
             >
               <div className="flex w-full items-center justify-between gap-2">
-                <span className="mono-label text-[#F1EDE0]/70">(1) Instructions</span>
+                <span className="mono-label text-[#F1EDE0]/70">01 · Instructions</span>
                 <button
                   type="button"
                   onClick={() => {
@@ -355,7 +359,7 @@ export function CompareTab({ code, lang, currentOpt, currentResult, onJumpToFlow
               className="tile-cream flex cursor-pointer flex-col justify-between p-5 transition-colors hover:border-[#0F2B21]"
             >
               <div className="flex w-full items-center justify-between gap-2">
-                <span className="mono-label text-[#55635A]">(3) Solved in Advance?</span>
+                <span className="mono-label text-[#55635A]">03 · Solved in Advance?</span>
                 <button
                   type="button"
                   onClick={() => {

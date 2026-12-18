@@ -36,6 +36,9 @@ class LruCache {
 }
 
 const compileCache = new LruCache(100);
+const inFlightCompiles = new Map();
+const summaryCache = new LruCache(100);
+const inFlightSummaries = new Map();
 
 export function resolveTool(toolName) {
   const binDir = (process.env.GCC_BIN_DIR || '').trim();
@@ -245,6 +248,10 @@ export function processAssembly(asmRaw) {
 
     // Strip compiler comments and assembler directives
     if (trimmed.startsWith('#') || trimmed.startsWith('//') || trimmed.startsWith('/*')) {
+      continue;
+    }
+    if (/^\.(?:cfi_endproc|seh_endproc)\b/.test(trimmed)) {
+      currentSourceLine = 0;
       continue;
     }
     if (trimmed.startsWith('.') && !trimmed.endsWith(':')) {
@@ -687,81 +694,86 @@ export async function compileCode({ code, lang, optLevel }) {
     return cached;
   }
 
-  const compiler = resolveTool(lang === 'cpp' ? 'g++' : 'gcc');
-  const objdumpBin = resolveTool('objdump');
-  const srcName = lang === 'cpp' ? 'main.cpp' : 'main.c';
-  const optFlag = `-${optLevel}`;
-  const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'gcc-lens-'));
+  if (inFlightCompiles.has(cacheKey)) {
+    return inFlightCompiles.get(cacheKey);
+  }
 
-  try {
-    const srcPath = path.join(tmpDir, srcName);
-    await fs.writeFile(srcPath, code, 'utf8');
+  const compilePromise = (async () => {
+    const compiler = resolveTool(lang === 'cpp' ? 'g++' : 'gcc');
+    const objdumpBin = resolveTool('objdump');
+    const srcName = lang === 'cpp' ? 'main.cpp' : 'main.c';
+    const optFlag = `-${optLevel}`;
+    const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'gcc-lens-'));
 
-    const [preprocessRes, asmRes, objRes] = await Promise.all([
-      execCommand(compiler, [optFlag, '-E', srcName], tmpDir),
-      execCommand(compiler, [optFlag, '-S', '-g', '-fverbose-asm', srcName, '-o', 'main.s'], tmpDir),
-      execCommand(
-        compiler,
-        [
-          optFlag,
-          '-c',
-          '-fdump-tree-all',
-          '-fdump-rtl-expand',
-          '-fdump-tree-optimized-graph',
-          '-fdump-tree-cfg-graph',
-          srcName,
-          '-o',
-          'main.o'
-        ],
-        tmpDir
-      )
-    ]);
+    try {
+      const srcPath = path.join(tmpDir, srcName);
+      await fs.writeFile(srcPath, code, 'utf8');
 
-    if (preprocessRes.timedOut || asmRes.timedOut || objRes.timedOut) {
-      return {
-        ok: false,
-        errors: 'Compilation timed out after 10 seconds.'
-      };
-    }
+      const [preprocessRes, asmRes, objRes] = await Promise.all([
+        execCommand(compiler, [optFlag, '-E', srcName], tmpDir),
+        execCommand(compiler, [optFlag, '-S', '-g', '-fverbose-asm', srcName, '-o', 'main.s'], tmpDir),
+        execCommand(
+          compiler,
+          [
+            optFlag,
+            '-c',
+            '-fdump-tree-all',
+            '-fdump-rtl-expand',
+            '-fdump-tree-optimized-graph',
+            '-fdump-tree-cfg-graph',
+            srcName,
+            '-o',
+            'main.o'
+          ],
+          tmpDir
+        )
+      ]);
 
-    if (objRes.code !== 0 || asmRes.code !== 0) {
-      const rawErr = objRes.stderr || asmRes.stderr || preprocessRes.stderr || 'Compilation failed.';
-      return {
-        ok: false,
-        errors: sanitizePaths(rawErr, tmpDir).trim()
-      };
-    }
-
-    const objPath = path.join(tmpDir, 'main.o');
-    const [objdumpRes, objHeadersRes, objStat, asmRaw, entries] = await Promise.all([
-      execCommand(objdumpBin, ['-d', '-r', '-C', 'main.o'], tmpDir),
-      execCommand(objdumpBin, ['-h', 'main.o'], tmpDir),
-      fs.stat(objPath),
-      fs.readFile(path.join(tmpDir, 'main.s'), 'utf8'),
-      fs.readdir(tmpDir)
-    ]);
-
-    const treeFiles = [];
-    let gimpleFile = null;
-    let optimizedFile = null;
-    let rtlFile = null;
-    const optimizedDotFiles = [];
-    const cfgDotFiles = [];
-    const otherDotFiles = [];
-
-    for (const entry of entries) {
-      if (entry.endsWith('.optimized.dot')) {
-        optimizedDotFiles.push(entry);
-        continue;
+      if (preprocessRes.timedOut || asmRes.timedOut || objRes.timedOut) {
+        return {
+          ok: false,
+          errors: 'Compilation timed out after 10 seconds.'
+        };
       }
-      if (entry.endsWith('.cfg.dot')) {
-        cfgDotFiles.push(entry);
-        continue;
+
+      if (objRes.code !== 0 || asmRes.code !== 0) {
+        const rawErr = objRes.stderr || asmRes.stderr || preprocessRes.stderr || 'Compilation failed.';
+        return {
+          ok: false,
+          errors: sanitizePaths(rawErr, tmpDir).trim()
+        };
       }
-      if (entry.endsWith('.dot')) {
-        otherDotFiles.push(entry);
-        continue;
-      }
+
+      const objPath = path.join(tmpDir, 'main.o');
+      const [objdumpRes, objHeadersRes, objStat, asmRaw, entries] = await Promise.all([
+        execCommand(objdumpBin, ['-d', '-r', '-C', 'main.o'], tmpDir),
+        execCommand(objdumpBin, ['-h', 'main.o'], tmpDir),
+        fs.stat(objPath),
+        fs.readFile(path.join(tmpDir, 'main.s'), 'utf8'),
+        fs.readdir(tmpDir)
+      ]);
+
+      const treeFiles = [];
+      let gimpleFile = null;
+      let optimizedFile = null;
+      let rtlFile = null;
+      const optimizedDotFiles = [];
+      const cfgDotFiles = [];
+      const otherDotFiles = [];
+
+      for (const entry of entries) {
+        if (entry.endsWith('.optimized.dot')) {
+          optimizedDotFiles.push(entry);
+          continue;
+        }
+        if (entry.endsWith('.cfg.dot')) {
+          cfgDotFiles.push(entry);
+          continue;
+        }
+        if (entry.endsWith('.dot')) {
+          otherDotFiles.push(entry);
+          continue;
+        }
 
       if (entry.endsWith('.gimple')) {
         gimpleFile = entry;
@@ -868,7 +880,98 @@ export async function compileCode({ code, lang, optLevel }) {
 
     compileCache.set(cacheKey, result);
     return result;
+    } finally {
+      await fs.rm(tmpDir, { recursive: true, force: true }).catch(() => {});
+    }
+  })();
+
+  inFlightCompiles.set(cacheKey, compilePromise);
+  try {
+    return await compilePromise;
   } finally {
-    await fs.rm(tmpDir, { recursive: true, force: true }).catch(() => {});
+    inFlightCompiles.delete(cacheKey);
+  }
+}
+
+const SUMMARY_LEVELS = ['O0', 'O1', 'O2', 'O3', 'Os'];
+
+export async function compileSummary({ code, lang }) {
+  const validationError = validateInput({ code, lang, optLevel: 'O0' });
+  if (validationError) {
+    return { ok: false, errors: validationError };
+  }
+
+  const cacheKey = crypto
+    .createHash('sha256')
+    .update(`${process.env.GCC_BIN_DIR || ''}:summary:${lang}:${code}`)
+    .digest('hex');
+
+  const cached = summaryCache.get(cacheKey);
+  if (cached) {
+    return cached;
+  }
+
+  if (inFlightSummaries.has(cacheKey)) {
+    return inFlightSummaries.get(cacheKey);
+  }
+
+  const summaryPromise = (async () => {
+    const compiler = resolveTool(lang === 'cpp' ? 'g++' : 'gcc');
+    const srcName = lang === 'cpp' ? 'main.cpp' : 'main.c';
+    const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'gcc-lens-sum-'));
+
+    try {
+      await fs.writeFile(path.join(tmpDir, srcName), code, 'utf8');
+
+      const runs = await Promise.all(
+        SUMMARY_LEVELS.map(async (level) => {
+          const outName = `main-${level}.s`;
+          const res = await execCommand(
+            compiler,
+            [`-${level}`, '-S', '-g', '-fverbose-asm', srcName, '-o', outName],
+            tmpDir
+          );
+          if (res.timedOut) {
+            return { level, timedOut: true, code: -1, stderr: '' };
+          }
+          if (res.code !== 0) {
+            return { level, timedOut: false, code: res.code, stderr: res.stderr };
+          }
+          const asmRaw = await fs.readFile(path.join(tmpDir, outName), 'utf8');
+          const { asmInstructions } = processAssembly(sanitizePaths(asmRaw, tmpDir));
+          return { level, timedOut: false, code: 0, asmInstructions };
+        })
+      );
+
+      if (runs.some((r) => r.timedOut)) {
+        return { ok: false, errors: 'Compilation timed out after 10 seconds.' };
+      }
+
+      const failed = runs.find((r) => r.code !== 0);
+      if (failed) {
+        return {
+          ok: false,
+          errors: sanitizePaths(failed.stderr || 'Compilation failed.', tmpDir).trim()
+        };
+      }
+
+      const counts = {};
+      for (const r of runs) {
+        counts[r.level] = r.asmInstructions;
+      }
+
+      const summary = { ok: true, counts, errors: '' };
+      summaryCache.set(cacheKey, summary);
+      return summary;
+    } finally {
+      await fs.rm(tmpDir, { recursive: true, force: true }).catch(() => {});
+    }
+  })();
+
+  inFlightSummaries.set(cacheKey, summaryPromise);
+  try {
+    return await summaryPromise;
+  } finally {
+    inFlightSummaries.delete(cacheKey);
   }
 }

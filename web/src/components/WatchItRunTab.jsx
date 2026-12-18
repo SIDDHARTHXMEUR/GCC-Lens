@@ -1,9 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
-import { motion } from 'framer-motion';
+import { AnimatePresence, motion } from 'framer-motion';
 import { runCInterpreter } from '../lib/cInterpreter';
 import { compileSource } from '../lib/api';
 import { analyzeSolvedInAdvance, countLoopsInCfg } from '../lib/analysis';
-import { Execution3DScene } from './Execution3DScene';
 import { JargonText } from './JargonText';
 
 function ArrayBarsVisualizer({ name, values, barIds, comparedIndices, swappedIndices }) {
@@ -127,10 +126,21 @@ export function WatchItRunTab({ code, lang, optLevel, compileResult, onUpdateCod
     return { compareOpt, activeInstr, o0Instr, loopRemoved, solved };
   }, [compileResult, o0Result, o3Result, optLevel, sim]);
 
+  // Detect playable inputs inside code (Loop sum N or Bubble sort nums[5]) — always before any early return
+  const loopBoundMatch = useMemo(
+    () => (code || '').match(/for\s*\(\s*int\s+i\s*=\s*1\s*;\s*i\s*<=\s*(\d+)\s*;\s*i\+\+\s*\)/),
+    [code]
+  );
+  const currentLoopN = loopBoundMatch ? Number(loopBoundMatch[1]) : null;
+  const arrayInitMatch = useMemo(
+    () => (code || '').match(/int\s+nums\[5\]\s*=\s*\{([^}]+)\}\s*;/),
+    [code]
+  );
+
   if (!sim.supported) {
     return (
       <section aria-label="Watch it run interactive player" className="tile-cream p-10 text-center">
-        <span className="mono-label text-[#55635A]">(Watch It Run)</span>
+        <span className="mono-label text-[#55635A]">Watch It Run · Live Player</span>
         <h2 className="mt-2 font-serif text-3xl text-[#111A14]">
           Watch it run supports simple programs. Try one of the examples.
         </h2>
@@ -148,17 +158,6 @@ export function WatchItRunTab({ code, lang, optLevel, compileResult, onUpdateCod
   const hasAnyDeclared = scalarEntries.length > 0 || arrayEntries.length > 0;
   const isFinished = stepIdx >= sim.steps.length - 1;
   const hasArrays = arrayEntries.some(([, data]) => !Array.isArray(data[0]));
-
-  // Detect playable inputs inside code (Loop sum N or Bubble sort nums[5])
-  const loopBoundMatch = useMemo(
-    () => (code || '').match(/for\s*\(\s*int\s+i\s*=\s*1\s*;\s*i\s*<=\s*(\d+)\s*;\s*i\+\+\s*\)/),
-    [code]
-  );
-  const currentLoopN = loopBoundMatch ? Number(loopBoundMatch[1]) : null;
-  const arrayInitMatch = useMemo(
-    () => (code || '').match(/int\s+nums\[5\]\s*=\s*\{([^}]+)\}\s*;/),
-    [code]
-  );
 
   function handleSetLoopN(nextN) {
     if (!onUpdateCode || !loopBoundMatch) return;
@@ -380,7 +379,7 @@ export function WatchItRunTab({ code, lang, optLevel, compileResult, onUpdateCod
         {/* Source code with active line highlight */}
         <div className="tile-pine overflow-hidden lg:col-span-5">
           <div className="flex items-center justify-between border-b hairline-pine px-5 py-3">
-            <span className="mono-label text-[#F1EDE0]/70">(Executing Line {currentStep?.line})</span>
+            <span className="mono-label text-[#F1EDE0]/70">Live Trace · Line {currentStep?.line}</span>
             <span className="font-mono text-xs text-[#CDF25A]">
               {currentStep?.callStack?.join(' -> ')}
             </span>
@@ -426,7 +425,7 @@ export function WatchItRunTab({ code, lang, optLevel, compileResult, onUpdateCod
         {/* Variable boxes + Array Bar Visualizer + Final Result */}
         <div className="space-y-4 lg:col-span-7">
           <div className="tile-cream p-5">
-            <span className="mono-label text-[#55635A]">(Memory Boxes) Live Variables</span>
+            <span className="mono-label text-[#55635A]">Variables · Live Memory</span>
             {!hasAnyDeclared ? (
               <p className="mt-3 font-sans text-base text-[#55635A]">
                 Waiting for the first variable...
@@ -524,63 +523,71 @@ export function WatchItRunTab({ code, lang, optLevel, compileResult, onUpdateCod
 
           {(() => {
             const hasMultiStepCalls = sim.steps.some((st) => (st.callStack?.length || 0) > 1);
-            const first1D = arrayEntries.find(([, d]) => !Array.isArray(d[0]));
-            const last2D = [...arrayEntries].reverse().find(([, d]) => Array.isArray(d[0]));
-            let hotCell = null;
-            if (last2D) {
-              const [mName, mData] = last2D;
-              const prevGrid = prevStep?.arrays?.[mName];
-              for (let r = 0; r < mData.length; r += 1) {
-                for (let c = 0; c < mData[r].length; c += 1) {
-                  if (Array.isArray(prevGrid?.[r]) && prevGrid[r][c] !== mData[r][c]) {
-                    hotCell = { r, c };
-                  }
-                }
-              }
-            }
+            if (!hasMultiStepCalls) return null;
 
-            if (last2D) {
-              return (
-                <Execution3DScene
-                  mode="matrix"
-                  arrayName={last2D[0]}
-                  arrayData={last2D[1]}
-                  highlight2DCell={hotCell}
-                />
-              );
-            }
-            if (first1D) {
-              const [aName, aData] = first1D;
-              return (
-                <Execution3DScene
-                  mode="array"
-                  arrayName={aName}
-                  arrayData={aData}
-                  comparedIndices={
-                    currentStep?.compared?.name === aName ? currentStep.compared.indices : []
-                  }
-                  swappedIndices={
-                    currentStep?.swapped?.name === aName ? currentStep.swapped.indices : []
-                  }
-                />
-              );
-            }
-            if (hasMultiStepCalls) {
-              const o0Fns = o0Result?.cfg ? Object.keys(o0Result.cfg).length : 0;
-              const activeFns = compileResult?.cfg ? Object.keys(compileResult.cfg).length : 0;
-              const optNote =
-                optLevel !== 'O0' && o0Fns > activeFns && activeFns > 0
-                  ? `At -${optLevel}: inlined into ${activeFns} fn`
-                  : '';
-              return (
-                <Execution3DScene
-                  mode="callstack"
-                  callStack={currentStep?.callStack || ['main()']}
-                  optNote={optNote}
-                />
-              );
-            }
-            return null;
+            const frames = currentStep?.callStack || ['main()'];
+            const reversedFrames = [...frames].reverse();
+            const o0Fns = o0Result?.cfg ? Object.keys(o0Result.cfg).length : 0;
+            const activeFns = compileResult?.cfg ? Object.keys(compileResult.cfg).length : 0;
+            const optNote =
+              optLevel !== 'O0' && o0Fns > activeFns && activeFns > 0
+                ? `At -${optLevel}: inlined into ${activeFns} function`
+                : '';
+
+            return (
+              <div className="tile-cream p-5">
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                  <span className="mono-label text-[#55635A]">
+                    Call Stack · Depth {frames.length}
+                  </span>
+                  {optNote && (
+                    <span className="tag-chip border border-[#0F2B21] bg-[#0F2B21] text-[#CDF25A]">
+                      {optNote}
+                    </span>
+                  )}
+                </div>
+                <div className="space-y-2">
+                  <AnimatePresence initial={false}>
+                    {reversedFrames.map((frameLabel, idx) => {
+                      const isTop = idx === 0;
+                      const frameDepth = frames.length - idx;
+                      return (
+                        <motion.div
+                          key={`${frameDepth}-${frameLabel}`}
+                          initial={prefersReduced ? false : { opacity: 0, y: -6 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          exit={prefersReduced ? undefined : { opacity: 0, y: -4 }}
+                          transition={{ duration: 0.18, ease: 'easeOut' }}
+                          className={`flex items-center justify-between rounded-[10px] border px-4 py-2.5 ${
+                            isTop
+                              ? 'border-[#0F2B21] bg-[#0F2B21] text-[#F1EDE0]'
+                              : 'border-[#CFCABA] bg-[#F1EDE0] text-[#111A14]'
+                          }`}
+                        >
+                          <div className="flex items-center gap-3">
+                            <span
+                              className={`font-mono text-[11px] ${
+                                isTop ? 'text-[#CDF25A]' : 'text-[#55635A]'
+                              }`}
+                            >
+                              #{frameDepth}
+                            </span>
+                            <span className="font-mono text-sm font-medium">{frameLabel}</span>
+                          </div>
+                          <span
+                            className={`font-mono text-[11px] uppercase tracking-wider ${
+                              isTop ? 'text-[#CDF25A]' : 'text-[#55635A]'
+                            }`}
+                          >
+                            {isTop ? 'Running now' : 'Waiting'}
+                          </span>
+                        </motion.div>
+                      );
+                    })}
+                  </AnimatePresence>
+                </div>
+              </div>
+            );
           })()}
 
           {isFinished ? (
@@ -591,7 +598,7 @@ export function WatchItRunTab({ code, lang, optLevel, compileResult, onUpdateCod
               className="tile-pine flex items-center justify-between px-5 py-4"
             >
               <div>
-                <span className="mono-label text-[#F1EDE0]/75">(Program Answer)</span>
+                <span className="mono-label text-[#F1EDE0]/75">Result · main() Output</span>
                 <p className="mt-0.5 font-sans text-base text-[#F1EDE0]">
                   main() finished and returned:
                 </p>
@@ -602,7 +609,7 @@ export function WatchItRunTab({ code, lang, optLevel, compileResult, onUpdateCod
             </motion.div>
           ) : (
             <div className="tile-cream flex items-center justify-between px-5 py-3">
-              <span className="mono-label text-[#55635A]">(Program Answer)</span>
+              <span className="mono-label text-[#55635A]">Result · main() Output</span>
               <span className="font-mono text-xs text-[#55635A]">
                 Running step {stepIdx + 1} of {sim.steps.length}...
               </span>

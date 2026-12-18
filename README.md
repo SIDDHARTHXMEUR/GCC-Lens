@@ -21,20 +21,19 @@ Most beginners treat `gcc` as magic: source code goes in, a program comes out. G
 - **6-Stage Pipeline Strip (`Factory` conveyor)**:
   - Unified hairline 6-station strip (`Your code` -> `Macros & headers` -> `Simplified steps` -> `Hardware registers` -> `CPU instructions` -> `Machine bytes`) with live `In -> Out` transformation summary.
 - **Watch It Run (`Watch it run` tab)**:
-  - Safe bounded C-subset interpreter (`5,000`-step limit) running right in the browser with Play, Pause, Step, Back, `Next change`, `End`, Reset, `0.5x`–`4x` speed presets, interactive scrub slider, clickable source lines, playable example inputs (`N = 5/10/20`, `Shuffle array`), animated scalar boxes with change deltas, highlighted 2D matrix cells, and an **Array Visualizer** (bar heights with dark-green comparisons and lime swaps).
-  - **Real Three.js 3D Execution Structures (`three`)**: renders an architectural **3D Call Stack Tower** for recursive/multi-function calls and **3D Array / Matrix Heightmap Prisms** for sorting arrays and matrices (`OrbitControls` + automatic fallback).
+  - Safe bounded C-subset interpreter (`5,000`-step limit) running right in the browser with Play, Pause, Step, Back, `Next change`, `End`, Reset, `0.5x`–`4x` speed presets, interactive scrub slider, clickable source lines, playable example inputs (`N = 5/10/20`, `Shuffle array`), animated scalar boxes with change deltas, an animated **2D Live Call Stack** showing frame depth and optimization inlining, highlighted 2D matrix cells, and an **Array Visualizer** (bar heights with dark-green comparisons and lime swaps).
   - **Instruction Count Panel**: compares the instructions GCC wrote at `-O0` vs the active optimization level, with a clear note that GCC sometimes writes more instructions (such as loop unrolling) to make a program run faster.
 - **Instructions by Level (`Speed Bars`)**:
-  - Lazily compiles and caches all five optimization levels (`-O0`, `-O1`, `-O2`, `-O3`, `-Os`) inside one hairline 5-level strip.
+  - Uses `POST /api/summary` (parallel `-S` compiles with in-flight deduplication and LRU caching) to show all five optimization levels (`-O0`, `-O1`, `-O2`, `-O3`, `-Os`) inside one hairline 5-level strip.
 - **Six Real Pipeline Stages**:
-  - **(01) Source** — Tree-shaken locally bundled Monaco editor (`C` / `C++` toggle, `Ctrl/Cmd+Enter` compile, `1–6` stage shortcuts, `?` shortcuts modal, inline error markers, bidirectional line hover sync with Assembly and Flow map).
+  - **(01) Source** — Tree-shaken locally bundled Monaco editor with co-located **`Example`** picker and **`C / C++`** toggle, `Ctrl/Cmd+Enter` compile, `1–6` stage shortcuts, `?` shortcuts modal, inline error markers, and bidirectional line hover sync with Assembly and Flow map.
   - **(02) Preprocess** — Cleaned `gcc -E` output hiding internal `# <line>` compiler markers and collapsing standard headers (with `Show raw output` toggle).
   - **(03) GIMPLE** — Cleaned three-address steps (`-fdump-tree-gimple`).
   - **(04) RTL** — Cleaned Register Transfer Language (`-fdump-rtl-expand`).
   - **(05) Assembly** — **Three-column translation** pairing each C line, a context-aware plain-English summary, paired `cmp + jump` branch notes, and its CPU instructions + plain meanings, plus an inline **`Compare -O0`** ghost overlay toggle and a **`Save .s`** download button.
   - **(06) Object** — Summary card showing `.text` program size (excluding debug info) and instruction count, plus clean `objdump -d -r -C` disassembly (with `Show machine bytes` toggle and `__main (runtime setup)` annotation).
 - **Flow Map (`Flow map` tab)**:
-  - Flat 2D SVG flowchart laid out with `dagre` (`START`, `CHECK`, `LOOP BODY`, `STEP`, `RETURN`, `END`), plus an interactive **`2D Flat / 3D Model`** Three.js architectural view featuring extruded basic-block prisms, 3D curved loop tubes & cone arrowheads, `-O0` vs `-{opt}` dual stacked planes connected by vertical alignment rods, `Iso / Top / Layers` camera presets, `OrbitControls`, raycast block picking, and live animated 3D spheres (`Play dot` / `Step dot`). Clicking any box inspects its steps and highlights matching source lines in the Editor (capped at 40 boxes).
+  - Flat 2D SVG flowchart laid out with `dagre` (`START`, `CHECK`, `LOOP BODY`, `STEP`, `RETURN`, `END`) with crisp `true` / `false` / `loop back` arrow labels, side-by-side `-O0` vs optimized comparison, clickable boxes that inspect GIMPLE steps and highlight matching source lines in the Editor, and a live animated road traveler dot (`Play dot` / `Step dot`, capped at 40 boxes).
 - **What Changed? (`What changed?` tab)**:
   - 3 interactive big-number story cards (instructions before -> after, loop removal or function inlining detection, and `"Solved in advance?"` — strictly verified against zero loops, immediate constant `%eax` return in `main`, and the Watch-it-run result, saying `"Not sure for this program"` whenever helper loops remain or it cannot be proven) plus an optional **`Predict first?`** interactive check.
 - **Optimizer Step by Step (`Optimizer step by step` tab)**:
@@ -46,12 +45,12 @@ Most beginners treat `gcc` as magic: source code goes in, a program comes out. G
 ## Architecture
 
 ```text
-+-----------------------------------+        POST /api/compile         +--------------------------------------+
++-----------------------------------+    POST /api/compile & /summary  +--------------------------------------+
 |  web/ (React + Vite + Tailwind)   |  ----------------------------->  |  api/ (Node.js + Express)            |
 |                                   |    { code, lang, optLevel }      |                                      |
-|  - Watch It Run C Interpreter     |                                  |  - GCC_BIN_DIR toolchain resolution  |
+|  - Watch It Run + 2D Call Stack   |                                  |  - GCC_BIN_DIR toolchain resolution  |
 |  - Factory, Speed Bars, 3-Col Asm |  <-----------------------------  |  - .text size without -g debug info  |
-|  - Flat 2D Flow Map (dagre SVG)   |    JSON: clean & raw stages,     |  - SHA-256 LRU Cache (100 entries)   |
+|  - Flat 2D Flow Map (dagre SVG)   |    JSON: clean & raw stages,     |  - Coalesced in-flight + LRU Cache   |
 |  - Story Cards & 5-Phase Stepper  |          asmLineGroups, passes,  |  - Unique os.tmpdir() sandbox        |
 +-----------------------------------+          cfg, stats, errors      +--------------------------------------+
 ```
@@ -95,7 +94,7 @@ npm run build
 
 - Unique `os.tmpdir()` directory per uncached compile, deleted in `finally`.
 - `child_process.spawn` with argument arrays only (no shell interpolation).
-- 10-second `SIGKILL` timeout, 50 KB source cap, 60 req/min IP rate limit, blocked absolute/`..` `#include` paths, sanitized error paths, and non-root `appuser` in `api/Dockerfile`.
+- 10-second `SIGKILL` timeout, 50 KB source cap, 240 req/min IP rate limit with in-flight request deduplication, blocked absolute/`..` `#include` paths, sanitized error paths, and non-root `appuser` in `api/Dockerfile`.
 
 ---
 

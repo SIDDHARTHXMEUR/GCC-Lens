@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState } from 'react';
 import { compileSource } from '../lib/api';
 import { cleanGimpleLine } from '../lib/analysis';
 import { parseDotCfg } from '../lib/dotParser';
-import { FlowMap3DCanvas } from './FlowMap3DCanvas';
 import { JargonText } from './JargonText';
 
 function buildTravelOrder(graph) {
@@ -101,39 +100,100 @@ function FlowMapSvg({
         </marker>
       </defs>
 
-      {graph.edges.map((edge) => {
-        const isHighlighted =
-          selectedBlockKey === `${layerTag}::${edge.source}` ||
-          selectedBlockKey === `${layerTag}::${edge.target}`;
-        const pts = edge.points;
-        let d = '';
-        if (edge.isBackEdge && pts.length >= 2) {
-          const p0 = pts[0];
-          const pN = pts[pts.length - 1];
-          const cx = Math.max(p0.x, pN.x) + 68;
-          const cy = (p0.y + pN.y) / 2;
-          d = `M ${p0.x} ${p0.y} Q ${cx} ${cy} ${pN.x} ${pN.y}`;
-        } else if (pts.length >= 2) {
-          d = pts.map((p, idx) => `${idx === 0 ? 'M' : 'L'} ${p.x} ${p.y}`).join(' ');
-        }
+      {(() => {
+        const nodeById = new Map(graph.nodes.map((n) => [n.id, n]));
+        return graph.edges.map((edge) => {
+          const isHighlighted =
+            selectedBlockKey === `${layerTag}::${edge.source}` ||
+            selectedBlockKey === `${layerTag}::${edge.target}`;
+          const pts = edge.points;
+          let d = '';
+          let labelPos = null;
 
-        return (
-          <path
-            key={edge.id}
-            d={d}
-            fill="none"
-            stroke={isHighlighted || edge.isBackEdge ? '#CDF25A' : '#F1EDE0'}
-            strokeWidth={isHighlighted ? 2.5 : edge.isBackEdge ? 2 : 1.5}
-            strokeOpacity={isHighlighted ? 1 : 0.78}
-            strokeDasharray={edge.isBackEdge ? '6 4' : undefined}
-            markerEnd={
-              isHighlighted || edge.isBackEdge
-                ? `url(#flow-arrow-lime-${markerSuffix})`
-                : `url(#flow-arrow-cream-${markerSuffix})`
+          if (edge.isBackEdge && pts.length >= 2) {
+            const p0 = pts[0];
+            const pN = pts[pts.length - 1];
+            const cx = Math.max(p0.x, pN.x) + 68;
+            const cy = (p0.y + pN.y) / 2;
+            d = `M ${p0.x} ${p0.y} Q ${cx} ${cy} ${pN.x} ${pN.y}`;
+            labelPos = {
+              x: 0.25 * p0.x + 0.5 * cx + 0.25 * pN.x,
+              y: 0.25 * p0.y + 0.5 * cy + 0.25 * pN.y
+            };
+          } else if (pts.length >= 2) {
+            d = pts.map((p, idx) => `${idx === 0 ? 'M' : 'L'} ${p.x} ${p.y}`).join(' ');
+            const mid = pts[Math.floor(pts.length / 2)];
+            const prev = pts[Math.max(0, Math.floor(pts.length / 2) - 1)];
+            labelPos = {
+              x: (mid.x + prev.x) / 2,
+              y: (mid.y + prev.y) / 2
+            };
+          }
+
+          const srcNode = nodeById.get(edge.source);
+          const dstNode = nodeById.get(edge.target);
+          let edgeLabel = edge.isBackEdge ? 'loop back' : '';
+          if (!edgeLabel && srcNode && dstNode?.shortLabel) {
+            const bbMatch = dstNode.shortLabel.match(/^BB\s+(\d+)$/i);
+            if (bbMatch) {
+              const bbTag = `<bb ${bbMatch[1]}>`;
+              const joined = (srcNode.lines || []).join('\n');
+              const branchMatch = joined.match(
+                /if\s*\([^)]+\)[\s\S]*?goto\s+(<bb\s+\d+>)[\s\S]*?else[\s\S]*?goto\s+(<bb\s+\d+>)/i
+              );
+              if (branchMatch) {
+                if (branchMatch[1].replace(/\s+/g, ' ') === bbTag) edgeLabel = 'true';
+                else if (branchMatch[2].replace(/\s+/g, ' ') === bbTag) edgeLabel = 'false';
+              }
             }
-          />
-        );
-      })}
+          }
+
+          const pillW = edgeLabel === 'loop back' ? 66 : 40;
+
+          return (
+            <g key={edge.id}>
+              <path
+                d={d}
+                fill="none"
+                stroke={isHighlighted || edge.isBackEdge ? '#CDF25A' : '#F1EDE0'}
+                strokeWidth={isHighlighted ? 2.5 : edge.isBackEdge ? 2 : 1.5}
+                strokeOpacity={isHighlighted ? 1 : 0.78}
+                strokeDasharray={edge.isBackEdge ? '6 4' : undefined}
+                markerEnd={
+                  isHighlighted || edge.isBackEdge
+                    ? `url(#flow-arrow-lime-${markerSuffix})`
+                    : `url(#flow-arrow-cream-${markerSuffix})`
+                }
+              />
+              {edgeLabel && labelPos && (
+                <g transform={`translate(${labelPos.x}, ${labelPos.y})`}>
+                  <rect
+                    x={-pillW / 2}
+                    y={-9}
+                    width={pillW}
+                    height={18}
+                    rx={6}
+                    fill="#0F2B21"
+                    stroke={edge.isBackEdge || isHighlighted ? '#CDF25A' : 'rgba(241,237,224,0.35)'}
+                    strokeWidth={1}
+                  />
+                  <text
+                    x={0}
+                    y={0.5}
+                    textAnchor="middle"
+                    dominantBaseline="middle"
+                    fill={edge.isBackEdge || isHighlighted ? '#CDF25A' : '#F1EDE0'}
+                    fontFamily='"IBM Plex Mono", ui-monospace, monospace'
+                    fontSize="10"
+                  >
+                    {edgeLabel}
+                  </text>
+                </g>
+              )}
+            </g>
+          );
+        });
+      })()}
 
       {graph.nodes.map((node) => {
         const key = `${layerTag}::${node.id}`;
@@ -244,7 +304,6 @@ export function GraphTab({ code, lang, optLevel, compileResult, loading, onHighl
   const fnNames = useMemo(() => (cfg ? Object.keys(cfg) : []), [cfg]);
 
   const [selectedFn, setSelectedFn] = useState('');
-  const [viewMode, setViewMode] = useState('2d');
   const [o0Result, setO0Result] = useState(null);
   const [o3PreviewResult, setO3PreviewResult] = useState(null);
   const [compareO3InO0, setCompareO3InO0] = useState(false);
@@ -283,7 +342,7 @@ export function GraphTab({ code, lang, optLevel, compileResult, loading, onHighl
     let cancelled = false;
     if (optLevel === 'O0') {
       if (compileResult?.ok) setO0Result(compileResult);
-      if ((!compareO3InO0 && viewMode !== '3d') || !code.trim()) return undefined;
+      if (!compareO3InO0 || !code.trim()) return undefined;
       setLoadingO3Preview(true);
       compileSource({ code, lang, optLevel: 'O3' })
         .then((res) => {
@@ -315,12 +374,25 @@ export function GraphTab({ code, lang, optLevel, compileResult, loading, onHighl
     return () => {
       cancelled = true;
     };
-  }, [optLevel, code, lang, compileResult, compareO3InO0, viewMode]);
+  }, [optLevel, code, lang, compileResult, compareO3InO0]);
 
   const activeGraph = useMemo(() => {
     if (!cfg || !effectiveFn || !cfg[effectiveFn]) return null;
     return parseDotCfg(cfg[effectiveFn]);
   }, [cfg, effectiveFn]);
+
+  useEffect(() => {
+    if (!activeGraph?.nodes?.length) return;
+    const picked =
+      activeGraph.nodes.find((n) => n.plainTitle === 'CHECK') ||
+      activeGraph.nodes.find((n) => n.plainTitle === 'LOOP BODY') ||
+      activeGraph.nodes.find((n) => n.plainTitle === 'RETURN') ||
+      activeGraph.nodes.find((n) => n.kind === 'block') ||
+      activeGraph.nodes[0];
+    if (picked) {
+      setSelectedBlock({ key: `${optLevel}::${picked.id}`, layer: optLevel, node: picked });
+    }
+  }, [activeGraph, optLevel]);
 
   const o0Graph = useMemo(() => {
     if (optLevel === 'O0') return activeGraph;
@@ -329,10 +401,10 @@ export function GraphTab({ code, lang, optLevel, compileResult, loading, onHighl
   }, [optLevel, activeGraph, o0Result, effectiveFn]);
 
   const o3PreviewGraph = useMemo(() => {
-    if (optLevel !== 'O0' || (!compareO3InO0 && viewMode !== '3d')) return null;
+    if (optLevel !== 'O0' || !compareO3InO0) return null;
     if (!o3PreviewResult?.ok || !effectiveFn || !o3PreviewResult.cfg?.[effectiveFn]) return null;
     return parseDotCfg(o3PreviewResult.cfg[effectiveFn]);
-  }, [optLevel, compareO3InO0, viewMode, o3PreviewResult, effectiveFn]);
+  }, [optLevel, compareO3InO0, o3PreviewResult, effectiveFn]);
 
   const travelPathActive = useMemo(() => buildTravelOrder(activeGraph), [activeGraph]);
   const travelPathO0 = useMemo(() => buildTravelOrder(o0Graph), [o0Graph]);
@@ -403,40 +475,13 @@ export function GraphTab({ code, lang, optLevel, compileResult, loading, onHighl
       {/* Plain-English Legend Sage Tile */}
       <div className="tile-sage flex flex-wrap items-center justify-between gap-4 px-6 py-5">
         <div className="max-w-3xl">
-          <span className="mono-label text-[#55635A]">Control Flow Map</span>
+          <span className="mono-label text-[#55635A]">Flow Map · Control Flow</span>
           <p className="mt-1 font-serif text-2xl text-[#111A14]">
             <JargonText text="Each box is a step. Arrows show where the program can go next. An arrow pointing back up means a loop." />
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {!prefersReduced && (
-            <div
-              role="group"
-              aria-label="Flow map view mode"
-              className="inline-flex rounded-[10px] border hairline-sage bg-[#F7F4EA] p-0.5"
-            >
-              {[
-                { id: '2d', label: '2D Flat' },
-                { id: '3d', label: '3D Model' }
-              ].map((m) => (
-                <button
-                  key={m.id}
-                  type="button"
-                  onClick={() => setViewMode(m.id)}
-                  aria-pressed={viewMode === m.id}
-                  className={`rounded-[8px] px-3 py-1.5 font-mono text-xs transition-colors ${
-                    viewMode === m.id
-                      ? 'bg-[#0F2B21] text-[#CDF25A]'
-                      : 'text-[#55635A] hover:text-[#111A14]'
-                  }`}
-                >
-                  {m.label}
-                </button>
-              ))}
-            </div>
-          )}
-
           {optLevel === 'O0' && (
             <button
               type="button"
@@ -519,18 +564,7 @@ export function GraphTab({ code, lang, optLevel, compileResult, loading, onHighl
       {/* Flow Map Canvas(es) + Side Inspector */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         <div className="space-y-4 lg:col-span-8">
-          {viewMode === '3d' && !prefersReduced ? (
-            <FlowMap3DCanvas
-              o0Graph={optLevel === 'O0' ? activeGraph : o0Graph}
-              optGraph={optLevel === 'O0' ? (compareO3InO0 ? o3PreviewGraph : null) : activeGraph}
-              optTag={optLevel === 'O0' ? (compareO3InO0 ? 'O3' : 'O0') : optLevel}
-              selectedBlockKey={selectedBlock?.key || null}
-              onSelectBlock={setSelectedBlock}
-              o0Dot={optLevel === 'O0' ? activeDot : o0Dot}
-              optDot={optLevel === 'O0' ? o3PreviewDot : activeDot}
-              showDualLayer={optLevel !== 'O0' || compareO3InO0}
-            />
-          ) : optLevel === 'O0' && !compareO3InO0 ? (
+          {optLevel === 'O0' && !compareO3InO0 ? (
             <div className="tile-cream p-4">
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                 <span className="mono-label text-[#55635A]">
@@ -650,7 +684,7 @@ export function GraphTab({ code, lang, optLevel, compileResult, loading, onHighl
           className="tile-cream flex flex-col overflow-hidden lg:col-span-4"
         >
           <div className="border-b hairline-cream px-5 py-4">
-            <span className="mono-label text-[#55635A]">(Step Inspector)</span>
+            <span className="mono-label text-[#55635A]">Inspector · Selected Step</span>
             <h3 className="mt-1 font-serif text-2xl text-[#111A14]">
               {selectedBlock
                 ? `${selectedBlock.node.plainTitle} (${selectedBlock.node.shortLabel})`

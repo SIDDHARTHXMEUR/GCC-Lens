@@ -87,6 +87,32 @@ export function PassesTab({ passes, loading, optLevel, compileResult }) {
     );
   }, [visiblePasses]);
 
+  useEffect(() => {
+    function onWindowKeyDown(e) {
+      if (!visiblePasses.length) return;
+      const target = e.target;
+      const tag = target?.tagName;
+      if (
+        tag === 'INPUT' ||
+        tag === 'TEXTAREA' ||
+        tag === 'SELECT' ||
+        target?.isContentEditable ||
+        target?.closest?.('.monaco-editor')
+      ) {
+        return;
+      }
+      if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        setSelectedIdx((i) => Math.min(visiblePasses.length - 1, i + 1));
+      } else if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        setSelectedIdx((i) => Math.max(0, i - 1));
+      }
+    }
+    window.addEventListener('keydown', onWindowKeyDown);
+    return () => window.removeEventListener('keydown', onWindowKeyDown);
+  }, [visiblePasses.length]);
+
   const currentPass = visiblePasses[selectedIdx] || null;
   const passLines = useMemo(() => {
     if (!currentPass?.displayContent) return [];
@@ -311,7 +337,10 @@ export function PassesTab({ passes, loading, optLevel, compileResult }) {
                     key={idx}
                     className={isChanged ? 'bg-[#E4EBD6]' : 'hover:bg-[#F1EDE0]'}
                   >
-                    <td className="w-12 select-none pr-4 text-right align-top text-[#55635A]">
+                    <td className="w-14 select-none pr-3 text-right align-top text-[#55635A]">
+                      <span className={isChanged ? 'mr-1.5 font-semibold text-[#0F2B21]' : 'mr-1.5 opacity-0'}>
+                        +
+                      </span>
                       {idx + 1}
                     </td>
                     <td className="whitespace-pre pr-4 text-[#111A14]">{line || ' '}</td>

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import { OPT_LEVELS } from '../data/stages';
-import { compileSource } from '../lib/api';
+import { compileSummary } from '../lib/api';
 
 export function SpeedBars({
   code,
@@ -45,22 +45,15 @@ export function SpeedBars({
     async function loadAllForScope() {
       setLoadingAll(true);
       try {
-        const missing = OPT_LEVELS.map((o) => o.id).filter((id) => id !== optLevel);
-        const results = await Promise.all(
-          missing.map(async (id) => {
-            const res = await compileSource({ code, lang, optLevel: id });
-            return [id, res.ok ? res.stats?.asmInstructions ?? 0 : null];
-          })
-        );
-        if (cancelled) return;
+        const res = await compileSummary({ code, lang });
+        if (cancelled || !res?.ok || !res.counts) return;
         loadedScopeRef.current = currentScope;
         setCountsState((prev) => {
           const baseMap = prev.scope === currentScope ? prev.map : {};
-          const next = { ...baseMap };
-          for (const [id, val] of results) {
-            if (val !== null) next[id] = val;
-          }
-          return { scope: currentScope, map: next };
+          return {
+            scope: currentScope,
+            map: { ...baseMap, ...res.counts }
+          };
         });
       } catch {
         // Keep whatever loaded
@@ -101,7 +94,7 @@ export function SpeedBars({
     >
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <div className="flex flex-wrap items-baseline gap-3">
-          <span className="mono-label text-[#55635A]">Instructions by Level</span>
+          <span className="mono-label text-[#55635A]">Speed Comparison · Instructions by Level</span>
           <span className="font-sans text-sm text-[#55635A]">
             Fewer instructions usually means the computer finishes sooner.
           </span>

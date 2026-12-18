@@ -1,5 +1,5 @@
 import { Component, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { MotionConfig, motion } from 'framer-motion';
+import { AnimatePresence, MotionConfig, motion } from 'framer-motion';
 import { EXAMPLES } from './data/examples';
 import { OPT_LEVELS, STAGES } from './data/stages';
 import { compileSource, fetchHealth, parseGccErrorLocation } from './lib/api';
@@ -175,8 +175,11 @@ export default function App() {
     [compileResult]
   );
 
+  const compileSeqRef = useRef(0);
+
   const runCompile = useCallback(async (targetCode, targetLang, targetOpt) => {
     if (!targetCode.trim()) return;
+    const seq = ++compileSeqRef.current;
     const reqScope = `${targetLang}:${targetCode}`;
     setCompiling(true);
     setNetworkError('');
@@ -186,6 +189,7 @@ export default function App() {
         lang: targetLang,
         optLevel: targetOpt
       });
+      if (seq !== compileSeqRef.current) return;
       setCompileResult(data);
       if (data.ok && data.stats) {
         setStatsState({ scopeKey: reqScope, optLevel: targetOpt, stats: data.stats });
@@ -199,7 +203,7 @@ export default function App() {
         } else {
           compileSource({ code: targetCode, lang: targetLang, optLevel: 'O0' })
             .then((base) => {
-              if (base.ok) {
+              if (base.ok && seq === compileSeqRef.current) {
                 setO0Baseline({
                   scopeKey: reqScope,
                   stats: base.stats,
@@ -212,9 +216,13 @@ export default function App() {
         }
       }
     } catch (err) {
-      setNetworkError(err?.message || 'Unable to reach compiler API.');
+      if (seq === compileSeqRef.current) {
+        setNetworkError(err?.message || 'Unable to reach compiler API.');
+      }
     } finally {
-      setCompiling(false);
+      if (seq === compileSeqRef.current) {
+        setCompiling(false);
+      }
     }
   }, []);
 
@@ -336,7 +344,7 @@ export default function App() {
               </span>
             </div>
 
-            <nav aria-label="Compiler controls" className="flex flex-wrap items-center gap-2.5">
+            <nav aria-label="Primary actions" className="flex flex-wrap items-center gap-2.5">
               <button
                 type="button"
                 onClick={() => goToTourStep(0)}
@@ -361,60 +369,6 @@ export default function App() {
                 className="flex h-9 w-9 items-center justify-center rounded-[10px] border hairline-cream font-mono text-xs text-[#55635A] hover:bg-[#F1EDE0] hover:text-[#111A14]"
               >
                 ?
-              </button>
-
-              <label className="flex items-center gap-2">
-                <span className="mono-label text-[#55635A] hidden sm:inline">Example</span>
-                <select
-                  aria-label="Choose example program"
-                  value={selectedExampleId}
-                  onChange={(e) => handleSelectExample(e.target.value)}
-                  className="rounded-[10px] border hairline-cream bg-[#F1EDE0] px-3 py-2 font-sans text-sm text-[#111A14]"
-                >
-                  {EXAMPLES.map((ex) => (
-                    <option key={ex.id} value={ex.id}>
-                      {ex.title}
-                    </option>
-                  ))}
-                </select>
-              </label>
-
-              <div
-                role="group"
-                aria-label="Source language"
-                className="inline-flex rounded-[10px] border hairline-cream bg-[#F1EDE0] p-0.5"
-              >
-                {['c', 'cpp'].map((item) => (
-                  <button
-                    key={item}
-                    type="button"
-                    aria-pressed={lang === item}
-                    onClick={() => handleChangeLanguage(item)}
-                    className={`rounded-[8px] px-3 py-1.5 font-mono text-xs uppercase transition-colors ${
-                      lang === item
-                        ? 'bg-[#0F2B21] text-[#F1EDE0]'
-                        : 'text-[#55635A] hover:text-[#111A14]'
-                    }`}
-                  >
-                    {item === 'cpp' ? 'C++' : 'C'}
-                  </button>
-                ))}
-              </div>
-
-              <button
-                type="button"
-                onClick={handleCompileClick}
-                disabled={compiling}
-                aria-label="Compile code with GCC"
-                className="group inline-flex items-center gap-2 rounded-[10px] bg-[#0F2B21] px-4 py-2 font-sans text-sm font-medium text-[#F1EDE0] transition-colors hover:bg-[#CDF25A] hover:text-[#111A14] disabled:opacity-60"
-              >
-                <span>{compiling ? 'Compiling...' : 'Compile'}</span>
-                <span
-                  aria-hidden="true"
-                  className="font-mono text-[#CDF25A] transition-colors group-hover:text-[#111A14]"
-                >
-                  -&gt;
-                </span>
               </button>
             </nav>
           </motion.header>
@@ -527,6 +481,22 @@ export default function App() {
                   </div>
                 )}
               </div>
+
+              <button
+                type="button"
+                onClick={handleCompileClick}
+                disabled={compiling}
+                aria-label="Compile code with GCC"
+                className="group inline-flex items-center gap-2 rounded-[10px] bg-[#0F2B21] px-4 py-1.5 font-sans text-sm font-medium text-[#F1EDE0] transition-colors hover:bg-[#CDF25A] hover:text-[#111A14] disabled:opacity-60"
+              >
+                <span>{compiling ? 'Compiling...' : 'Compile'}</span>
+                <span
+                  aria-hidden="true"
+                  className="font-mono text-[#CDF25A] transition-colors group-hover:text-[#111A14]"
+                >
+                  -&gt;
+                </span>
+              </button>
             </div>
           </div>
 
@@ -642,45 +612,99 @@ export default function App() {
                 onHoverLine={setHighlightedLine}
                 canReset={!selectedExampleId}
                 onResetExample={handleResetExample}
+                examples={EXAMPLES}
+                selectedExampleId={selectedExampleId}
+                onSelectExample={handleSelectExample}
+                onChangeLanguage={handleChangeLanguage}
               />
             </div>
 
             <div className="flex flex-col gap-4 lg:col-span-6">
-              <StageSimpleWordsBox stage={activeStage} />
+              {(() => {
+                const activeStageIdx = STAGES.findIndex((s) => s.id === activeStage.id);
+                return (
+                  <StageSimpleWordsBox
+                    stage={activeStage}
+                    hasPrev={activeStageIdx > 0}
+                    hasNext={activeStageIdx >= 0 && activeStageIdx < STAGES.length - 1}
+                    onPrevStage={() => {
+                      if (activeStageIdx > 0) setActiveStageId(STAGES[activeStageIdx - 1].id);
+                    }}
+                    onNextStage={() => {
+                      if (activeStageIdx >= 0 && activeStageIdx < STAGES.length - 1) {
+                        setActiveStageId(STAGES[activeStageIdx + 1].id);
+                      }
+                    }}
+                  />
+                );
+              })()}
 
-              <div className="tile-cream flex flex-1 flex-col justify-between gap-4 p-6">
-                <div className="space-y-2.5">
+              <div
+                className={`tile-cream flex flex-1 flex-col justify-between gap-4 p-6 ${
+                  errorText ? 'border-l-4 border-l-[#C9573B]' : ''
+                }`}
+              >
+                <div className="space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2 border-b hairline-cream pb-2.5">
                     <span className="mono-label text-[#55635A]">
-                      Compiler Snapshot · -{optLevel}
+                      Optimization Summary · -{optLevel}
                     </span>
                     <span className="font-mono text-[11px] uppercase tracking-wider text-[#55635A]">
                       {activeStage.num} · {activeStage.title}
                     </span>
                   </div>
-                  <p className="font-sans text-sm leading-relaxed text-[#55635A]">
-                    {errorText ? (
-                      <span>
-                        <strong className="font-medium text-[#C9573B]">
-                          {errorLocation?.line ? `Error near line ${errorLocation.line}:` : 'Compile error:'}
-                        </strong>{' '}
-                        Fix the syntax in the editor and press Compile to unlock Flow map, What changed, and Passes.
-                      </span>
-                    ) : (
-                      activeStage.explanation
-                    )}
-                  </p>
-                  {optimizationCallouts.length > 0 && !errorText && (
-                    <div className="flex flex-wrap items-center gap-1.5 pt-1">
-                      {optimizationCallouts.map((callout) => (
-                        <span
-                          key={callout}
-                          className="rounded-[6px] border border-[#C5CCB6] bg-[#DDE3D0]/85 px-2.5 py-0.5 font-mono text-[11px] font-medium text-[#0F2B21]"
-                        >
-                          {callout}
-                        </span>
-                      ))}
-                    </div>
+
+                  {errorText ? (
+                    <p className="font-sans text-sm leading-relaxed text-[#55635A]">
+                      <strong className="font-medium text-[#C9573B]">
+                        {errorLocation?.line ? `Error near line ${errorLocation.line}:` : 'Compile error:'}
+                      </strong>{' '}
+                      Fix the syntax in the editor and click Compile -&gt; to unlock Flow map, What changed, and Passes.
+                    </p>
+                  ) : (
+                    <>
+                      <div className="grid grid-cols-3 divide-x divide-[#CFCABA] overflow-hidden rounded-[10px] border hairline-cream bg-[#F1EDE0]/65">
+                        <div className="px-3.5 py-2.5">
+                          <span className="mono-label text-[#55635A]">Functions</span>
+                          <div className="mt-0.5 font-serif text-2xl italic text-[#111A14]">
+                            {compileResult?.ok && compileResult.cfg
+                              ? Object.keys(compileResult.cfg).length
+                              : '--'}
+                          </div>
+                        </div>
+                        <div className="px-3.5 py-2.5">
+                          <span className="mono-label text-[#55635A]">Passes</span>
+                          <div className="mt-0.5 font-serif text-2xl italic text-[#111A14]">
+                            {compileResult?.ok ? compileResult.passes?.length ?? 0 : '--'}
+                          </div>
+                        </div>
+                        <div className="px-3.5 py-2.5">
+                          <span className="mono-label text-[#55635A]">Lines</span>
+                          <div className="mt-0.5 font-serif text-2xl italic text-[#111A14]">
+                            {compileResult?.ok ? asmCount || '--' : '--'}
+                          </div>
+                        </div>
+                      </div>
+
+                      {optimizationCallouts.length > 0 ? (
+                        <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                          {optimizationCallouts.map((callout) => (
+                            <span
+                              key={callout}
+                              className="rounded-[6px] border border-[#C5CCB6] bg-[#DDE3D0]/85 px-2.5 py-0.5 font-mono text-[11px] font-medium text-[#0F2B21]"
+                            >
+                              {callout}
+                            </span>
+                          ))}
+                        </div>
+                      ) : (
+                        <p className="font-sans text-sm text-[#55635A]">
+                          {optLevel === 'O0'
+                            ? 'Running literal unoptimized code. Switch to -O2 or -O3 in the bar above to compare.'
+                            : 'Select Flow map or What changed below to inspect GCC transformations.'}
+                        </p>
+                      )}
+                    </>
                   )}
                 </div>
 
@@ -699,19 +723,29 @@ export default function App() {
           </div>
 
           {/* FULL-WIDTH SELECTED STAGE OUTPUT (zero blank left space) */}
-          <StageOutputTile
-            stage={activeStage}
-            code={code}
-            compileResult={compileResult}
-            loading={compiling}
-            slowLoading={slowLoading}
-            errorText={errorText}
-            highlightedLine={highlightedLine}
-            highlightedLines={flowHighlightLines}
-            onHoverSourceLine={setHighlightedLine}
-            optLevel={shownOpt}
-            o0AssemblyClean={hasO0ForScope ? o0Baseline.assemblyClean : ''}
-          />
+          <AnimatePresence mode="wait">
+            <motion.div
+              key={activeStage.id}
+              initial={{ opacity: 0, y: 4 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -4 }}
+              transition={{ duration: 0.16, ease: 'easeOut' }}
+            >
+              <StageOutputTile
+                stage={activeStage}
+                code={code}
+                compileResult={compileResult}
+                loading={compiling}
+                slowLoading={slowLoading}
+                errorText={errorText}
+                highlightedLine={highlightedLine}
+                highlightedLines={flowHighlightLines}
+                onHoverSourceLine={setHighlightedLine}
+                optLevel={shownOpt}
+                o0AssemblyClean={hasO0ForScope ? o0Baseline.assemblyClean : ''}
+              />
+            </motion.div>
+          </AnimatePresence>
 
           {/* COMPACT SPEED BARS */}
           <SpeedBars
@@ -760,53 +794,63 @@ export default function App() {
 
           <main>
             <TabErrorBoundary resetKey={`${activeTab}-${selectedExampleId}-${optLevel}-${code.length}`}>
-              {activeTab === 'watch' && (
-                <WatchItRunTab
-                  code={code}
-                  lang={lang}
-                  optLevel={optLevel}
-                  compileResult={compileResult}
-                  onUpdateCode={(nextCode) => {
-                    setCode(nextCode);
-                    setSelectedExampleId('');
-                    clearStatsForCodeChange();
-                    runCompile(nextCode, lang, optLevel);
-                  }}
-                />
-              )}
+              <AnimatePresence mode="wait">
+                <motion.div
+                  key={activeTab}
+                  initial={{ opacity: 0, y: 6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -4 }}
+                  transition={{ duration: 0.18, ease: 'easeOut' }}
+                >
+                  {activeTab === 'watch' && (
+                    <WatchItRunTab
+                      code={code}
+                      lang={lang}
+                      optLevel={optLevel}
+                      compileResult={compileResult}
+                      onUpdateCode={(nextCode) => {
+                        setCode(nextCode);
+                        setSelectedExampleId('');
+                        clearStatsForCodeChange();
+                        runCompile(nextCode, lang, optLevel);
+                      }}
+                    />
+                  )}
 
-              {activeTab === 'graph' && (
-                <GraphTab
-                  code={code}
-                  lang={lang}
-                  optLevel={optLevel}
-                  compileResult={compileResult}
-                  loading={compiling}
-                  onHighlightSourceLines={setFlowHighlightLines}
-                />
-              )}
+                  {activeTab === 'graph' && (
+                    <GraphTab
+                      code={code}
+                      lang={lang}
+                      optLevel={optLevel}
+                      compileResult={compileResult}
+                      loading={compiling}
+                      onHighlightSourceLines={setFlowHighlightLines}
+                    />
+                  )}
 
-              {activeTab === 'compare' && (
-                <CompareTab
-                  code={code}
-                  lang={lang}
-                  currentOpt={optLevel}
-                  currentResult={compileResult}
-                  onJumpToFlowMap={(targetOpt) => {
-                    if (targetOpt && targetOpt !== optLevel) setOptLevel(targetOpt);
-                    setActiveTab('graph');
-                  }}
-                />
-              )}
+                  {activeTab === 'compare' && (
+                    <CompareTab
+                      code={code}
+                      lang={lang}
+                      currentOpt={optLevel}
+                      currentResult={compileResult}
+                      onJumpToFlowMap={(targetOpt) => {
+                        if (targetOpt && targetOpt !== optLevel) setOptLevel(targetOpt);
+                        setActiveTab('graph');
+                      }}
+                    />
+                  )}
 
-              {activeTab === 'passes' && (
-                <PassesTab
-                  passes={compileResult?.ok ? compileResult.passes : []}
-                  loading={compiling}
-                  optLevel={optLevel}
-                  compileResult={compileResult}
-                />
-              )}
+                  {activeTab === 'passes' && (
+                    <PassesTab
+                      passes={compileResult?.ok ? compileResult.passes : []}
+                      loading={compiling}
+                      optLevel={optLevel}
+                      compileResult={compileResult}
+                    />
+                  )}
+                </motion.div>
+              </AnimatePresence>
             </TabErrorBoundary>
           </main>
 

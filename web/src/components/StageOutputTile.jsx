@@ -15,6 +15,103 @@ const PAIR_COLORS = [
   '#6E5744'
 ];
 
+const ASM_OPCODE_RE = /^(movabs|mov|cmov|lea|add|sub|imul|mul|idiv|div|inc|dec|cmp|test|xor|and|or|not|neg|sal|shl|sar|shr|push|pop|call|ret|jmp|je|jne|jg|jge|jl|jle|ja|jae|jb|jbe|nop|cdq|cqo|cltq|leave|endbr64|pxor|movdqa|movups|paddd|set\w*)[bwlqsd]?\b/i;
+const GIMPLE_KW_RE = /\b(if|else|goto|return|int|void|char|short|long|float|double|unsigned|signed|struct|const|static|set|insn|call_insn|jump_insn|note|code_label|barrier|parallel|reg|mem|plus|minus|mult|const_int)\b/;
+
+function HighlightedCodeLine({ line, mode }) {
+  if (!line) return ' ';
+  if (mode === 'assembly') {
+    const trimmed = line.trim();
+    if (trimmed.endsWith(':')) {
+      return <span className="font-medium text-[#A4432A]">{line}</span>;
+    }
+    const leadWs = line.match(/^\s*/)?.[0] || '';
+    const tokens = trimmed.split(/(\s+|,|(?:\(|\)))/);
+    let sawOpcode = false;
+    return (
+      <>
+        {leadWs}
+        {tokens.map((tok, i) => {
+          if (!tok) return null;
+          if (/^\s+$|^[,()]$/.test(tok)) {
+            return <span key={i} className="text-[#55635A]">{tok}</span>;
+          }
+          if (!sawOpcode && ASM_OPCODE_RE.test(tok)) {
+            sawOpcode = true;
+            return <span key={i} className="font-semibold text-[#0F2B21]">{tok}</span>;
+          }
+          if (/^%[a-z0-9]+$/i.test(tok)) {
+            return <span key={i} className="text-[#356352]">{tok}</span>;
+          }
+          if (/^\$-?(?:0x[0-9a-f]+|\d+)$/i.test(tok)) {
+            return <span key={i} className="font-semibold text-[#111A14]">{tok}</span>;
+          }
+          if (/^\.L[\w.$]*$|^__?main$/i.test(tok)) {
+            return <span key={i} className="font-medium text-[#A4432A]">{tok}</span>;
+          }
+          return <span key={i} className="text-[#111A14]">{tok}</span>;
+        })}
+      </>
+    );
+  }
+
+  if (mode === 'gimple' || mode === 'rtl') {
+    const trimmed = line.trim();
+    if (trimmed.startsWith(';;') || trimmed.startsWith('//')) {
+      return <span className="italic text-[#6A766D]">{line}</span>;
+    }
+    const parts = line.split(/(<bb\s+\d+>|\blabel_\d+\b|\b(?:0x[0-9a-f]+|-?\d+)\b|\b[A-Za-z_]\w*\b)/gi);
+    return (
+      <>
+        {parts.map((part, i) => {
+          if (!part) return null;
+          if (/^<bb\s+\d+>$|^label_\d+$/i.test(part)) {
+            return <span key={i} className="font-medium text-[#A4432A]">{part}</span>;
+          }
+          if (/^(?:0x[0-9a-f]+|-?\d+)$/i.test(part)) {
+            return <span key={i} className="font-semibold text-[#111A14]">{part}</span>;
+          }
+          if (GIMPLE_KW_RE.test(part) && part.length <= 12 && /^[a-z_]+$/i.test(part)) {
+            return <span key={i} className="font-medium text-[#0F2B21]">{part}</span>;
+          }
+          return <span key={i} className="text-[#111A14]">{part}</span>;
+        })}
+      </>
+    );
+  }
+
+  return line;
+}
+
+function getErrorFixHint(errorText) {
+  if (!errorText) return '';
+  if (/expected\s+['"]?;['"]?/i.test(errorText)) {
+    return 'A statement on or just above the marked line is missing a semicolon (;).';
+  }
+  if (/undeclared\s*\(first use|was not declared in this scope/i.test(errorText)) {
+    return 'Check for a typo in the variable/function name, or declare it with a type (like int) before using it.';
+  }
+  if (/implicit declaration of function/i.test(errorText)) {
+    return 'Include the matching standard header (for example #include <stdio.h>) or define the function above where it is called.';
+  }
+  if (/expected\s+['"]?\}['"]?|expected declaration or statement at end of input/i.test(errorText)) {
+    return 'A curly brace { ... } is opened without a matching closing brace }.';
+  }
+  if (/expected\s+['"]?\)['"]?/i.test(errorText)) {
+    return 'A parenthesis ( ... ) is missing its closing ) on the marked line.';
+  }
+  if (/too few arguments|too many arguments/i.test(errorText)) {
+    return 'The number of values passed into the function call does not match its definition.';
+  }
+  if (/lvalue required/i.test(errorText)) {
+    return 'You can only assign a value to a variable (use == instead of = when comparing inside an if).';
+  }
+  if (/division by zero/i.test(errorText)) {
+    return 'Check the divisor — dividing by literal 0 is undefined in C and C++.';
+  }
+  return '';
+}
+
 function CodeToAsmMapper({
   sourceLines,
   groups,
@@ -64,31 +161,31 @@ function CodeToAsmMapper({
                 setHoveredKey(null);
                 onHoverSourceLine?.(null);
               }}
-              className={`grid grid-cols-1 gap-3 px-2 py-3.5 transition-colors lg:grid-cols-12 ${
+              className={`grid grid-cols-1 gap-3 px-2 py-3.5 transition-colors md:grid-cols-12 ${
                 isHighlighted ? 'bg-[#DDE3D0]/70' : 'hover:bg-[#F1EDE0]/70'
               }`}
             >
-              {/* Column 1: C Source line */}
+              {/* Source line + Plain-English meaning */}
               <div
-                className="flex items-start gap-2.5 border-l-2 pl-3 lg:col-span-4"
+                className="flex flex-col gap-1 border-l-2 pl-3 md:col-span-5"
                 style={{ borderLeftColor: color }}
               >
-                <span className="mono-label mt-0.5 shrink-0 text-[#55635A]">
-                  {group.sourceLine > 0 ? `L${group.sourceLine}` : 'SETUP'}
-                </span>
-                <code className="break-words font-mono text-[12.5px] leading-relaxed text-[#111A14]">
-                  {srcText}
-                </code>
+                <div className="flex items-start gap-2">
+                  <span className="mono-label mt-0.5 shrink-0 text-[#55635A]">
+                    {group.sourceLine > 0 ? `L${group.sourceLine}` : 'SETUP'}
+                  </span>
+                  <code className="break-words font-mono text-[12.5px] leading-snug text-[#111A14]">
+                    {srcText}
+                  </code>
+                </div>
+                <p className="pl-0 font-sans text-xs leading-relaxed text-[#55635A]">
+                  {englishSummary}
+                </p>
               </div>
 
-              {/* Column 2: Plain-English sentence */}
-              <div className="font-sans text-sm leading-relaxed text-[#111A14] lg:border-l lg:border-[#CFCABA] lg:pl-4 lg:col-span-3">
-                {englishSummary}
-              </div>
-
-              {/* Column 3: Assembly instructions + meanings */}
+              {/* Assembly instructions + meanings */}
               <div
-                className="space-y-1.5 border-l-2 pl-3 lg:col-span-5"
+                className="space-y-1.5 border-l-2 pl-3 md:col-span-7"
                 style={{ borderLeftColor: color }}
               >
                 {group.instructions.map((instr, iIdx) => {
@@ -100,10 +197,10 @@ function CodeToAsmMapper({
                   return (
                     <div
                       key={iIdx}
-                      className="flex flex-wrap items-baseline justify-between gap-2"
+                      className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5"
                     >
-                      <code className="font-mono text-[12.5px] text-[#111A14]">
-                        {instr}
+                      <code className="font-mono text-[12.5px]">
+                        <HighlightedCodeLine line={instr} mode="assembly" />
                       </code>
                       {meaning && (
                         <span className="font-sans text-xs text-[#55635A]">
@@ -418,17 +515,26 @@ export function StageOutputTile({
         </div>
       )}
 
-      {!loading && errorText && stage.id !== 'source' && (
-        <div className="m-5 rounded-[10px] border border-[#CFCABA] border-l-4 border-l-[#C9573B] bg-[#F1EDE0] p-5">
-          <p className="mono-label text-[#111A14]">GCC could not compile this code</p>
-          <p className="mt-1 font-sans text-base text-[#55635A]">
-            Check the line marked in red inside the code editor, fix the typo, and click Compile.
-          </p>
-          <pre className="mt-3 overflow-x-auto whitespace-pre-wrap font-mono text-xs leading-relaxed text-[#111A14]">
-            {errorText}
-          </pre>
-        </div>
-      )}
+      {!loading && errorText && stage.id !== 'source' && (() => {
+        const hint = getErrorFixHint(errorText);
+        return (
+          <div className="m-5 rounded-[10px] border border-[#CFCABA] border-l-4 border-l-[#C9573B] bg-[#F1EDE0] p-5">
+            <p className="mono-label text-[#111A14]">GCC could not compile this code</p>
+            {hint ? (
+              <p className="mt-2 rounded-[8px] border border-[#E2C2B8] bg-[#F7F4EA] px-3 py-2 font-sans text-sm leading-relaxed text-[#111A14]">
+                <strong className="font-medium text-[#9E3F27]">How to fix:</strong> {hint}
+              </p>
+            ) : (
+              <p className="mt-1 font-sans text-base text-[#55635A]">
+                Check the line marked in red inside the code editor, fix the typo, and click Compile.
+              </p>
+            )}
+            <pre className="mt-3 overflow-x-auto whitespace-pre-wrap font-mono text-xs leading-relaxed text-[#55635A]">
+              {errorText}
+            </pre>
+          </div>
+        );
+      })()}
 
       {!loading && !errorText && !outputText && stage.id !== 'source' && (
         <div className="px-6 py-8 text-center">
@@ -486,7 +592,22 @@ export function StageOutputTile({
                       <td className="w-10 select-none pr-3 text-right align-top text-[#55635A]">
                         {idx + 1}
                       </td>
-                      <td className="whitespace-pre-wrap break-all pr-4 text-[#111A14]">{line || ' '}</td>
+                      <td className="whitespace-pre-wrap break-all pr-4 text-[#111A14]">
+                      <HighlightedCodeLine
+                        line={line}
+                        mode={
+                          showRaw
+                            ? 'plain'
+                            : stage.id === 'assembly'
+                              ? 'assembly'
+                              : stage.id === 'gimple'
+                                ? 'gimple'
+                                : stage.id === 'rtl'
+                                  ? 'rtl'
+                                  : 'plain'
+                        }
+                      />
+                    </td>
                     </tr>
                   ))}
                 </tbody>
@@ -587,7 +708,22 @@ export function StageOutputTile({
                     <td className="w-10 select-none pr-3 text-right align-top text-[#55635A]">
                       {idx + 1}
                     </td>
-                    <td className="whitespace-pre-wrap break-all pr-4 text-[#111A14]">{line || ' '}</td>
+                    <td className="whitespace-pre-wrap break-all pr-4 text-[#111A14]">
+                      <HighlightedCodeLine
+                        line={line}
+                        mode={
+                          showRaw
+                            ? 'plain'
+                            : stage.id === 'assembly'
+                              ? 'assembly'
+                              : stage.id === 'gimple'
+                                ? 'gimple'
+                                : stage.id === 'rtl'
+                                  ? 'rtl'
+                                  : 'plain'
+                        }
+                      />
+                    </td>
                   </tr>
                 ))}
               </tbody>

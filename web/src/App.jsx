@@ -716,12 +716,12 @@ export default function App() {
             compileResult={compileResult}
           />
 
-          {/* 4. BALANCED WORKSPACE: Code Editor (left 6 cols) + Plain-English Stage Guide (right 6 cols) */}
-          <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-stretch">
-            <div className="lg:col-span-6">
+          {/* 4. SIDE-BY-SIDE WORKBENCH: Editor + Summary (left 5 cols) | Plain-English + Stage Output (right 7 cols) */}
+          <div className="grid grid-cols-1 gap-5 lg:grid-cols-12 lg:items-start">
+            <div className="flex flex-col gap-4 lg:sticky lg:top-[76px] lg:col-span-5">
               <Suspense
                 fallback={
-                  <div className="tile-pine flex h-full min-h-[260px] flex-col justify-center p-6">
+                  <div className="tile-pine flex min-h-[260px] flex-col justify-center p-6">
                     <span className="mono-label text-[#F1EDE0]/65">(01) Source · Loading editor...</span>
                     <div className="mt-4 h-4 w-2/3 animate-pulse rounded bg-[#1A4334]" />
                     <div className="mt-2 h-4 w-1/2 animate-pulse rounded bg-[#1A4334]" />
@@ -751,30 +751,9 @@ export default function App() {
                   onShareLink={handleShareLink}
                 />
               </Suspense>
-            </div>
-
-            <div className="flex flex-col gap-4 lg:col-span-6">
-              {(() => {
-                const activeStageIdx = STAGES.findIndex((s) => s.id === activeStage.id);
-                return (
-                  <StageSimpleWordsBox
-                    stage={activeStage}
-                    hasPrev={activeStageIdx > 0}
-                    hasNext={activeStageIdx >= 0 && activeStageIdx < STAGES.length - 1}
-                    onPrevStage={() => {
-                      if (activeStageIdx > 0) setActiveStageId(STAGES[activeStageIdx - 1].id);
-                    }}
-                    onNextStage={() => {
-                      if (activeStageIdx >= 0 && activeStageIdx < STAGES.length - 1) {
-                        setActiveStageId(STAGES[activeStageIdx + 1].id);
-                      }
-                    }}
-                  />
-                );
-              })()}
 
               <div
-                className={`tile-cream flex flex-1 flex-col justify-between gap-4 p-6 ${
+                className={`tile-cream flex flex-col justify-between gap-4 p-5 ${
                   errorText ? 'border-l-4 border-l-[#C9573B]' : ''
                 }`}
               >
@@ -839,37 +818,57 @@ export default function App() {
                   )}
                 </div>
 
-                <div className="border-t hairline-cream pt-3 font-mono text-[11px] text-[#55635A]">
+                <div className="border-t hairline-cream pt-2.5 font-mono text-[11px] text-[#55635A]">
                   Keys 1–6 switch stages · ? shortcuts
                 </div>
               </div>
             </div>
-          </div>
 
-          {/* FULL-WIDTH SELECTED STAGE OUTPUT (zero blank left space) */}
-          <AnimatePresence mode="wait">
-            <motion.div
-              key={activeStage.id}
-              initial={{ opacity: 0, y: 4 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -4 }}
-              transition={{ duration: 0.16, ease: 'easeOut' }}
-            >
-              <StageOutputTile
-                stage={activeStage}
-                code={code}
-                compileResult={compileResult}
-                loading={compiling}
-                slowLoading={slowLoading}
-                errorText={errorText}
-                highlightedLine={highlightedLine}
-                highlightedLines={flowHighlightLines}
-                onHoverSourceLine={setHighlightedLine}
-                optLevel={shownOpt}
-                o0AssemblyClean={hasO0ForScope ? o0Baseline.assemblyClean : ''}
-              />
-            </motion.div>
-          </AnimatePresence>
+            <div className="flex flex-col gap-4 lg:col-span-7">
+              {(() => {
+                const activeStageIdx = STAGES.findIndex((s) => s.id === activeStage.id);
+                return (
+                  <StageSimpleWordsBox
+                    stage={activeStage}
+                    hasPrev={activeStageIdx > 0}
+                    hasNext={activeStageIdx >= 0 && activeStageIdx < STAGES.length - 1}
+                    onPrevStage={() => {
+                      if (activeStageIdx > 0) setActiveStageId(STAGES[activeStageIdx - 1].id);
+                    }}
+                    onNextStage={() => {
+                      if (activeStageIdx >= 0 && activeStageIdx < STAGES.length - 1) {
+                        setActiveStageId(STAGES[activeStageIdx + 1].id);
+                      }
+                    }}
+                  />
+                );
+              })()}
+
+              <AnimatePresence mode="wait">
+                <motion.div
+                  key={activeStage.id}
+                  initial={{ opacity: 0, y: 4 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -4 }}
+                  transition={{ duration: 0.16, ease: 'easeOut' }}
+                >
+                  <StageOutputTile
+                    stage={activeStage}
+                    code={code}
+                    compileResult={compileResult}
+                    loading={compiling}
+                    slowLoading={slowLoading}
+                    errorText={errorText}
+                    highlightedLine={highlightedLine}
+                    highlightedLines={flowHighlightLines}
+                    onHoverSourceLine={setHighlightedLine}
+                    optLevel={shownOpt}
+                    o0AssemblyClean={hasO0ForScope ? o0Baseline.assemblyClean : ''}
+                  />
+                </motion.div>
+              </AnimatePresence>
+            </div>
+          </div>
 
           {/* COMPACT SPEED BARS */}
           <SpeedBars

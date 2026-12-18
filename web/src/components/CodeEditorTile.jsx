@@ -245,7 +245,7 @@ export function CodeEditorTile({
         </div>
       </div>
 
-      <div style={{ minHeight: `${editorHeight}px` }} className="w-full flex-1 pt-2">
+      <div style={{ height: `${editorHeight}px` }} className="w-full pt-2">
         <Editor
           height="100%"
           language={lang === 'cpp' ? 'cpp' : 'c'}

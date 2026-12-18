@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
 import { GLOSSARY_TERMS } from '../data/glossary';
 
 const ALIAS_MAP = new Map();
@@ -116,97 +117,110 @@ export function GlossaryModal({ open, onClose, onJumpToStage }) {
     );
   }, [query]);
 
-  if (!open) return null;
-
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label="Compiler glossary"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F2B21]/70 p-4"
-      onClick={onClose}
-    >
-      <div
-        className="tile-cream max-h-[85vh] w-full max-w-2xl overflow-hidden"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-center justify-between border-b hairline-cream px-6 py-4">
-          <div>
-            <span className="mono-label text-[#55635A]">Glossary · Plain English</span>
-            <h2 className="mt-0.5 font-serif text-3xl text-[#111A14]">
-              Words you will see here
-            </h2>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-[10px] border hairline-cream px-3.5 py-2 font-mono text-xs uppercase text-[#111A14] hover:bg-[#F1EDE0]"
+    <AnimatePresence>
+      {open && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Compiler glossary"
+          className="fixed inset-0 z-50 flex justify-end"
+          onClick={onClose}
+        >
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.18 }}
+            className="absolute inset-0 bg-[#0F2B21]/30"
+          />
+          <motion.aside
+            initial={{ x: '100%' }}
+            animate={{ x: 0 }}
+            exit={{ x: '100%' }}
+            transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+            className="relative z-10 flex h-full w-full max-w-md flex-col border-l border-[#CFCABA] bg-[#F7F4EA]"
+            onClick={(e) => e.stopPropagation()}
           >
-            Close
-          </button>
-        </div>
-
-        <div className="border-b hairline-cream bg-[#F1EDE0]/55 px-6 py-3">
-          <div className="flex items-center gap-2">
-            <input
-              type="search"
-              autoFocus
-              aria-label="Search glossary terms"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search terms (e.g., GIMPLE, register, inline)..."
-              className="w-full rounded-[10px] border hairline-cream bg-[#F7F4EA] px-3.5 py-2 font-sans text-sm text-[#111A14] placeholder:text-[#55635A]/75 focus:border-[#0F2B21] focus:outline-none"
-            />
-            {query && (
+            <div className="flex items-center justify-between border-b hairline-cream px-6 py-4">
+              <div>
+                <span className="mono-label text-[#55635A]">Glossary · Plain English</span>
+                <h2 className="mt-0.5 font-serif text-2xl text-[#111A14]">
+                  Words you will see here
+                </h2>
+              </div>
               <button
                 type="button"
-                onClick={() => setQuery('')}
-                className="shrink-0 rounded-[10px] border hairline-cream bg-[#F7F4EA] px-3 py-2 font-mono text-xs text-[#55635A] hover:text-[#111A14]"
+                onClick={onClose}
+                className="rounded-[10px] border hairline-cream px-3 py-1.5 font-mono text-xs uppercase text-[#111A14] hover:bg-[#F1EDE0]"
               >
-                Clear
+                Close
               </button>
-            )}
-          </div>
-        </div>
-
-        <div className="code-scroll max-h-[58vh] divide-y hairline-cream overflow-y-auto px-6 py-2">
-          {filteredTerms.length === 0 ? (
-            <div className="py-10 text-center">
-              <p className="font-serif text-xl text-[#111A14]">No matching terms</p>
-              <p className="mt-1 font-sans text-sm text-[#55635A]">
-                Try searching for &ldquo;loop&rdquo;, &ldquo;register&rdquo;, or &ldquo;GIMPLE&rdquo;.
-              </p>
             </div>
-          ) : (
-            filteredTerms.map((item) => {
-              const targetStage = TERM_TO_STAGE[item.term];
-              return (
-                <div key={item.term} className="py-3.5">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="font-serif text-xl text-[#111A14]">{item.term}</div>
-                    {targetStage && onJumpToStage && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          onJumpToStage(targetStage);
-                          onClose();
-                        }}
-                        className="rounded-[8px] border hairline-cream bg-[#F1EDE0] px-2.5 py-1 font-mono text-[11px] text-[#0F2B21] hover:bg-[#DDE3D0]"
-                      >
-                        Open stage -&gt;
-                      </button>
-                    )}
-                  </div>
-                  <p className="mt-1 font-sans text-base leading-relaxed text-[#55635A]">
-                    {item.definition}
+
+            <div className="border-b hairline-cream bg-[#F1EDE0]/55 px-6 py-3">
+              <div className="flex items-center gap-2">
+                <input
+                  type="search"
+                  autoFocus
+                  aria-label="Search glossary terms"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder="Search terms (e.g., GIMPLE, register, inline)..."
+                  className="w-full rounded-[10px] border hairline-cream bg-[#F7F4EA] px-3.5 py-2 font-sans text-sm text-[#111A14] placeholder:text-[#55635A]/75 focus:border-[#0F2B21] focus:outline-none"
+                />
+                {query && (
+                  <button
+                    type="button"
+                    onClick={() => setQuery('')}
+                    className="shrink-0 rounded-[10px] border hairline-cream bg-[#F7F4EA] px-3 py-2 font-mono text-xs text-[#55635A] hover:text-[#111A14]"
+                  >
+                    Clear
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <div className="code-scroll flex-1 divide-y hairline-cream overflow-y-auto px-6 py-2">
+              {filteredTerms.length === 0 ? (
+                <div className="py-10 text-center">
+                  <p className="font-serif text-xl text-[#111A14]">No matching terms</p>
+                  <p className="mt-1 font-sans text-sm text-[#55635A]">
+                    Try searching for &ldquo;loop&rdquo;, &ldquo;register&rdquo;, or &ldquo;GIMPLE&rdquo;.
                   </p>
                 </div>
-              );
-            })
-          )}
+              ) : (
+                filteredTerms.map((item) => {
+                  const targetStage = TERM_TO_STAGE[item.term];
+                  return (
+                    <div key={item.term} className="py-3.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="font-serif text-xl text-[#111A14]">{item.term}</div>
+                        {targetStage && onJumpToStage && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onJumpToStage(targetStage);
+                              onClose();
+                            }}
+                            className="rounded-[8px] border hairline-cream bg-[#F1EDE0] px-2.5 py-1 font-mono text-[11px] text-[#0F2B21] hover:bg-[#DDE3D0]"
+                          >
+                            Open stage -&gt;
+                          </button>
+                        )}
+                      </div>
+                      <p className="mt-1 font-sans text-sm leading-relaxed text-[#55635A]">
+                        {item.definition}
+                      </p>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          </motion.aside>
         </div>
-      </div>
-    </div>
+      )}
+    </AnimatePresence>
   );
 }
 

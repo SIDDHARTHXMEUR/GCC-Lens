@@ -2,17 +2,17 @@
 export default {
   content: ['./index.html', './src/**/*.{js,jsx,ts,tsx}'],
   theme: {
-    fontSize: {
-      display: ['var(--text-display)', { lineHeight: 'var(--leading-display)', letterSpacing: '-0.02em' }],
-      h1: ['var(--text-h1)', { lineHeight: 'var(--leading-h1)', letterSpacing: '-0.02em' }],
-      h2: ['var(--text-h2)', { lineHeight: 'var(--leading-h2)', letterSpacing: '-0.015em' }],
-      h3: ['var(--text-h3)', { lineHeight: 'var(--leading-h3)', letterSpacing: '-0.01em' }],
-      body: ['var(--text-body)', { lineHeight: 'var(--leading-body)' }],
-      small: ['var(--text-small)', { lineHeight: 'var(--leading-small)' }],
-      code: ['var(--text-code)', { lineHeight: 'var(--leading-code)' }],
-      label: ['var(--text-label)', { lineHeight: 'var(--leading-label)', letterSpacing: '0.08em' }]
-    },
     extend: {
+      fontSize: {
+        display: ['var(--text-display)', { lineHeight: 'var(--leading-display)', letterSpacing: '-0.02em' }],
+        h1: ['var(--text-h1)', { lineHeight: 'var(--leading-h1)', letterSpacing: '-0.02em' }],
+        h2: ['var(--text-h2)', { lineHeight: 'var(--leading-h2)', letterSpacing: '-0.015em' }],
+        h3: ['var(--text-h3)', { lineHeight: 'var(--leading-h3)', letterSpacing: '-0.01em' }],
+        body: ['var(--text-body)', { lineHeight: 'var(--leading-body)' }],
+        small: ['var(--text-small)', { lineHeight: 'var(--leading-small)' }],
+        code: ['var(--text-code)', { lineHeight: 'var(--leading-code)' }],
+        label: ['var(--text-label)', { lineHeight: 'var(--leading-label)', letterSpacing: '0.08em' }]
+      },
       colors: {
         canvas: '#F1EDE0',
         cream: '#F7F4EA',
@@ -27,9 +27,9 @@ export default {
         hairline: '#CFCABA'
       },
       fontFamily: {
-        serif: ['"Newsreader Variable"', '"Newsreader Fallback"', 'Georgia', 'serif'],
-        sans: ['"Inter Tight Variable"', '"Inter Tight Fallback"', 'system-ui', 'sans-serif'],
-        mono: ['"IBM Plex Mono"', '"IBM Plex Mono Fallback"', 'ui-monospace', 'monospace']
+        serif: ['"Newsreader"', '"Newsreader Variable"', 'Georgia', 'serif'],
+        sans: ['"Inter Tight"', '"Inter Tight Variable"', 'system-ui', 'sans-serif'],
+        mono: ['"IBM Plex Mono"', 'ui-monospace', 'monospace']
       },
       spacing: {
         1: '4px',

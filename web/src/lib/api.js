@@ -1,4 +1,16 @@
-const API_BASE = (import.meta.env.VITE_API_URL || 'http://localhost:8080').replace(/\/+$/, '');
+const rawApiUrl = (import.meta.env.VITE_API_URL || '').trim();
+const API_BASE = (
+  rawApiUrl || (import.meta.env.DEV ? 'http://localhost:8080' : '')
+).replace(/\/+$/, '');
+
+function requireApiBase() {
+  if (!API_BASE) {
+    throw new Error(
+      'Compiler API URL is not configured. Set VITE_API_URL in Vercel Environment Variables and redeploy.'
+    );
+  }
+  return API_BASE;
+}
 
 const responseCache = new Map();
 const inFlightCompiles = new Map();
@@ -31,12 +43,14 @@ async function fetchWithTimeout(url, options = {}, timeoutMs = 20000) {
 }
 
 export async function fetchHealth() {
-  const res = await fetchWithTimeout(`${API_BASE}/health`, {}, 8000);
+  const base = requireApiBase();
+  const res = await fetchWithTimeout(`${base}/health`, {}, 8000);
   if (!res.ok) throw new Error(`Health check failed (${res.status})`);
   return res.json();
 }
 
 export async function compileSource({ code, lang, optLevel }) {
+  const base = requireApiBase();
   const key = cacheKey(code, lang, optLevel);
   if (responseCache.has(key)) {
     return responseCache.get(key);
@@ -57,7 +71,7 @@ export async function compileSource({ code, lang, optLevel }) {
     let lastErr;
     for (let attempt = 0; attempt < 2; attempt += 1) {
       try {
-        const res = await fetchWithTimeout(`${API_BASE}/api/compile`, reqInit);
+        const res = await fetchWithTimeout(`${base}/api/compile`, reqInit);
         if (!res.ok) {
           throw new Error(`API returned status ${res.status}`);
         }
@@ -86,6 +100,7 @@ export async function compileSource({ code, lang, optLevel }) {
 }
 
 export async function compileSummary({ code, lang }) {
+  const base = requireApiBase();
   const key = `${lang}:${code}`;
   if (summaryCache.has(key)) {
     return summaryCache.get(key);
@@ -103,7 +118,7 @@ export async function compileSummary({ code, lang }) {
     };
 
     try {
-      const res = await fetchWithTimeout(`${API_BASE}/api/summary`, reqInit);
+      const res = await fetchWithTimeout(`${base}/api/summary`, reqInit);
       if (res.ok) {
         const data = await res.json();
         if (data.ok && data.counts) {

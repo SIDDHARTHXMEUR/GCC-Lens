@@ -15,7 +15,7 @@ app.set('trust proxy', 1);
 
 const allowedOrigins = (process.env.ALLOWED_ORIGIN || '')
   .split(',')
-  .map((s) => s.trim())
+  .map((s) => s.trim().replace(/\/+$/, ''))
   .filter(Boolean);
 
 app.use(

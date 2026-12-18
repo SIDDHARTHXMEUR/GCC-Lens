@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AnimatePresence, MotionConfig, motion } from 'framer-motion';
+import { MotionConfig, motion } from 'framer-motion';
 import { EXAMPLES } from './data/examples';
 import { OPT_LEVELS, STAGES } from './data/stages';
 import { compileSource, fetchHealth, parseGccErrorLocation } from './lib/api';
@@ -46,6 +46,7 @@ export default function App() {
   const [beginnerMode, setBeginnerMode] = useState(true);
   const [howItWorksOpen, setHowItWorksOpen] = useState(false);
   const [glossaryOpen, setGlossaryOpen] = useState(false);
+  const [sizeInfoOpen, setSizeInfoOpen] = useState(false);
 
   // Tour + Quiz state
   const [showWelcome, setShowWelcome] = useState(true);
@@ -55,12 +56,19 @@ export default function App() {
   // Backend health & GCC version
   const [health, setHealth] = useState(null);
 
+  // Track exact scope & optLevel that produced stats so stale numbers never mislabel
   const [compileResult, setCompileResult] = useState(null);
-  const [lastValidStats, setLastValidStats] = useState(null);
-  const [o0BaselineStats, setO0BaselineStats] = useState(null);
+  const [statsState, setStatsState] = useState({
+    scopeKey: '',
+    optLevel: 'O0',
+    stats: null
+  });
+  const [o0Baseline, setO0Baseline] = useState({ scopeKey: '', stats: null });
   const [compiling, setCompiling] = useState(false);
   const [slowLoading, setSlowLoading] = useState(false);
   const [networkError, setNetworkError] = useState('');
+
+  const currentScopeKey = `${lang}:${code}`;
 
   useEffect(() => {
     fetchHealth()
@@ -68,7 +76,6 @@ export default function App() {
       .catch(() => {});
   }, []);
 
-  // Show "Waking the compiler..." only if compile takes > 2.5s
   useEffect(() => {
     if (!compiling) {
       setSlowLoading(false);
@@ -101,6 +108,7 @@ export default function App() {
 
   const runCompile = useCallback(async (targetCode, targetLang, targetOpt) => {
     if (!targetCode.trim()) return;
+    const reqScope = `${targetLang}:${targetCode}`;
     setCompiling(true);
     setNetworkError('');
     try {
@@ -111,13 +119,13 @@ export default function App() {
       });
       setCompileResult(data);
       if (data.ok && data.stats) {
-        setLastValidStats(data.stats);
+        setStatsState({ scopeKey: reqScope, optLevel: targetOpt, stats: data.stats });
         if (targetOpt === 'O0') {
-          setO0BaselineStats(data.stats);
+          setO0Baseline({ scopeKey: reqScope, stats: data.stats });
         } else {
           compileSource({ code: targetCode, lang: targetLang, optLevel: 'O0' })
             .then((base) => {
-              if (base.ok) setO0BaselineStats(base.stats);
+              if (base.ok) setO0Baseline({ scopeKey: reqScope, stats: base.stats });
             })
             .catch(() => {});
         }
@@ -145,10 +153,16 @@ export default function App() {
     }
     const timer = setTimeout(() => {
       runCompile(code, lang, optLevel);
-    }, 350);
+    }, 300);
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [optLevel]);
+
+  function clearStatsForCodeChange() {
+    setStatsState({ scopeKey: '', optLevel, stats: null });
+    setO0Baseline({ scopeKey: '', stats: null });
+    setCompileResult(null);
+  }
 
   function handleSelectExample(id) {
     const found = EXAMPLES.find((ex) => ex.id === id);
@@ -156,12 +170,19 @@ export default function App() {
     setSelectedExampleId(found.id);
     setCode(found.code);
     setLang(found.lang);
-    setO0BaselineStats(null);
+    clearStatsForCodeChange();
     runCompile(found.code, found.lang, optLevel);
   }
 
+  function handleChangeLanguage(nextLang) {
+    if (nextLang === lang) return;
+    setLang(nextLang);
+    clearStatsForCodeChange();
+    runCompile(code, nextLang, optLevel);
+  }
+
   function handleCompileClick() {
-    setO0BaselineStats(null);
+    setO0Baseline({ scopeKey: '', stats: null });
     runCompile(code, lang, optLevel);
   }
 
@@ -173,17 +194,29 @@ export default function App() {
     setActiveStageId(STAGES[clamped].id);
   }
 
-  // Keep previous valid stats while compiling so numbers never flash 0
-  const displayedStats = compileResult?.ok ? compileResult.stats : lastValidStats;
-  const asmCount = displayedStats?.asmInstructions ?? 0;
-  const textBytes = displayedStats?.textBytes ?? displayedStats?.objectBytes ?? 0;
+  // Stats scope rules (Step 1d):
+  // - If scopeKey !== currentScopeKey (example/lang/code changed), show skeleton "Updating..."
+  // - If scopeKey matches and optLevel changed while compiling, keep previous numbers dimmed + label which level they belong to!
+  const hasStatsForScope = statsState.scopeKey === currentScopeKey && Boolean(statsState.stats);
+  const statsAreFromPrevOpt = hasStatsForScope && statsState.optLevel !== optLevel;
+  const shownOpt = hasStatsForScope ? statsState.optLevel : optLevel;
+
+  const asmCount = hasStatsForScope ? statsState.stats.asmInstructions ?? 0 : 0;
+  const textBytes = hasStatsForScope
+    ? statsState.stats.textBytes ?? statsState.stats.objectBytes ?? 0
+    : 0;
+  const hasO0ForScope = o0Baseline.scopeKey === currentScopeKey && Boolean(o0Baseline.stats);
   const asmDelta =
-    displayedStats && o0BaselineStats && optLevel !== 'O0'
-      ? formatDelta(asmCount, o0BaselineStats.asmInstructions)
+    hasStatsForScope && hasO0ForScope && shownOpt !== 'O0'
+      ? formatDelta(asmCount, o0Baseline.stats.asmInstructions)
       : null;
   const bytesDelta =
-    displayedStats && o0BaselineStats && optLevel !== 'O0'
-      ? formatDelta(textBytes, o0BaselineStats.textBytes ?? o0BaselineStats.objectBytes, ' B')
+    hasStatsForScope && hasO0ForScope && shownOpt !== 'O0'
+      ? formatDelta(
+          textBytes,
+          o0Baseline.stats.textBytes ?? o0Baseline.stats.objectBytes,
+          ' B'
+        )
       : null;
 
   const isOldGcc = health && health.gccMajor > 0 && health.gccMajor < 11;
@@ -276,7 +309,7 @@ export default function App() {
                     key={item}
                     type="button"
                     aria-pressed={lang === item}
-                    onClick={() => setLang(item)}
+                    onClick={() => handleChangeLanguage(item)}
                     className={`rounded-[8px] px-3 py-1.5 font-mono text-xs uppercase transition-colors ${
                       lang === item
                         ? 'bg-[#0F2B21] text-[#F1EDE0]'
@@ -306,23 +339,15 @@ export default function App() {
             </nav>
           </motion.header>
 
-          {/* 2. STICKY OPTIMIZATION & STATS BAR */}
-          <div className="sticky top-2 z-30 grid grid-cols-1 gap-4 lg:grid-cols-12">
-            <section
-              aria-label="Optimization level selector"
-              className="tile-cream flex flex-wrap items-center justify-between gap-3 px-5 py-3 lg:col-span-7"
-            >
-              <div className="flex flex-col">
-                <span className="mono-label text-[#55635A]">(Optimization) Speed vs Simplicity</span>
-                <span className="mt-0.5 font-sans text-xs text-[#55635A]">
-                  {OPT_LEVELS.find((o) => o.id === optLevel)?.summary}
-                </span>
-              </div>
-
+          {/* 2. SLIM STICKY BAR (~56px tall): Opt Chips Left + Stat Chips Right */}
+          <div className="sticky top-2 z-30 tile-cream flex min-h-[56px] flex-wrap items-center justify-between gap-3 px-4 py-2">
+            {/* Left: Optimization chips */}
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="mono-label text-[#55635A] hidden sm:inline">Optimize</span>
               <div
                 role="radiogroup"
                 aria-label="GCC optimization level"
-                className="grid grid-cols-5 gap-1 rounded-[10px] border hairline-cream bg-[#F1EDE0] p-1"
+                className="inline-flex items-center gap-1 rounded-[10px] border hairline-cream bg-[#F1EDE0] p-0.5"
               >
                 {OPT_LEVELS.map((opt) => {
                   const selected = opt.id === optLevel;
@@ -333,12 +358,12 @@ export default function App() {
                       role="radio"
                       aria-checked={selected}
                       onClick={() => setOptLevel(opt.id)}
-                      className="relative rounded-[8px] px-3 py-1.5 font-mono text-xs font-medium transition-colors"
+                      className="relative rounded-[8px] px-3 py-1 font-mono text-xs font-medium transition-colors"
                     >
                       {selected && (
                         <motion.span
                           layoutId="opt-pill"
-                          transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+                          transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
                           className="absolute inset-0 rounded-[8px] bg-[#CDF25A]"
                         />
                       )}
@@ -353,51 +378,80 @@ export default function App() {
                   );
                 })}
               </div>
-            </section>
+              <span className="font-sans text-xs text-[#55635A] hidden xl:inline">
+                {OPT_LEVELS.find((o) => o.id === optLevel)?.summary}
+              </span>
+            </div>
 
-            <section
-              aria-label="Compilation statistics"
-              className={`tile-pine flex flex-col justify-between px-5 py-2.5 transition-opacity lg:col-span-5 ${
-                compiling ? 'opacity-65' : 'opacity-100'
-              }`}
-            >
-              <div className="grid grid-cols-2 divide-x hairline-pine">
-                <div className="pr-4">
-                  <div className="flex items-baseline justify-between">
-                    <span className="mono-label text-[#F1EDE0]/70">(CPU) Instructions</span>
-                    {compiling && (
-                      <span className="mono-label text-[#CDF25A]">
-                        {slowLoading ? 'Waking...' : 'Updating'}
-                      </span>
-                    )}
-                  </div>
-                  <div className="flex items-baseline gap-2.5">
-                    <span className="font-serif text-3xl italic text-[#CDF25A]">
+            {/* Right: Two compact stat chips + info tooltip */}
+            <div className="relative flex flex-wrap items-center gap-2">
+              {!hasStatsForScope ? (
+                <div className="flex items-center gap-2">
+                  <span className="tag-chip border hairline-cream bg-[#F1EDE0] text-[#55635A]">
+                    {compiling ? 'Updating...' : 'Ready'}
+                  </span>
+                </div>
+              ) : (
+                <div
+                  className={`flex flex-wrap items-center gap-2 transition-opacity ${
+                    compiling || statsAreFromPrevOpt ? 'opacity-60' : 'opacity-100'
+                  }`}
+                >
+                  <span className="rounded-[8px] bg-[#0F2B21] px-3 py-1 font-mono text-xs text-[#F1EDE0]">
+                    <strong className="font-semibold text-[#CDF25A]">
                       <CountUpNumber value={asmCount} />
-                    </span>
-                    <span className="font-mono text-xs text-[#F1EDE0]/75">
-                      {asmDelta || `at -${optLevel}`}
-                    </span>
-                  </div>
-                </div>
+                    </strong>{' '}
+                    instructions
+                    {asmDelta ? (
+                      <span className="ml-1.5 text-[11px] text-[#F1EDE0]/75">({asmDelta})</span>
+                    ) : null}
+                  </span>
 
-                <div className="pl-4">
-                  <span className="mono-label text-[#F1EDE0]/70">(Code) Program Size</span>
-                  <div className="flex items-baseline gap-2.5">
-                    <span className="font-serif text-3xl italic text-[#CDF25A]">
+                  <span className="rounded-[8px] bg-[#0F2B21] px-3 py-1 font-mono text-xs text-[#F1EDE0]">
+                    <strong className="font-semibold text-[#CDF25A]">
                       <CountUpNumber value={textBytes} />
-                      <span className="ml-1 text-base not-italic text-[#F1EDE0]/80">B</span>
-                    </span>
-                    <span className="font-mono text-xs text-[#F1EDE0]/75">
-                      {bytesDelta || `at -${optLevel}`}
-                    </span>
-                  </div>
+                    </strong>{' '}
+                    B
+                    {bytesDelta ? (
+                      <span className="ml-1.5 text-[11px] text-[#F1EDE0]/75">({bytesDelta})</span>
+                    ) : null}
+                  </span>
+
+                  <span className="font-mono text-[11px] text-[#55635A]">
+                    {statsAreFromPrevOpt
+                      ? `at -${shownOpt} (updating to -${optLevel}...)`
+                      : compiling
+                        ? `updating -${optLevel}...`
+                        : `at -${shownOpt}`}
+                  </span>
                 </div>
+              )}
+
+              <div
+                className="relative"
+                onMouseEnter={() => setSizeInfoOpen(true)}
+                onMouseLeave={() => setSizeInfoOpen(false)}
+              >
+                <button
+                  type="button"
+                  aria-label="Program size info"
+                  onClick={() => setSizeInfoOpen((v) => !v)}
+                  onFocus={() => setSizeInfoOpen(true)}
+                  onBlur={() => setSizeInfoOpen(false)}
+                  className="flex h-6 w-6 items-center justify-center rounded-full border hairline-cream bg-[#F1EDE0] font-mono text-xs text-[#55635A] hover:text-[#111A14]"
+                >
+                  i
+                </button>
+                {sizeInfoOpen && (
+                  <div
+                    role="tooltip"
+                    className="absolute right-0 top-full z-40 mt-2 w-64 rounded-[10px] border border-[#CFCABA] bg-[#0F2B21] p-3 font-sans text-xs leading-relaxed text-[#F1EDE0]"
+                  >
+                    Debug info is excluded so the numbers show only your program.
+                  </div>
+                )}
               </div>
-              <p className="mt-1 border-t hairline-pine pt-1 font-mono text-[11px] text-[#F1EDE0]/65">
-                Debug info is excluded so the numbers show only your program.
-              </p>
-            </section>
+            </div>
           </div>
 
           {/* Old GCC Warning Banner if < 11 */}
@@ -409,11 +463,10 @@ export default function App() {
             </div>
           )}
 
-          {/* Welcome / Active Tour + Quiz */}
+          {/* Active Tour / Quiz (when open) */}
           <TourPanel
             tourStep={tourStep}
             quizActive={quizActive}
-            onStartTour={() => goToTourStep(0)}
             onNext={() => goToTourStep(tourStep + 1)}
             onBack={() => goToTourStep(tourStep - 1)}
             onFinishTour={() => {
@@ -424,14 +477,12 @@ export default function App() {
               setTourStep(-1);
               setQuizActive(false);
             }}
-            showWelcome={showWelcome}
-            onDismissWelcome={() => setShowWelcome(false)}
             code={code}
             lang={lang}
             compileResult={compileResult}
           />
 
-          {/* Compact Hero + Guide Row */}
+          {/* 3. SIMPLIFIED HERO (welcome merged into hero, no 05/06 counter) + HOW IT WORKS */}
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
             <motion.section
               initial={{ opacity: 0, y: 8 }}
@@ -439,15 +490,39 @@ export default function App() {
               transition={tileTransition(1)}
               className="tile-cream flex flex-col justify-between px-6 py-5 lg:col-span-8"
             >
-              <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <div>
                 <h1 className="font-serif text-4xl tracking-tight text-[#111A14] sm:text-[48px] sm:leading-[1.04]">
                   See what the compiler sees.
                 </h1>
-                <span className="mono-label text-[#55635A]">({activeStage.num} / 06)</span>
+                <p className="mt-2 font-sans text-base leading-relaxed text-[#55635A]">
+                  <JargonText text="Paste C or C++ on the left. Watch GCC turn your recipe into real CPU instructions right beside it." />
+                </p>
               </div>
-              <p className="mt-2 font-sans text-base leading-relaxed text-[#55635A]">
-                <JargonText text="Paste C or C++ on the left. Watch GCC turn your recipe into real CPU instructions right beside it." />
-              </p>
+
+              {showWelcome && (
+                <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-[10px] border hairline-sage bg-[#DDE3D0] px-4 py-2.5">
+                  <span className="font-sans text-sm text-[#111A14]">
+                    <strong>New to compilers?</strong> Start with a quick 60-second walkthrough.
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => goToTourStep(0)}
+                      className="rounded-[8px] bg-[#0F2B21] px-3 py-1.5 font-sans text-xs font-medium text-[#F1EDE0] hover:bg-[#CDF25A] hover:text-[#111A14]"
+                    >
+                      Take the 60-second tour
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setShowWelcome(false)}
+                      className="rounded-[8px] border hairline-sage bg-[#F7F4EA] px-2.5 py-1.5 font-mono text-xs text-[#55635A] hover:text-[#111A14]"
+                    >
+                      Dismiss
+                    </button>
+                  </div>
+                </div>
+              )}
+
               {activeExample && (
                 <p className="mt-3 border-t hairline-cream pt-2.5 font-sans text-sm text-[#55635A]">
                   <strong className="font-medium text-[#111A14]">What to look for:</strong>{' '}
@@ -492,14 +567,14 @@ export default function App() {
                   </li>
                 </ol>
               ) : (
-                <p className="mt-2 font-sans text-sm text-[#55635A]">
+                <p className="mt-2 font-sans text-sm leading-relaxed text-[#55635A]">
                   <JargonText text="1. Simplify your code  2. Optimize shortcuts  3. Translate to CPU binary." />
                 </p>
               )}
             </motion.section>
           </div>
 
-          {/* THE FACTORY CONVEYOR (shown prominently in Beginner mode or during Tour) */}
+          {/* THE FACTORY CONVEYOR right under hero */}
           {(beginnerMode || tourStep >= 0) && (
             <FactoryConveyor
               activeStageId={activeStageId}
@@ -509,9 +584,8 @@ export default function App() {
             />
           )}
 
-          {/* 3. ONE-SCREEN WORKSPACE: Code on Left, Pipeline Index + Selected Stage Output on Right */}
-          <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
-            {/* Left: Editor */}
+          {/* 4. ONE-SCREEN WORKSPACE: Code Editor matches Stage Viewer height */}
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-stretch">
             <div className="lg:col-span-5">
               <CodeEditorTile
                 code={code}
@@ -519,6 +593,7 @@ export default function App() {
                 onChange={(val) => {
                   setCode(val);
                   setSelectedExampleId('');
+                  clearStatsForCodeChange();
                 }}
                 onCompile={handleCompileClick}
                 errorLocation={errorLocation}
@@ -526,7 +601,6 @@ export default function App() {
               />
             </div>
 
-            {/* Right: Pipeline Index on top + Selected Stage Output directly below */}
             <div className="space-y-4 lg:col-span-7">
               <div className="tile-cream p-4">
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b hairline-cream pb-2.5">
@@ -534,7 +608,7 @@ export default function App() {
                     (Pipeline Stages) Click any step to inspect
                   </span>
                   <span className="mono-label text-[#111A14]">
-                    ({activeStage.num} / 06)
+                    {activeStage.num} / 06
                   </span>
                 </div>
 
@@ -593,7 +667,7 @@ export default function App() {
             </div>
           </div>
 
-          {/* SPEED BARS (prominent in Beginner mode) */}
+          {/* SPEED BARS */}
           {beginnerMode && (
             <SpeedBars
               code={code}
@@ -604,7 +678,7 @@ export default function App() {
             />
           )}
 
-          {/* 4. LOWER VISUAL EXPLAINER TABS */}
+          {/* 5. LOWER VISUAL EXPLAINER TABS */}
           <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
             <div role="tablist" aria-label="Visual explainers" className="flex flex-wrap items-center gap-2.5">
               {LOWER_TABS.map((tab) => {

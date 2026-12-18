@@ -62,9 +62,10 @@ export const GLOSSARY_TERMS = [
 ];
 
 const INSTRUCTION_MEANINGS = [
+  [/^movabs\w*\b/, 'copy a 64-bit value'],
   [/^mov\w*\b/, 'copy a value'],
   [/^cmov\w*\b/, 'copy a value if a condition is true'],
-  [/^lea\w*\b/, 'calculate a memory address (or fast arithmetic)'],
+  [/^lea\w*\b/, 'calculate an address or do quick arithmetic'],
   [/^add\w*\b/, 'add two numbers'],
   [/^sub\w*\b/, 'subtract two numbers'],
   [/^i?mul\w*\b/, 'multiply two numbers'],
@@ -79,16 +80,39 @@ const INSTRUCTION_MEANINGS = [
   [/^leave\b/, 'clean up the function stack frame before returning'],
   [/^push\w*\b/, 'save a value onto the stack'],
   [/^pop\w*\b/, 'take a saved value back off the stack'],
-  [/^xor\w*\b/, 'clear to zero or combine bits'],
-  [/^and\w*\b|^or\w*\b|^sh[lr]\w*\b|^sa[lr]\w*\b/, 'adjust bits or multiply/divide by a power of 2'],
+  [/^(?:v?pxor|xor)\w*\b/, 'combine bits'],
+  [/^s[ah][lr]\w*\b/, 'shift the bits: a fast way to multiply or divide by 2, 4, 8'],
+  [/^and\w*\b|^or\w*\b/, 'combine or mask bits'],
   [/^cdq$|^cqo$|^cltd$/, 'prepare a number’s sign for division'],
   [/^nop\b/, 'do nothing (alignment spacer)']
 ];
 
 export function describeInstruction(line) {
-  const trimmed = (line || '').trim().toLowerCase();
+  const trimmed = (line || '').trim();
   if (!trimmed || trimmed.endsWith(':')) return '';
-  const opcode = trimmed.split(/\s+/)[0];
+  const lower = trimmed.toLowerCase();
+  const opcode = lower.split(/\s+/)[0];
+
+  // Specific trick 1: movabs with two small numbers packed into one 64-bit immediate
+  if (/^movabs/.test(opcode)) {
+    const immMatch = lower.match(/\$(-?\d+)\s*,/);
+    if (immMatch) {
+      const val = BigInt(immMatch[1]);
+      if (val > 0xffffffffn || val < -0x80000000n) {
+        return 'GCC packs two small numbers into one big number so it can store both in one go.';
+      }
+    }
+    return 'copy a 64-bit value';
+  }
+
+  // Specific trick 2: xor / pxor of a register with itself -> set it to zero
+  if (/^(?:v?pxor|xor)/.test(opcode)) {
+    const operands = lower.slice(opcode.length).trim().split(/\s*,\s*/);
+    if (operands.length >= 2 && operands[0] === operands[operands.length - 1]) {
+      return 'set it to zero';
+    }
+  }
+
   for (const [pattern, meaning] of INSTRUCTION_MEANINGS) {
     if (pattern.test(opcode)) return meaning;
   }

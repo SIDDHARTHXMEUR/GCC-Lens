@@ -414,25 +414,33 @@ export function runCInterpreter(code) {
   const trace = [];
   const callStack = [];
   let truncated = false;
+  let comparisons = 0;
+  let swaps = 0;
+  let pendingSwap = null;
+  let nextArrayUid = 1;
 
   function snapshotLocals(scopes) {
     const scalars = {};
     const arrays = {};
+    const arrayBarIds = {};
     for (const scope of scopes) {
       for (const [k, entry] of scope.entries()) {
         if (entry.isArray) {
           arrays[k] = entry.data.map((row) =>
             Array.isArray(row) ? [...row] : row
           );
+          if (entry.barIds) {
+            arrayBarIds[k] = [...entry.barIds];
+          }
         } else {
           scalars[k] = entry.value;
         }
       }
     }
-    return { scalars, arrays };
+    return { scalars, arrays, arrayBarIds };
   }
 
-  function recordStep(line, description, scopes, returned = null) {
+  function recordStep(line, description, scopes, extra = {}) {
     if (trace.length >= MAX_STEPS) {
       truncated = true;
       throw new Error('STEP_LIMIT');
@@ -444,8 +452,13 @@ export function runCInterpreter(code) {
       description,
       scalars: snap.scalars,
       arrays: snap.arrays,
+      arrayBarIds: snap.arrayBarIds,
       callStack: [...callStack],
-      returned
+      comparisons,
+      swaps,
+      compared: extra.compared || null,
+      swapped: extra.swapped || null,
+      returned: extra.returned ?? null
     });
   }
 
@@ -479,6 +492,10 @@ export function runCInterpreter(code) {
         }
         return {
           label: `${node.target.name}[${idx}]`,
+          arrayName: node.target.name,
+          arrayUid: entry.uid,
+          barIds: entry.barIds,
+          index: idx,
           get: () => entry.data[idx],
           set: (v) => {
             entry.data[idx] = v | 0;
@@ -533,8 +550,23 @@ export function runCInterpreter(code) {
         if (node.op === '||') {
           return evalExpr(scopes, node.left) ? 1 : evalExpr(scopes, node.right) ? 1 : 0;
         }
-        const a = evalExpr(scopes, node.left) | 0;
-        const b = evalExpr(scopes, node.right) | 0;
+        const readHits = [];
+        const evalSide = (side) => {
+          if (side.kind === 'Index' && side.target.kind === 'Var') {
+            const lval = resolveLValue(scopes, side);
+            if (lval.arrayName) readHits.push({ name: lval.arrayName, index: lval.index });
+            return lval.get();
+          }
+          return evalExpr(scopes, side) | 0;
+        };
+        const a = evalSide(node.left);
+        const b = evalSide(node.right);
+        if (['<', '<=', '>', '>=', '==', '!='].includes(node.op) && readHits.length >= 1) {
+          comparisons += 1;
+          const primaryName = readHits[0].name;
+          const indices = readHits.filter((h) => h.name === primaryName).map((h) => h.index);
+          scopes.__lastCompare = { name: primaryName, indices };
+        }
         switch (node.op) {
           case '+': return (a + b) | 0;
           case '-': return (a - b) | 0;
@@ -556,16 +588,54 @@ export function runCInterpreter(code) {
       }
       case 'Assign': {
         const lval = resolveLValue(scopes, node.left);
-        const rval = evalExpr(scopes, node.right) | 0;
+        let rightSourceArr = null;
+        if (node.right.kind === 'Index' && node.right.target.kind === 'Var') {
+          const rLval = resolveLValue(scopes, node.right);
+          if (rLval.arrayName) rightSourceArr = rLval;
+        }
+        const rval = rightSourceArr ? rightSourceArr.get() : evalExpr(scopes, node.right) | 0;
+        const oldVal = lval.get();
         let nextVal = rval;
-        if (node.op === '+=') nextVal = (lval.get() + rval) | 0;
-        else if (node.op === '-=') nextVal = (lval.get() - rval) | 0;
-        else if (node.op === '*=') nextVal = Math.imul(lval.get(), rval);
+        if (node.op === '+=') nextVal = (oldVal + rval) | 0;
+        else if (node.op === '-=') nextVal = (oldVal - rval) | 0;
+        else if (node.op === '*=') nextVal = Math.imul(oldVal, rval);
         else if (node.op === '/=') {
           if (rval === 0) throw new Error('Division by zero');
-          nextVal = (lval.get() / rval) | 0;
+          nextVal = (oldVal / rval) | 0;
         }
         lval.set(nextVal);
+
+        // Detect swap pattern on 1D arrays (e.g. arr[j] = arr[j+1]; arr[j+1] = tmp;)
+        if (lval.arrayUid && node.op === '=') {
+          if (rightSourceArr && rightSourceArr.arrayUid === lval.arrayUid && rightSourceArr.index !== lval.index) {
+            pendingSwap = {
+              arrayUid: lval.arrayUid,
+              arrayName: lval.arrayName,
+              indexA: lval.index,
+              indexB: rightSourceArr.index,
+              savedA: oldVal
+            };
+          } else if (
+            pendingSwap &&
+            pendingSwap.arrayUid === lval.arrayUid &&
+            lval.index === pendingSwap.indexB &&
+            nextVal === pendingSwap.savedA
+          ) {
+            swaps += 1;
+            if (lval.barIds) {
+              const tmpId = lval.barIds[pendingSwap.indexA];
+              lval.barIds[pendingSwap.indexA] = lval.barIds[pendingSwap.indexB];
+              lval.barIds[pendingSwap.indexB] = tmpId;
+            }
+            scopes.__lastSwap = {
+              name: lval.arrayName,
+              indices: [pendingSwap.indexA, pendingSwap.indexB]
+            };
+            pendingSwap = null;
+          } else {
+            pendingSwap = null;
+          }
+        }
         return nextVal;
       }
       case 'Call': {
@@ -613,7 +683,9 @@ export function runCInterpreter(code) {
     for (const d of stmt.decls) {
       if (d.dims.length > 0) {
         const data = buildArray(d.dims, d.init, scopes);
-        scope.set(d.name, { isArray: true, data });
+        const uid = nextArrayUid++;
+        const barIds = d.dims.length === 1 ? data.map((_, i) => `${uid}-${i}`) : null;
+        scope.set(d.name, { isArray: true, data, uid, barIds });
         recordStep(d.line, `Create array ${d.name}`, scopes);
       } else {
         const val = d.init ? evalExpr(scopes, d.init) | 0 : 0;
@@ -643,29 +715,39 @@ export function runCInterpreter(code) {
         execVarDecl(scopes, stmt);
         return;
       case 'ExprStmt': {
+        scopes.__lastSwap = null;
         const val = evalExpr(scopes, stmt.expr);
-        const desc =
-          stmt.expr.kind === 'Assign'
+        const swapped = scopes.__lastSwap;
+        scopes.__lastSwap = null;
+        const desc = swapped
+          ? `Swapped ${swapped.name}[${swapped.indices[0]}] and ${swapped.name}[${swapped.indices[1]}]`
+          : stmt.expr.kind === 'Assign'
             ? `Update ${stmt.expr.left.name || 'value'} -> ${val}`
             : stmt.expr.kind === 'Call'
               ? `Finished ${stmt.expr.name}()`
               : stmt.expr.kind === 'Unary'
                 ? `Updated ${stmt.expr.arg.name || 'value'}`
                 : `Evaluated expression (${val})`;
-        recordStep(stmt.line, desc, scopes);
+        recordStep(stmt.line, desc, scopes, { swapped });
         return;
       }
       case 'If': {
+        scopes.__lastCompare = null;
         const condVal = Boolean(evalExpr(scopes, stmt.cond));
-        recordStep(stmt.line, `Check condition (${condVal ? 'true' : 'false'})`, scopes);
+        const compared = scopes.__lastCompare;
+        scopes.__lastCompare = null;
+        recordStep(stmt.line, `Check condition (${condVal ? 'true' : 'false'})`, scopes, { compared });
         if (condVal) execStmt(scopes, stmt.thenBranch);
         else if (stmt.elseBranch) execStmt(scopes, stmt.elseBranch);
         return;
       }
       case 'While': {
         while (true) {
+          scopes.__lastCompare = null;
           const condVal = Boolean(evalExpr(scopes, stmt.cond));
-          recordStep(stmt.line, `Loop check (${condVal ? 'keep going' : 'stop'})`, scopes);
+          const compared = scopes.__lastCompare;
+          scopes.__lastCompare = null;
+          recordStep(stmt.line, `Loop check (${condVal ? 'keep going' : 'stop'})`, scopes, { compared });
           if (!condVal) break;
           execStmt(scopes, stmt.body);
         }
@@ -683,8 +765,11 @@ export function runCInterpreter(code) {
             }
           }
           while (true) {
+            scopes.__lastCompare = null;
             const condVal = stmt.cond ? Boolean(evalExpr(scopes, stmt.cond)) : true;
-            recordStep(stmt.line, `Loop check (${condVal ? 'keep going' : 'done'})`, scopes);
+            const compared = scopes.__lastCompare;
+            scopes.__lastCompare = null;
+            recordStep(stmt.line, `Loop check (${condVal ? 'keep going' : 'done'})`, scopes, { compared });
             if (!condVal) break;
             execStmt(scopes, stmt.body);
             if (stmt.post) {
@@ -699,7 +784,7 @@ export function runCInterpreter(code) {
       }
       case 'Return': {
         const val = stmt.expr ? evalExpr(scopes, stmt.expr) | 0 : 0;
-        recordStep(stmt.line, `Return ${val}`, scopes, val);
+        recordStep(stmt.line, `Return ${val}`, scopes, { returned: val });
         throw new ReturnSignal(val);
       }
       default:

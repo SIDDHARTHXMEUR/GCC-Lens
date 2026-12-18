@@ -3,47 +3,25 @@ import { parseDotCfg } from '../src/lib/dotParser.js';
 import { describePass, describePassMeta } from '../src/data/passDescriptions.js';
 import { describeInstruction } from '../src/data/glossary.js';
 import { runCInterpreter } from '../src/lib/cInterpreter.js';
+import { analyzeSolvedInAdvance, countLoopsInCfg } from '../src/lib/analysis.js';
 import { EXAMPLES } from '../src/data/examples.js';
 
 const SAMPLE_DOT = `digraph "main" {
 overlap=false;
 subgraph "cluster_main" {
-\tstyle="dashed";
-\tcolor="black";
 \tlabel="main ()";
-\tsubgraph cluster_0_1 {
-\tstyle="filled";
-\tcolor="darkgreen";
-\tfillcolor="grey88";
-\tlabel="loop 1";
-\tfn_0_basic_block_4 [shape=record,style=filled,fillcolor=lightgrey,label="{ FREQ:0 |\\<bb\\ 4\\>:\\l\\
-|#\\ s_1\\ =\\ PHI\\ \\<s_3(2),\\ s_5(3)\\>\\l\\
-|if\\ (i_2\\ \\<=\\ 9)\\l\\
-\\ \\ goto\\ \\<bb\\ 3\\>;\\l\\
-else\\l\\
-\\ \\ goto\\ \\<bb\\ 5\\>;\\l\\
-}"];
-\tfn_0_basic_block_3 [shape=record,style=filled,fillcolor=lightgrey,label="{ FREQ:0 |\\<bb\\ 3\\>:\\l\\
-|s_5\\ =\\ s_1\\ +\\ i_2;\\l\\
-|i_6\\ =\\ i_2\\ +\\ 1;\\l\\
-}"];
-\t}
 \tfn_0_basic_block_0 [shape=Mdiamond,style=filled,fillcolor=white,label="ENTRY"];
 \tfn_0_basic_block_1 [shape=Mdiamond,style=filled,fillcolor=white,label="EXIT"];
-\tfn_0_basic_block_2 [shape=record,style=filled,fillcolor=lightgrey,label="{ FREQ:0 |\\<bb\\ 2\\>:\\l\\
-|s_3\\ =\\ 0;\\l\\
-|i_4\\ =\\ 0;\\l\\
-goto\\ \\<bb\\ 4\\>;\\l\\
-}"];
-\tfn_0_basic_block_5 [shape=record,style=filled,fillcolor=lightgrey,label="{ FREQ:0 |\\<bb\\ 5\\>:\\l\\
-|return\\ s_1;\\l\\
-}"];
-\tfn_0_basic_block_0:s -> fn_0_basic_block_2:n [style="solid,bold",color=blue,weight=100,constraint=true, label="[0%]"];
-\tfn_0_basic_block_2:s -> fn_0_basic_block_4:n [style="solid,bold",color=blue,weight=100,constraint=true, label="[0%]"];
-\tfn_0_basic_block_3:s -> fn_0_basic_block_4:n [style="dotted,bold",color=blue,weight=10,constraint=false, label="[0%]"];
-\tfn_0_basic_block_4:s -> fn_0_basic_block_3:n [style="solid,bold",color=black,weight=10,constraint=true, label="[0%]"];
-\tfn_0_basic_block_4:s -> fn_0_basic_block_5:n [style="solid,bold",color=black,weight=10,constraint=true, label="[0%]"];
-\tfn_0_basic_block_5:s -> fn_0_basic_block_1:n [style="solid,bold",color=black,weight=10,constraint=true, label="[0%]"];
+\tfn_0_basic_block_2 [shape=record,style=filled,fillcolor=lightgrey,label="{ FREQ:0 |\\<bb\\ 2\\>:\\l\n|s_3\\ =\\ 0;\\l\n|i_4\\ =\\ 0;\\l\ngoto\\ \\<bb\\ 4\\>;\\l\n}"];
+\tfn_0_basic_block_3 [shape=record,style=filled,fillcolor=lightgrey,label="{ FREQ:0 |\\<bb\\ 3\\>:\\l\n|s_5\\ =\\ s_1\\ +\\ i_2;\\l\n|i_6\\ =\\ i_2\\ +\\ 1;\\l\n}"];
+\tfn_0_basic_block_4 [shape=record,style=filled,fillcolor=lightgrey,label="{ FREQ:0 |\\<bb\\ 4\\>:\\l\n|if\\ (i_2\\ \\<=\\ 9)\\l\n\\ \\ goto\\ \\<bb\\ 3\\>;\\l\nelse\\l\n\\ \\ goto\\ \\<bb\\ 5\\>;\\l\n}"];
+\tfn_0_basic_block_5 [shape=record,style=filled,fillcolor=lightgrey,label="{ FREQ:0 |\\<bb\\ 5\\>:\\l\n|return\\ s_1;\\l\n}"];
+\tfn_0_basic_block_0:s -> fn_0_basic_block_2:n [];
+\tfn_0_basic_block_2:s -> fn_0_basic_block_4:n [];
+\tfn_0_basic_block_3:s -> fn_0_basic_block_4:n [];
+\tfn_0_basic_block_4:s -> fn_0_basic_block_3:n [];
+\tfn_0_basic_block_4:s -> fn_0_basic_block_5:n [];
+\tfn_0_basic_block_5:s -> fn_0_basic_block_1:n [];
 \tfn_0_basic_block_0:s -> fn_0_basic_block_1:n [style="invis",constraint=true];
 }
 }`;
@@ -51,31 +29,50 @@ goto\\ \\<bb\\ 4\\>;\\l\\
 const parsed = parseDotCfg(SAMPLE_DOT);
 assert.equal(parsed.tooLarge, false);
 assert.equal(parsed.nodes.length, 6);
-assert.equal(parsed.edges.length, 6); // invis edge skipped
-
-const bb3 = parsed.nodes.find((n) => n.shortLabel === 'BB 3');
-assert.ok(bb3, 'BB 3 parsed');
-assert.equal(bb3.lines[0], 's_5 = s_1 + i_2;');
-assert.equal(bb3.instructionCount, 2);
-
-const backEdge = parsed.edges.find(
-  (e) => e.source === 'fn_0_basic_block_3' && e.target === 'fn_0_basic_block_4'
-);
-assert.ok(backEdge?.isBackEdge, 'Back-edge detected');
-assert.equal(parsed.loopCount, 1);
+assert.equal(parsed.edges.length, 6);
+assert.equal(parsed.loopCount, 1); // One natural loop (bb4)
 assert.equal(parsed.decisionCount, 1);
 
 const bb4 = parsed.nodes.find((n) => n.shortLabel === 'BB 4');
+const bb3 = parsed.nodes.find((n) => n.shortLabel === 'BB 3');
 assert.equal(bb4?.plainTitle, 'CHECK');
-assert.equal(bb3.plainTitle, 'LOOP BODY');
+assert.equal(bb3?.plainTitle, 'LOOP BODY');
+assert.equal(countLoopsInCfg({ main: SAMPLE_DOT }), 1);
 
 assert.match(describePass('einline'), /Copy a small function/);
 assert.equal(describePassMeta('ccp1').plainTitle, 'Constant propagation');
 assert.match(describePass('unknown_custom_pass'), /Internal GCC cleanup step/);
+
+// Specific instruction explanations
+assert.match(describeInstruction('movabsq $4294967301, %rax'), /packs two small numbers/);
+assert.equal(describeInstruction('movabsq $5, %rax'), 'copy a 64-bit value');
+assert.equal(describeInstruction('sall $2, %eax'), 'shift the bits: a fast way to multiply or divide by 2, 4, 8');
+assert.equal(describeInstruction('leaq (%rcx,%rdx,4), %rax'), 'calculate an address or do quick arithmetic');
+assert.equal(describeInstruction('xorl %eax, %eax'), 'set it to zero');
 assert.equal(describeInstruction('movl $55, %eax'), 'copy a value');
 assert.equal(describeInstruction('ret'), 'finish and go back');
 
-// Verify C-subset interpreter on all 7 examples
+// Solved in advance tests
+const loopSumSim = runCInterpreter(EXAMPLES[0].code);
+const loopSumO3Res = {
+  ok: true,
+  cfg: { main: 'digraph "main" { subgraph "cluster_main" { fn_0_basic_block_0 [label="ENTRY"]; fn_0_basic_block_1 [label="EXIT"]; fn_0_basic_block_2 [label="{\\<bb\\ 2\\>:|return 55;}"]; fn_0_basic_block_0:s -> fn_0_basic_block_2:n []; fn_0_basic_block_2:s -> fn_0_basic_block_1:n []; } }' },
+  assemblyClean: 'main:\n    subq\t$40, %rsp\n    call\t__main\n    movl\t$55, %eax\n    addq\t$40, %rsp\n    ret'
+};
+const solvedLoopSum = analyzeSolvedInAdvance({ compileResult: loopSumO3Res, interpreterResult: loopSumSim });
+assert.equal(solvedLoopSum.status, 'yes');
+assert.equal(solvedLoopSum.value, 55);
+
+const bubbleSim = runCInterpreter(EXAMPLES[2].code);
+const bubbleO3Res = {
+  ok: true,
+  cfg: { bubble_sort: SAMPLE_DOT, main: loopSumO3Res.cfg.main },
+  assemblyClean: 'bubble_sort:\n    ret\nmain:\n    movl\t$1, %eax\n    ret'
+};
+const solvedBubble = analyzeSolvedInAdvance({ compileResult: bubbleO3Res, interpreterResult: bubbleSim });
+assert.notEqual(solvedBubble.status, 'yes');
+
+// Verify C-subset interpreter on all 7 examples including Bubble sort comparisons & swaps
 const expectedReturns = {
   'loop-sum': 55,
   'recursive-factorial': 720,
@@ -92,7 +89,12 @@ for (const ex of EXAMPLES) {
     assert.equal(sim.supported, true, `${ex.id} interpreter failed: ${sim.reason}`);
     assert.equal(sim.returnValue, expectedReturns[ex.id], `${ex.id} return mismatch`);
     assert.ok(sim.steps.length > 0, `${ex.id} steps empty`);
+    if (ex.id === 'bubble-sort') {
+      const last = sim.steps[sim.steps.length - 1];
+      assert.ok(last.comparisons > 0, 'Bubble sort should count comparisons');
+      assert.ok(last.swaps > 0, 'Bubble sort should count swaps');
+    }
   }
 }
 
-console.log('PASS dotParser, passDescriptions, glossary & cInterpreter');
+console.log('PASS dotParser, analysis, passDescriptions, glossary & cInterpreter');

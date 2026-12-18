@@ -186,7 +186,7 @@ export async function detectGccVersion() {
 }
 
 function isInternalDebugLabel(label) {
-  return /^\.(?:LFB|LFE|Ltext|Letext|Ldebug|LASF|LLST|Lframe|LCFI|LVL|LBB|LBE)/i.test(label);
+  return /^\.(?:LFB|LFE|Ltext|Letext|Ldebug|LASF|LLST|Lframe|LCFI|LVL|LBB|LBE|LBI)/i.test(label);
 }
 
 export function processAssembly(asmRaw) {

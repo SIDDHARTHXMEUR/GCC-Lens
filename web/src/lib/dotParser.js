@@ -22,6 +22,11 @@ function unescapeDotLabel(raw) {
       const clean = line.trim();
       if (!clean) continue;
       if (/^FREQ:\d+/i.test(clean)) continue;
+      if (/^COUNT:\d+/i.test(clean)) {
+        const inlineBb = clean.match(/<bb\s+(\d+)>:?/i);
+        if (inlineBb) bbHeader = `BB ${inlineBb[1]}`;
+        continue;
+      }
       const bbMatch = clean.match(/^<bb\s+(\d+)>:?$/i);
       if (bbMatch) {
         bbHeader = `BB ${bbMatch[1]}`;
@@ -32,6 +37,45 @@ function unescapeDotLabel(raw) {
   }
 
   return { bbHeader, lines };
+}
+
+/**
+ * Find true CFG back-edges via DFS from ENTRY so each natural loop
+ * (unique back-edge target header) is counted exactly once.
+ */
+function findDfsBackEdges(nodes, edges) {
+  const adj = new Map();
+  for (const n of nodes) adj.set(n.id, []);
+  for (const e of edges) {
+    adj.get(e.source)?.push(e);
+  }
+
+  const visited = new Set();
+  const inStack = new Set();
+  const backEdgeIds = new Set();
+  const loopHeaders = new Set();
+
+  function dfs(u) {
+    visited.add(u);
+    inStack.add(u);
+    for (const e of adj.get(u) || []) {
+      if (inStack.has(e.target)) {
+        backEdgeIds.add(e.id);
+        loopHeaders.add(e.target);
+      } else if (!visited.has(e.target)) {
+        dfs(e.target);
+      }
+    }
+    inStack.delete(u);
+  }
+
+  const entry = nodes.find((n) => n.kind === 'entry') || nodes[0];
+  if (entry) dfs(entry.id);
+  for (const n of nodes) {
+    if (!visited.has(n.id)) dfs(n.id);
+  }
+
+  return { backEdgeIds, loopHeaders };
 }
 
 export function parseDotCfg(dotText) {
@@ -90,23 +134,24 @@ export function parseDotCfg(dotText) {
     if (/style\s*=\s*"?invis"?/i.test(attrs)) continue;
     if (!nodesMap.has(source) || !nodesMap.has(target)) continue;
 
-    const isDotted = /dotted/i.test(attrs) || /constraint\s*=\s*false/i.test(attrs);
     edges.push({
       id: `${source}->${target}-${edges.length}`,
       source,
-      target,
-      isBackEdgeHint: isDotted
+      target
     });
   }
 
   const nodes = Array.from(nodesMap.values());
   if (nodes.length > 40) {
-    return { nodes, edges, loopCount: 0, decisionCount: 0, tooLarge: true };
+    const { loopHeaders } = findDfsBackEdges(nodes, edges);
+    return { nodes, edges, loopCount: loopHeaders.size, decisionCount: 0, tooLarge: true };
   }
 
   if (nodes.length === 0) {
     return { nodes: [], edges: [], loopCount: 0, decisionCount: 0, tooLarge: false };
   }
+
+  const { backEdgeIds, loopHeaders } = findDfsBackEdges(nodes, edges);
 
   const g = new dagre.graphlib.Graph();
   g.setGraph({
@@ -146,10 +191,9 @@ export function parseDotCfg(dotText) {
     const src = posById.get(edge.source);
     const dst = posById.get(edge.target);
     const dagreEdge = g.edge(edge.source, edge.target);
-    const isBackEdge = edge.isBackEdgeHint || (dst && src && dst.y <= src.y);
     return {
       ...edge,
-      isBackEdge,
+      isBackEdge: backEdgeIds.has(edge.id),
       points: dagreEdge?.points || [
         { x: src.x, y: src.y },
         { x: dst.x, y: dst.y }
@@ -159,12 +203,10 @@ export function parseDotCfg(dotText) {
 
   const loopNodeIds = new Set();
   const outCount = new Map();
-  let loopCount = 0;
 
   for (const e of layoutEdges) {
     outCount.set(e.source, (outCount.get(e.source) || 0) + 1);
     if (e.isBackEdge) {
-      loopCount += 1;
       loopNodeIds.add(e.source);
       loopNodeIds.add(e.target);
     }
@@ -208,7 +250,7 @@ export function parseDotCfg(dotText) {
   return {
     nodes: enrichedNodes,
     edges: layoutEdges,
-    loopCount,
+    loopCount: loopHeaders.size,
     decisionCount,
     width: Math.max(360, graphInfo.width || 440),
     height: Math.max(300, graphInfo.height || 380),

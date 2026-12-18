@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import Editor from '@monaco-editor/react';
 
 export function CodeEditorTile({
@@ -13,11 +13,6 @@ export function CodeEditorTile({
   const monacoRef = useRef(null);
   const onCompileRef = useRef(onCompile);
   onCompileRef.current = onCompile;
-
-  const editorHeight = useMemo(() => {
-    const lineCount = (code || '').split('\n').length;
-    return Math.min(500, Math.max(290, lineCount * 22 + 36));
-  }, [code]);
 
   function handleBeforeMount(monaco) {
     monaco.editor.defineTheme('gcc-lens-pine', {
@@ -85,9 +80,9 @@ export function CodeEditorTile({
   return (
     <section
       aria-label="Source code editor"
-      className="tile-pine flex flex-col overflow-hidden"
+      className="tile-pine flex h-full min-h-[360px] flex-col overflow-hidden"
     >
-      <div className="flex items-center justify-between border-b hairline-pine px-5 py-3.5">
+      <div className="flex items-center justify-between border-b hairline-pine px-5 py-3">
         <div className="flex items-center gap-2.5">
           <span className="mono-label text-[#F1EDE0]/75">(01) Your Code</span>
           <span className="tag-chip border hairline-pine text-[#F1EDE0]">
@@ -107,7 +102,7 @@ export function CodeEditorTile({
         </div>
       </div>
 
-      <div style={{ height: `${editorHeight}px` }} className="w-full pt-2 transition-[height] duration-200">
+      <div className="min-h-[310px] w-full flex-1 pt-2">
         <Editor
           height="100%"
           language={lang === 'cpp' ? 'cpp' : 'c'}

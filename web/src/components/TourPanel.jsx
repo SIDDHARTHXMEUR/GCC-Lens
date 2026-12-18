@@ -1,6 +1,5 @@
 import { useMemo, useState } from 'react';
 import { STAGES } from '../data/stages';
-import { JargonText } from './JargonText';
 
 const QUIZ_QUESTIONS = [
   {
@@ -71,13 +70,10 @@ function buildFriendlyStory(stageId, code, lang, compileResult) {
 export function TourPanel({
   tourStep,
   quizActive,
-  onStartTour,
   onNext,
   onBack,
   onFinishTour,
   onClose,
-  showWelcome,
-  onDismissWelcome,
   code,
   lang,
   compileResult
@@ -248,37 +244,5 @@ export function TourPanel({
     );
   }
 
-  if (!showWelcome) return null;
-
-  return (
-    <section
-      aria-label="Welcome tour prompt"
-      className="tile-sage flex flex-wrap items-center justify-between gap-4 px-6 py-4"
-    >
-      <div>
-        <span className="mono-label text-[#55635A]">(Welcome)</span>
-        <p className="mt-0.5 font-sans text-base text-[#111A14]">
-          <strong className="font-medium">New to compilers? Start with the tour.</strong>{' '}
-          <JargonText text="See how your code turns into CPU instructions in under 60 seconds." />
-        </p>
-      </div>
-
-      <div className="flex items-center gap-2.5">
-        <button
-          type="button"
-          onClick={onStartTour}
-          className="rounded-[10px] bg-[#0F2B21] px-4 py-2 font-sans text-sm font-medium text-[#F1EDE0] transition-colors hover:bg-[#CDF25A] hover:text-[#111A14]"
-        >
-          Take the 60-second tour
-        </button>
-        <button
-          type="button"
-          onClick={onDismissWelcome}
-          className="rounded-[10px] border hairline-sage px-3 py-2 font-mono text-xs text-[#55635A] hover:bg-[#F7F4EA] hover:text-[#111A14]"
-        >
-          Dismiss
-        </button>
-      </div>
-    </section>
-  );
+  return null;
 }

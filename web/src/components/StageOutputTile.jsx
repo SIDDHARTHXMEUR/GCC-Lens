@@ -13,6 +13,11 @@ const PAIR_COLORS = [
 
 function CodeToAsmMapper({ sourceLines, groups }) {
   const [hoveredLine, setHoveredLine] = useState(null);
+  const [showAllGroups, setShowAllGroups] = useState(false);
+
+  const MAX_GROUPS = 24;
+  const isTruncated = groups.length > MAX_GROUPS && !showAllGroups;
+  const visibleGroups = isTruncated ? groups.slice(0, MAX_GROUPS) : groups;
 
   return (
     <div className="p-4">
@@ -23,7 +28,7 @@ function CodeToAsmMapper({ sourceLines, groups }) {
       </div>
 
       <div className="space-y-2.5">
-        {groups.map((group, idx) => {
+        {visibleGroups.map((group, idx) => {
           const color = PAIR_COLORS[idx % PAIR_COLORS.length];
           const srcIdx = group.sourceLine > 0 ? group.sourceLine - 1 : -1;
           const srcText =
@@ -91,6 +96,18 @@ function CodeToAsmMapper({ sourceLines, groups }) {
           );
         })}
       </div>
+
+      {groups.length > MAX_GROUPS && (
+        <div className="mt-4 flex justify-center">
+          <button
+            type="button"
+            onClick={() => setShowAllGroups((v) => !v)}
+            className="rounded-[10px] border hairline-cream bg-[#F1EDE0] px-4 py-2 font-mono text-xs text-[#111A14] hover:bg-[#DDE3D0]"
+          >
+            {showAllGroups ? 'Show fewer rows' : `Show all (${groups.length} groups)`}
+          </button>
+        </div>
+      )}
     </div>
   );
 }
@@ -109,6 +126,7 @@ export function StageOutputTile({
   const [showObjectTech, setShowObjectTech] = useState(false);
   const [showTechNote, setShowTechNote] = useState(false);
   const [asmViewMode, setAsmViewMode] = useState('mapped');
+  const [showAllLines, setShowAllLines] = useState(false);
   const [copied, setCopied] = useState(false);
 
   const allowRawToggle =
@@ -371,19 +389,30 @@ export function StageOutputTile({
             </div>
 
             {showObjectTech && (
-              <div className="code-scroll mt-4 max-h-[340px] overflow-auto rounded-[10px] border hairline-cream bg-[#F7F4EA] px-3 py-3">
+              <div className="mt-4 rounded-[10px] border hairline-cream bg-[#F7F4EA] px-3 py-3">
                 <table className="w-full border-collapse font-mono text-[12.5px] leading-[1.65]">
                   <tbody>
-                    {lines.map((line, idx) => (
+                    {(lines.length > 60 && !showAllLines ? lines.slice(0, 60) : lines).map((line, idx) => (
                       <tr key={idx} className="hover:bg-[#F1EDE0]">
                         <td className="w-10 select-none pr-3 text-right align-top text-[#55635A]">
                           {idx + 1}
                         </td>
-                        <td className="whitespace-pre pr-4 text-[#111A14]">{line || ' '}</td>
+                        <td className="whitespace-pre-wrap break-all pr-4 text-[#111A14]">{line || ' '}</td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
+                {lines.length > 60 && (
+                  <div className="mt-3 flex justify-center border-t hairline-cream pt-3">
+                    <button
+                      type="button"
+                      onClick={() => setShowAllLines((v) => !v)}
+                      className="rounded-[10px] border hairline-cream bg-[#F1EDE0] px-4 py-1.5 font-mono text-xs text-[#111A14] hover:bg-[#DDE3D0]"
+                    >
+                      {showAllLines ? 'Show first 60 lines' : `Show all (${lines.length} lines)`}
+                    </button>
+                  </div>
+                )}
               </div>
             )}
           </div>
@@ -396,31 +425,40 @@ export function StageOutputTile({
           asmViewMode === 'mapped' &&
           !errorText &&
           asmGroups.length > 0 && (
-            <div className="code-scroll max-h-[450px] overflow-auto">
-              <CodeToAsmMapper sourceLines={sourceLines} groups={asmGroups} />
-            </div>
+            <CodeToAsmMapper sourceLines={sourceLines} groups={asmGroups} />
           )}
 
-        {/* Standard Code Table */}
+        {/* Standard Code Table (grows naturally up to 60 lines with Show all button) */}
         {!loading &&
           !isBeginnerObjectCard &&
           (stage.id === 'source' ||
             (!errorText &&
               outputText &&
               !(stage.id === 'assembly' && !effectiveRaw && asmViewMode === 'mapped' && asmGroups.length > 0))) && (
-            <div className="code-scroll max-h-[450px] overflow-auto bg-[#F7F4EA] px-3 py-3">
+            <div className="bg-[#F7F4EA] px-3 py-3">
               <table className="w-full border-collapse font-mono text-[12.5px] leading-[1.65]">
                 <tbody>
-                  {lines.map((line, idx) => (
+                  {(lines.length > 60 && !showAllLines ? lines.slice(0, 60) : lines).map((line, idx) => (
                     <tr key={idx} className="hover:bg-[#F1EDE0]">
                       <td className="w-10 select-none pr-3 text-right align-top text-[#55635A]">
                         {idx + 1}
                       </td>
-                      <td className="whitespace-pre pr-4 text-[#111A14]">{line || ' '}</td>
+                      <td className="whitespace-pre-wrap break-all pr-4 text-[#111A14]">{line || ' '}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
+              {lines.length > 60 && (
+                <div className="mt-3 flex justify-center border-t hairline-cream pt-3">
+                  <button
+                    type="button"
+                    onClick={() => setShowAllLines((v) => !v)}
+                    className="rounded-[10px] border hairline-cream bg-[#F1EDE0] px-4 py-1.5 font-mono text-xs text-[#111A14] hover:bg-[#DDE3D0]"
+                  >
+                    {showAllLines ? 'Show first 60 lines' : `Show all (${lines.length} lines)`}
+                  </button>
+                </div>
+              )}
             </div>
           )}
       </div>

@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState } from 'react';
 import ReactDiffViewerImport from 'react-diff-viewer-continued';
 import { OPT_LEVELS, STAGES } from '../data/stages';
 import { compileSource } from '../lib/api';
-import { parseDotCfg } from '../lib/dotParser';
+import { analyzeSolvedInAdvance, countLoopsInCfg } from '../lib/analysis';
+import { runCInterpreter } from '../lib/cInterpreter';
 import { JargonText } from './JargonText';
 
 const ReactDiffViewer = ReactDiffViewerImport?.default || ReactDiffViewerImport;
@@ -52,7 +53,7 @@ const DIFF_STYLES = {
   }
 };
 
-function buildStoryCards(leftRes, rightRes, leftOpt, rightOpt) {
+function buildStoryCards(leftRes, rightRes, leftOpt, rightOpt, interpreterResult) {
   if (!leftRes?.ok || !rightRes?.ok) return null;
 
   const leftAsm = leftRes.stats?.asmInstructions ?? 0;
@@ -63,50 +64,31 @@ function buildStoryCards(leftRes, rightRes, leftOpt, rightOpt) {
   const pct = leftAsm > 0 ? Math.round(((leftAsm - rightAsm) / leftAsm) * 100) : 0;
   const instrCaption =
     pct > 0
-      ? `Your program got ${pct}% shorter (${leftBytes} B -> ${rightBytes} B).`
+      ? `GCC wrote ${pct}% fewer instructions (${leftBytes} B -> ${rightBytes} B).`
       : pct < 0
-        ? `Expanded ${Math.abs(pct)}% to unroll work for speed.`
+        ? `GCC wrote ${Math.abs(pct)}% more instructions (like unrolling a loop) for speed.`
         : `Same instruction count at -${leftOpt} and -${rightOpt}.`;
 
-  const countLoops = (cfgObj) => {
-    if (!cfgObj) return 0;
-    let total = 0;
-    for (const dot of Object.values(cfgObj)) {
-      total += parseDotCfg(dot).loopCount;
-    }
-    return total;
-  };
+  const leftLoops = countLoopsInCfg(leftRes.cfg);
+  const rightLoops = countLoopsInCfg(rightRes.cfg);
 
-  const leftLoops = countLoops(leftRes.cfg);
-  const rightLoops = countLoops(rightRes.cfg);
   let loopValue = 'No loops';
   let loopCaption = 'This program had no repeating loops to begin with.';
   if (leftLoops > 0 && rightLoops === 0) {
     loopValue = 'Yes';
-    loopCaption = `GCC removed all ${leftLoops} repeating loop${leftLoops > 1 ? 's' : ''}.`;
+    loopCaption = `GCC removed ${leftLoops === 1 ? 'the 1 repeating loop' : `all ${leftLoops} repeating loops`}.`;
   } else if (leftLoops > rightLoops) {
     loopValue = 'Partially';
     loopCaption = `Loops dropped from ${leftLoops} down to ${rightLoops}.`;
   } else if (leftLoops > 0) {
     loopValue = 'No';
-    loopCaption = `Still has ${rightLoops} loop${rightLoops > 1 ? 's' : ''}, made faster inside.`;
+    loopCaption = `Still has ${rightLoops} ${rightLoops === 1 ? 'loop' : 'loops'}, streamlined inside.`;
   }
 
-  const optText = rightRes.optimizedClean || rightRes.optimized || '';
-  const constReturnMatch = optText.match(/main\s*\([^)]*\)\s*\{[\s\S]*?return\s+(-?\d+)\s*;/);
-  const countCalls = (asm) => ((asm || '').match(/^\s*call\w*\b/gim) || []).length;
-  const leftCalls = countCalls(leftRes.assemblyClean || leftRes.assembly);
-  const rightCalls = countCalls(rightRes.assemblyClean || rightRes.assembly);
-
-  let constValue = 'No';
-  let constCaption = 'The CPU still computes the answer when the program runs.';
-  if (constReturnMatch && rightLoops === 0 && rightCalls === 0) {
-    constValue = `Yes (${constReturnMatch[1]})`;
-    constCaption = `GCC worked out the answer (${constReturnMatch[1]}) before the program even runs.`;
-  } else if (Object.keys(leftRes.cfg || {}).length > Object.keys(rightRes.cfg || {}).length || (leftCalls > rightCalls && rightCalls === 0)) {
-    constValue = 'Inlined';
-    constCaption = 'GCC copied a small helper function straight into main so no call is needed.';
-  }
+  const solved = analyzeSolvedInAdvance({
+    compileResult: rightRes,
+    interpreterResult
+  });
 
   return {
     leftAsm,
@@ -114,8 +96,8 @@ function buildStoryCards(leftRes, rightRes, leftOpt, rightOpt) {
     instrCaption,
     loopValue,
     loopCaption,
-    constValue,
-    constCaption
+    solvedLabel: solved.label,
+    solvedCaption: solved.caption
   };
 }
 
@@ -128,6 +110,8 @@ export function CompareTab({ code, lang, currentOpt, currentResult, beginnerMode
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [showDiff, setShowDiff] = useState(!beginnerMode);
+
+  const interpreterResult = useMemo(() => runCInterpreter(code), [code]);
 
   useEffect(() => {
     setShowDiff(!beginnerMode);
@@ -177,8 +161,8 @@ export function CompareTab({ code, lang, currentOpt, currentResult, beginnerMode
     : '';
 
   const story = useMemo(
-    () => buildStoryCards(leftRes, rightRes, leftOpt, rightOpt),
-    [leftRes, rightRes, leftOpt, rightOpt]
+    () => buildStoryCards(leftRes, rightRes, leftOpt, rightOpt, interpreterResult),
+    [leftRes, rightRes, leftOpt, rightOpt, interpreterResult]
   );
 
   return (
@@ -257,11 +241,11 @@ export function CompareTab({ code, lang, currentOpt, currentResult, beginnerMode
 
             <div className="tile-cream flex flex-col justify-between p-5">
               <span className="mono-label text-[#55635A]">(3) Solved in Advance?</span>
-              <div className="my-2 font-serif text-4xl italic text-[#0F2B21]">
-                {story.constValue}
+              <div className="my-2 font-serif text-3xl italic text-[#0F2B21]">
+                {story.solvedLabel}
               </div>
               <p className="font-sans text-sm leading-relaxed text-[#55635A]">
-                <JargonText text={story.constCaption} />
+                <JargonText text={story.solvedCaption} />
               </p>
             </div>
           </div>

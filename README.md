@@ -21,8 +21,8 @@ Most beginners treat `gcc` as magic: source code goes in, a program comes out. G
 - **The Factory Conveyor**:
   - Flat 6-station horizontal pipeline (`Your Recipe` -> `Tidy Up` -> `Tiny Steps` -> `Kitchen Boxes` -> `CPU Words` -> `1s and 0s`) with a live before/after card.
 - **Watch It Run (`Watch it run` tab)**:
-  - Safe bounded C-subset interpreter (`5,000`-step limit) running right in the browser with Play, Pause, Step, Back, Reset, speed slider, animated variable boxes, live call stack, and final return value.
-  - **The Race Panel**: compares `-O0` against the selected optimization level using real GCC instruction counts, plus a shortcut animation when optimization eliminates a loop or pre-computes the answer.
+  - Safe bounded C-subset interpreter (`5,000`-step limit) running right in the browser with Play, Pause, Step, Back, Reset, speed slider, animated variable boxes, live call stack, and an **Array Visualizer** (bar heights with lime comparison outlines, sliding swap animations, and `Comparisons` / `Swaps` counters).
+  - **Code Size Race Panel**: compares the instructions GCC wrote at `-O0` vs the active optimization level, with a clear note that GCC sometimes writes more instructions (such as loop unrolling) to make a program run faster.
 - **Speed Bars**:
   - Lazily compiles and caches all five optimization levels (`-O0`, `-O1`, `-O2`, `-O3`, `-Os`) to chart real CPU instruction counts side by side.
 - **Six Real Pipeline Stages (Next to the Editor)**:
@@ -35,7 +35,7 @@ Most beginners treat `gcc` as magic: source code goes in, a program comes out. G
 - **Flow Map (`Flow map` tab)**:
   - Flat 2D SVG flowchart laid out with `dagre` (`START`, `CHECK`, `LOOP BODY`, `STEP`, `END`), animated road-traveler dot, `-O0` vs active optimization side-by-side comparison, loop/decision counts, and click-to-inspect box panel (capped at 40 boxes).
 - **What Changed? (`What changed?` tab)**:
-  - 3 big-number story cards (instruction reduction, loop removal, compile-time constant folding / inlining) above a collapsible soft-tinted diff.
+  - 3 big-number story cards (instructions before -> after, loop removal, and `"Solved in advance?"` — strictly verified against zero loops, immediate constant `%eax` return in `main`, and the Watch-it-run result, saying `"Not sure for this program"` whenever helper loops remain or it cannot be proven) above a collapsible soft-tinted diff.
 - **Optimizer Step by Step (`Optimizer step by step` tab)**:
   - Groups GCC's GIMPLE passes into 5 friendly phases (`1 Read your code`, `2 Break it into tiny steps`, `3 Clean up and simplify`, `4 Speed tricks (loops, inlining)`, `5 Turn it into CPU instructions`), hides internal compiler plumbing in Beginner mode, deduplicates lines, renames internal `<D.*>` labels cleanly, and filters to passes that changed code (`Show everything` toggle available).
 - **Seven Built-in Examples**: *Loop sum*, *Recursive factorial*, *Bubble sort*, *Matrix multiply*, *Inlining demo*, *Constant folding demo*, and *Hello with a typo*.

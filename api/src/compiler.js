@@ -285,12 +285,48 @@ export function processAssembly(asmRaw) {
 
 function trimGimple(text) {
   const lines = normalizeText(text).split('\n');
+  const labelMap = new Map();
+  let nextLabelNum = 1;
+  const getLabelName = (id) => {
+    if (!labelMap.has(id)) {
+      labelMap.set(id, `label_${nextLabelNum}`);
+      nextLabelNum += 1;
+    }
+    return labelMap.get(id);
+  };
+
   const out = [];
-  for (const line of lines) {
+  let braceDepth = 0;
+
+  for (const rawLine of lines) {
+    let line = rawLine
+      .replace(/\s*\[local count:\s*\d+\]/gi, '')
+      .replace(/\s*\[INV\]/g, '')
+      .replace(/\s*\[[\d.]+%\]/g, '');
     const t = line.trim();
+
     if (t.startsWith(';;')) continue;
     if (/^#\s*DEBUG\b/i.test(t)) continue;
-    if (!t && out.length > 0 && out[out.length - 1] === '') continue;
+    if (/^\/\/\s*predicted\b/i.test(t)) continue;
+
+    // GCC .original sometimes emits a stray `return 0;` at braceDepth 0 after `}`
+    if (braceDepth === 0 && /^return\s+0\s*;\s*$/.test(t)) continue;
+
+    for (const ch of t) {
+      if (ch === '{') braceDepth += 1;
+      else if (ch === '}') braceDepth = Math.max(0, braceDepth - 1);
+    }
+
+    // Rename compiler-generated <D.2975> labels to label_1, label_2, ...
+    line = line.replace(/<D\.(\d+)>/g, (_, id) => getLabelName(id));
+    // Collapse consecutive duplicate statements (e.g. BIND_EXPR + DECL_EXPR in .original)
+    const cleanTrimmed = line.trim();
+    const prevNonEmpty = [...out].reverse().find((l) => l.trim().length > 0);
+    if (cleanTrimmed && prevNonEmpty && prevNonEmpty.trim() === cleanTrimmed && !/^[\{\}]$/.test(cleanTrimmed)) {
+      continue;
+    }
+
+    if (!cleanTrimmed && out.length > 0 && out[out.length - 1] === '') continue;
     out.push(line);
   }
   return out.join('\n').trim();
@@ -343,22 +379,91 @@ function trimRtl(text) {
   return out.join('\n').trim();
 }
 
-function trimDisassembly(text) {
-  const lines = normalizeText(text).split('\n');
-  const out = [];
+function parseTextSectionBytes(sectionHeadersText) {
+  const lines = normalizeText(sectionHeadersText).split('\n');
+  let total = 0;
   for (const line of lines) {
+    // Matches objdump -h lines for .text, .text.startup, .text.hot, etc.
+    const match = line.match(/^\s*\d+\s+\.text(?:\.\S+)?\s+([0-9a-fA-F]+)\b/);
+    if (match) {
+      total += parseInt(match[1], 16);
+    }
+  }
+  return total;
+}
+
+function processDisassembly(text) {
+  const lines = normalizeText(text).split('\n');
+  const withBytes = [];
+  const noBytes = [];
+
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i];
     const t = line.trim();
     if (!t) {
-      if (out.length > 0 && out[out.length - 1] !== '') out.push('');
+      if (withBytes.length > 0 && withBytes[withBytes.length - 1] !== '') {
+        withBytes.push('');
+        noBytes.push('');
+      }
       continue;
     }
     if (/^main\.o:\s+file format/i.test(t)) continue;
     if (/^Disassembly of section/i.test(t)) continue;
-    // Trim trailing alignment nops
-    if (/^[0-9a-f]+:\s+(?:90\s+|66\s+.*nop|0f\s+1f.*nop).*nop\s*$/i.test(t)) continue;
-    out.push(line);
+    if (/objdump:|can't get contents for section/i.test(t)) continue;
+
+    // Skip standalone relocation lines (we fold them into the preceding instruction)
+    if (/^[0-9a-f]+:\s+(?:IMAGE_REL_|R_)/i.test(t)) continue;
+
+    // Trim alignment nops
+    if (/^[0-9a-f]+:\s+(?:[0-9a-f]{2}\s+)*.*\bnop\w*\s*$/i.test(t)) continue;
+
+    // Check if the next line is a relocation for this instruction (e.g. call __main)
+    let relocTarget = '';
+    const nextTrimmed = (lines[i + 1] || '').trim();
+    const relocMatch = nextTrimmed.match(/^[0-9a-f]+:\s+(?:IMAGE_REL_\S+|R_\S+)\s+(\S+)/i);
+    if (relocMatch) {
+      relocTarget = relocMatch[1].replace(/[+-]0x[0-9a-f]+$/i, '');
+      if (relocTarget === '__main') relocTarget = '__main (runtime setup)';
+    }
+
+    // Parse instruction line: "  20:\te8 db ff ff ff       \tcall   0 <factorial>"
+    const insnMatch = line.match(/^\s*([0-9a-f]+):\s+((?:[0-9a-f]{2}\s)+)\s*(.*)$/i);
+    if (insnMatch) {
+      const addr = insnMatch[1];
+      const hexBytes = insnMatch[2].trim();
+      let instr = insnMatch[3].trim();
+
+      if (relocTarget && /\bcall\b/i.test(instr)) {
+        instr = `call   ${relocTarget}`;
+      } else {
+        // Make local call targets like "call 0 <factorial>" read "call factorial"
+        const localCall = instr.match(/^(call\w*)\s+[0-9a-f]+\s+<([^+>]+)>$/i);
+        if (localCall) {
+          instr = `${localCall[1]}   ${localCall[2]}`;
+        }
+      }
+
+      withBytes.push(`  ${addr.padStart(3, ' ')}:  ${hexBytes.padEnd(22, ' ')}  ${instr}`);
+      noBytes.push(`  ${addr.padStart(3, ' ')}:  ${instr}`);
+      continue;
+    }
+
+    // Function label header like "0000000000000000 <factorial>:" -> "factorial:"
+    const fnLabelMatch = t.match(/^[0-9a-f]+\s+<([^>]+)>:$/i);
+    if (fnLabelMatch) {
+      withBytes.push(`${fnLabelMatch[1]}:`);
+      noBytes.push(`${fnLabelMatch[1]}:`);
+      continue;
+    }
+
+    withBytes.push(line);
+    noBytes.push(line);
   }
-  return out.join('\n').trim();
+
+  return {
+    disassemblyClean: withBytes.join('\n').trim(),
+    disassemblyNoBytes: noBytes.join('\n').trim()
+  };
 }
 
 export function buildCfgFromGimpleDump(gimpleText) {
@@ -562,8 +667,6 @@ export async function compileCode({ code, lang, optLevel }) {
         [
           optFlag,
           '-c',
-          '-g',
-          '-fverbose-asm',
           '-fdump-tree-all',
           '-fdump-rtl-expand',
           '-fdump-tree-optimized-graph',
@@ -592,8 +695,9 @@ export async function compileCode({ code, lang, optLevel }) {
     }
 
     const objPath = path.join(tmpDir, 'main.o');
-    const [objdumpRes, objStat, asmRaw, entries] = await Promise.all([
-      execCommand(objdumpBin, ['-d', '-C', 'main.o'], tmpDir),
+    const [objdumpRes, objHeadersRes, objStat, asmRaw, entries] = await Promise.all([
+      execCommand(objdumpBin, ['-d', '-r', '-C', 'main.o'], tmpDir),
+      execCommand(objdumpBin, ['-h', 'main.o'], tmpDir),
       fs.stat(objPath),
       fs.readFile(path.join(tmpDir, 'main.s'), 'utf8'),
       fs.readdir(tmpDir)
@@ -677,7 +781,9 @@ export async function compileCode({ code, lang, optLevel }) {
     const assembly = sanitizePaths(asmRaw, tmpDir);
     const { assemblyClean, asmLineGroups, asmInstructions } = processAssembly(assembly);
     const disassembly = sanitizePaths(objdumpRes.stdout || objdumpRes.stderr, tmpDir);
+    const { disassemblyClean, disassemblyNoBytes } = processDisassembly(disassembly);
     const preprocessed = sanitizePaths(preprocessRes.stdout, tmpDir);
+    const textBytes = parseTextSectionBytes(objHeadersRes.stdout) || objStat.size;
 
     let cfg = {};
     const dotLooksCorrupted = dotTexts.some((t) => t && !t.trimStart().startsWith('digraph'));
@@ -708,12 +814,14 @@ export async function compileCode({ code, lang, optLevel }) {
       assemblyClean,
       asmLineGroups,
       disassembly,
-      disassemblyClean: trimDisassembly(disassembly),
+      disassemblyClean,
+      disassemblyNoBytes,
       passes,
       cfg,
       stats: {
         asmInstructions,
-        objectBytes: objStat.size
+        objectBytes: textBytes,
+        textBytes
       },
       errors: ''
     };

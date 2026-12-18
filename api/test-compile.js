@@ -122,8 +122,11 @@ try {
   console.log('HEALTH:', JSON.stringify(health));
   assert.equal(health.ok, true);
 
+  const loopSumStats = {};
+  const bubbleStats = {};
+
   for (const ex of EXAMPLES) {
-    for (const optLevel of ['O0', 'O3']) {
+    for (const optLevel of ['O0', 'O1', 'O2', 'O3', 'Os']) {
       const res = await fetch(`${baseUrl}/api/compile`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -138,25 +141,53 @@ try {
       }
 
       assert.equal(data.ok, true, `${ex.name} (${optLevel}) failed: ${data.errors}`);
+      assert.ok(!data.disassemblyNoBytes.includes("Can't get contents"), 'No objdump debug warnings');
       const populated = {
         preprocessed: Boolean(data.preprocessed?.trim()),
         gimple: Boolean(data.gimpleClean?.trim()),
         rtl: Boolean(data.rtlClean?.trim()),
         assembly: Boolean(data.assemblyClean?.trim()),
         asmLineGroups: Array.isArray(data.asmLineGroups) && data.asmLineGroups.length > 0,
-        disassembly: Boolean(data.disassemblyClean?.trim()),
+        disassembly: Boolean(data.disassemblyNoBytes?.trim()),
         passes: data.passes?.length ?? 0,
         cfgFns: Object.keys(data.cfg || {}),
         asmInstructions: data.stats?.asmInstructions ?? 0,
-        objectBytes: data.stats?.objectBytes ?? 0
+        textBytes: data.stats?.textBytes ?? 0
       };
       console.log(`[${ex.name} | ${optLevel}]`, JSON.stringify(populated));
       assert.ok(populated.preprocessed && populated.gimple && populated.rtl && populated.assembly);
       assert.ok(populated.asmLineGroups && populated.disassembly);
       assert.ok(populated.passes > 0, `${ex.name} (${optLevel}) passes empty`);
       assert.ok(populated.cfgFns.length > 0, `${ex.name} (${optLevel}) cfg empty`);
+
+      if (ex.name === 'Loop sum') {
+        loopSumStats[optLevel] = {
+          asmInstructions: populated.asmInstructions,
+          textBytes: populated.textBytes
+        };
+      }
+      if (ex.name === 'Bubble sort') {
+        bubbleStats[optLevel] = {
+          asmInstructions: populated.asmInstructions,
+          textBytes: populated.textBytes
+        };
+      }
     }
   }
+
+  assert.ok(
+    loopSumStats.O0.asmInstructions > loopSumStats.O1.asmInstructions &&
+      loopSumStats.O0.asmInstructions > loopSumStats.O3.asmInstructions &&
+      loopSumStats.O0.textBytes > loopSumStats.O3.textBytes,
+    `Expected Loop sum instructions and .text bytes to drop at O1/O3 vs O0, got ${JSON.stringify(loopSumStats)}`
+  );
+  assert.notEqual(
+    bubbleStats.O1.asmInstructions,
+    bubbleStats.O3.asmInstructions,
+    `Expected Bubble sort O1 vs O3 to differ, got ${JSON.stringify(bubbleStats)}`
+  );
+  console.log('Loop sum 5-level stats:', JSON.stringify(loopSumStats));
+  console.log('Bubble sort 5-level stats:', JSON.stringify(bubbleStats));
 
   console.log('ALL TEST-COMPILE CHECKS PASSED');
 } finally {

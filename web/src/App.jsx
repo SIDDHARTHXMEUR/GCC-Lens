@@ -46,10 +46,10 @@ class TabErrorBoundary extends Component {
 }
 
 const LOWER_TABS = [
-  { id: 'watch', label: 'Watch it run' },
-  { id: 'graph', label: 'Flow map' },
-  { id: 'compare', label: 'What changed?' },
-  { id: 'passes', label: 'Optimizer step by step' }
+  { id: 'watch', num: '01', subtitle: 'Live execution & variables', label: 'Watch it run' },
+  { id: 'graph', num: '02', subtitle: 'Program path flowchart', label: 'Flow map' },
+  { id: 'compare', num: '03', subtitle: '-O0 vs optimized diff', label: 'What changed?' },
+  { id: 'passes', num: '04', subtitle: 'Compiler pass timeline', label: 'Optimizer step by step' }
 ];
 
 const tileTransition = (index = 0) => ({
@@ -756,12 +756,18 @@ export default function App() {
             onSelectOpt={(id) => setOptLevel(id)}
           />
 
-          {/* 5. LOWER VISUAL EXPLAINER EDITORIAL TABS */}
-          <div id="lower-explainers" className="border-b hairline-cream pt-2">
+          {/* 5. LOWER VISUAL EXPLAINER INTERACTIVE TOOL TABS */}
+          <section id="lower-explainers" aria-label="Interactive compiler tools" className="space-y-2.5 pt-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+              <span className="mono-label text-[#55635A]">
+                Interactive Tools · Click a View to Explore
+              </span>
+            </div>
+
             <div
               role="tablist"
               aria-label="Visual explainers"
-              className="flex flex-wrap items-center gap-6 sm:gap-8"
+              className="grid grid-cols-1 divide-y divide-[#CFCABA] overflow-hidden rounded-[14px] border border-[#CFCABA] bg-[#F7F4EA] sm:grid-cols-2 sm:divide-x sm:divide-y-0 lg:grid-cols-4"
             >
               {LOWER_TABS.map((tab) => {
                 const selected = activeTab === tab.id;
@@ -772,25 +778,44 @@ export default function App() {
                     type="button"
                     aria-selected={selected}
                     onClick={() => setActiveTab(tab.id)}
-                    className={`relative pb-3.5 font-serif text-xl tracking-tight transition-colors sm:text-2xl ${
+                    className={`group relative flex cursor-pointer flex-col justify-between px-5 py-4 text-left transition-colors ${
                       selected
-                        ? 'text-[#111A14]'
-                        : 'text-[#55635A] hover:text-[#111A14]'
+                        ? 'text-[#F1EDE0]'
+                        : 'bg-[#F7F4EA] text-[#111A14] hover:bg-[#DDE3D0]/70'
                     }`}
                   >
-                    <span>{tab.label}</span>
                     {selected && (
                       <motion.span
-                        layoutId="lower-tab-underline"
+                        layoutId="lower-tab-active"
                         transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
-                        className="absolute inset-x-0 bottom-[-1px] h-[2px] bg-[#0F2B21]"
+                        className="pointer-events-none absolute inset-0 border-t-2 border-t-[#CDF25A] bg-[#0F2B21]"
                       />
                     )}
+                    <div className="relative z-10 flex items-center justify-between gap-2">
+                      <span
+                        className={`font-mono text-[11px] uppercase tracking-wider ${
+                          selected ? 'text-[#CDF25A]' : 'text-[#55635A]'
+                        }`}
+                      >
+                        {tab.num} · {tab.subtitle}
+                      </span>
+                      <span
+                        aria-hidden="true"
+                        className={`font-mono text-xs transition-transform group-hover:translate-x-0.5 ${
+                          selected ? 'text-[#CDF25A]' : 'text-[#55635A] group-hover:text-[#0F2B21]'
+                        }`}
+                      >
+                        {selected ? 'Active' : '->'}
+                      </span>
+                    </div>
+                    <div className="relative z-10 mt-2 font-serif text-2xl tracking-tight sm:text-[26px]">
+                      {tab.label}
+                    </div>
                   </button>
                 );
               })}
             </div>
-          </div>
+          </section>
 
           <main>
             <TabErrorBoundary resetKey={`${activeTab}-${selectedExampleId}-${optLevel}-${code.length}`}>

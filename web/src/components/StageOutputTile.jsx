@@ -4,6 +4,8 @@ import {
   describeInstructionPair,
   describeSourceLine
 } from '../data/glossary';
+import { cleanGimpleLine, countLoopsInCfg } from '../lib/analysis';
+import { parseDotCfg } from '../lib/dotParser';
 import { explainCompileError } from '../lib/errorHelper';
 import { JargonText } from './JargonText';
 
@@ -16,12 +18,73 @@ const PAIR_COLORS = [
   '#6E5744'
 ];
 
+function detectLoopSourceLinesFromCfg(cfgObj, code) {
+  const loopSrcLines = new Set();
+  if (!cfgObj || !code) return loopSrcLines;
+  const srcLines = code.replace(/\r\n/g, '\n').split('\n');
+
+  for (const dot of Object.values(cfgObj)) {
+    const g = parseDotCfg(dot);
+    if (!g || g.loopCount === 0) continue;
+    const loopNodeIds = new Set();
+    for (const e of g.edges) {
+      if (e.isBackEdge) {
+        loopNodeIds.add(e.source);
+        loopNodeIds.add(e.target);
+      }
+    }
+    const loopTokens = new Set();
+    for (const n of g.nodes) {
+      if (!loopNodeIds.has(n.id)) continue;
+      for (const line of n.lines || []) {
+        const cleaned = cleanGimpleLine(line);
+        for (const m of cleaned.matchAll(/\b([A-Za-z_]\w*)\b/g)) {
+          if (!['if', 'else', 'jump', 'to', 'next', 'step', 'return', 'pick', 'value', 'PHI', 'temp'].includes(m[1])) {
+            loopTokens.add(m[1]);
+          }
+        }
+      }
+    }
+
+    srcLines.forEach((raw, idx) => {
+      const t = raw.trim();
+      if (!t || t === '{' || t === '}') return;
+      if (/\b(?:for|while)\s*\(/.test(t)) {
+        loopSrcLines.add(idx + 1);
+        return;
+      }
+      if (/^[A-Za-z_]\w*\s*(?:\+=|-=|\*=|\/=|\+\+|--|=)/.test(t)) {
+        for (const tok of loopTokens) {
+          if (new RegExp(`\\b${tok}\\b`).test(t)) {
+            loopSrcLines.add(idx + 1);
+            return;
+          }
+        }
+      }
+    });
+  }
+  return loopSrcLines;
+}
+
+function groupBelongsToLoop(group, loopSrcLines, cfgLoopCount) {
+  if (!cfgLoopCount) return false;
+  if (group.sourceLine > 0 && loopSrcLines.has(group.sourceLine)) return true;
+  // Also check if assembly instructions in this group end in a conditional backward jump or follow a loop label with cmp+jle/jl/jne
+  const instrs = group.instructions || [];
+  const hasLoopJump = instrs.some((ins) => /^(?:jle|jl|jge|jg|jne|jnz)\s+\.L\d+/i.test(ins.trim()));
+  const hasCmp = instrs.some((ins) => /^(?:cmp|test)[bwlq]?\b/i.test(ins.trim()));
+  if (hasLoopJump && hasCmp && group.sourceLine > 0) return true;
+  return false;
+}
+
 function CodeToAsmMapper({
   sourceLines,
   groups,
   highlightedLine,
   highlightedLines,
-  onHoverSourceLine
+  onHoverSourceLine,
+  loopSrcLines,
+  cfgLoopCount
 }) {
   const [hoveredKey, setHoveredKey] = useState(null);
   const [showAllGroups, setShowAllGroups] = useState(false);
@@ -53,6 +116,7 @@ function CodeToAsmMapper({
             hoveredKey === matchKey ||
             (highlightedLine && group.sourceLine === highlightedLine) ||
             (group.sourceLine > 0 && hlSet.has(group.sourceLine));
+          const inLoop = groupBelongsToLoop(group, loopSrcLines, cfgLoopCount);
 
           return (
             <div
@@ -66,20 +130,31 @@ function CodeToAsmMapper({
                 onHoverSourceLine?.(null);
               }}
               className={`grid grid-cols-1 gap-3 px-2 py-3.5 transition-colors lg:grid-cols-12 ${
-                isHighlighted ? 'bg-[#DDE3D0]/70' : 'hover:bg-[#F1EDE0]/70'
+                isHighlighted
+                  ? 'bg-[#DDE3D0]/85'
+                  : inLoop
+                    ? 'bg-[#E9E4CE]/70 hover:bg-[#DDE3D0]/65'
+                    : 'hover:bg-[#F1EDE0]/70'
               }`}
             >
               {/* Column 1: C Source line */}
               <div
-                className="flex items-start gap-2.5 border-l-2 pl-3 lg:col-span-4"
+                className="flex flex-col gap-1 border-l-2 pl-3 lg:col-span-4"
                 style={{ borderLeftColor: color }}
               >
-                <span className="mono-label mt-0.5 shrink-0 text-[#55635A]">
-                  {group.sourceLine > 0 ? `L${group.sourceLine}` : 'SETUP'}
-                </span>
-                <code className="break-words font-mono text-[12.5px] leading-relaxed text-[#111A14]">
-                  {srcText}
-                </code>
+                <div className="flex items-start gap-2.5">
+                  <span className="mono-label mt-0.5 shrink-0 text-[#55635A]">
+                    {group.sourceLine > 0 ? `L${group.sourceLine}` : 'SETUP'}
+                  </span>
+                  <code className="break-words font-mono text-[12.5px] leading-relaxed text-[#111A14]">
+                    {srcText}
+                  </code>
+                </div>
+                {inLoop && (
+                  <span className="w-fit rounded-[6px] border border-[#C5CCB6] bg-[#DDE3D0] px-2 py-0.5 font-mono text-[10.5px] font-medium text-[#0F2B21]">
+                    This part repeats
+                  </span>
+                )}
               </div>
 
               {/* Column 2: Plain-English sentence */}
@@ -214,6 +289,7 @@ export function StageOutputTile({
   const [showMachineBytes, setShowMachineBytes] = useState(false);
   const [showObjectTech, setShowObjectTech] = useState(false);
   const [showO0Ghost, setShowO0Ghost] = useState(false);
+  const [wipePercent, setWipePercent] = useState(50);
   const [asmViewMode, setAsmViewMode] = useState('mapped');
   const [showAllLines, setShowAllLines] = useState(false);
   const [showRawGccError, setShowRawGccError] = useState(false);
@@ -280,6 +356,16 @@ export function StageOutputTile({
     if (stage.id !== 'assembly' || !compileResult?.ok) return [];
     return compileResult.asmLineGroups || [];
   }, [stage.id, compileResult]);
+
+  const cfgLoopCount = useMemo(
+    () => (compileResult?.ok ? countLoopsInCfg(compileResult.cfg) : 0),
+    [compileResult]
+  );
+
+  const loopSrcLines = useMemo(
+    () => (stage.id === 'assembly' && compileResult?.ok ? detectLoopSourceLinesFromCfg(compileResult.cfg, code) : new Set()),
+    [stage.id, compileResult, code]
+  );
 
   const displayedCount =
     stage.id === 'assembly' && !showRaw && asmViewMode === 'mapped' && asmGroups.length > 0
@@ -377,7 +463,7 @@ export function StageOutputTile({
                   : 'border-[#CFCABA] bg-[#F7F4EA] text-[#111A14] hover:bg-[#F1EDE0]'
               }`}
             >
-              {showO0Ghost ? 'Hide -O0 overlay' : 'Compare -O0'}
+              {showO0Ghost ? 'Hide wipe slider' : 'Before / after slider'}
             </button>
           )}
 
@@ -572,46 +658,114 @@ export function StageOutputTile({
         optLevel !== 'O0' &&
         o0AssemblyClean &&
         !errorText && (
-          <div className="grid grid-cols-1 divide-y divide-[#CFCABA] border-b hairline-cream bg-[#F1EDE0]/45 md:grid-cols-2 md:divide-x md:divide-y-0">
-            <div className="p-4">
-              <div className="mb-2 flex items-center justify-between">
-                <span className="mono-label text-[#55635A]">Without optimization (-O0)</span>
-                <span className="font-mono text-[11px] text-[#9E3F27]">red = removed</span>
+          <div className="border-b hairline-cream bg-[#F1EDE0]/55 p-5">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <span className="mono-label text-[#55635A]">
+                  Before / After Wipe Slider
+                </span>
+                <span className="tag-chip border hairline-cream bg-[#F7F4EA] text-[#111A14]">
+                  Left: -O0 ({wipePercent}%) · Right: -{optLevel} ({100 - wipePercent}%)
+                </span>
               </div>
-              <pre className="whitespace-pre-wrap font-mono text-[12px] leading-relaxed">
-                {o0AssemblyClean.split('\n').map((line, i) => {
-                  const trimmed = line.trim();
-                  const removed = trimmed && !trimmed.endsWith(':') && !activeLineSet.has(trimmed);
-                  return (
-                    <div
-                      key={i}
-                      className={removed ? 'bg-[#F3DFD9] px-2 text-[#111A14]' : 'px-2 text-[#55635A]'}
-                    >
-                      {removed ? `- ${line}` : `  ${line}`}
-                    </div>
-                  );
-                })}
-              </pre>
+              <div className="flex items-center gap-2 font-mono text-xs">
+                <button
+                  type="button"
+                  onClick={() => setWipePercent(100)}
+                  className="rounded-[8px] border hairline-cream bg-[#F7F4EA] px-2.5 py-1 text-[#111A14] hover:bg-[#DDE3D0]"
+                >
+                  All -O0
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setWipePercent(50)}
+                  className="rounded-[8px] border hairline-cream bg-[#F7F4EA] px-2.5 py-1 text-[#111A14] hover:bg-[#DDE3D0]"
+                >
+                  50 / 50
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setWipePercent(0)}
+                  className="rounded-[8px] border hairline-cream bg-[#F7F4EA] px-2.5 py-1 text-[#111A14] hover:bg-[#DDE3D0]"
+                >
+                  All -{optLevel}
+                </button>
+              </div>
             </div>
-            <div className="p-4">
-              <div className="mb-2 flex items-center justify-between">
-                <span className="mono-label text-[#111A14]">Current (-{optLevel})</span>
-                <span className="font-mono text-[11px] text-[#0F2B21]">green = kept / new</span>
+
+            <div className="relative overflow-hidden rounded-[12px] border border-[#CFCABA] bg-[#F7F4EA]">
+              {/* Base right pane: optimized level */}
+              <div className="p-4">
+                <div className="mb-2 flex items-center justify-between border-b hairline-cream pb-2">
+                  <span className="mono-label text-[#0F2B21]">After (-{optLevel})</span>
+                  <span className="font-mono text-[11px] text-[#0F2B21]">
+                    {lines.length} lines
+                  </span>
+                </div>
+                <pre className="whitespace-pre-wrap font-mono text-[12px] leading-relaxed">
+                  {lines.map((line, i) => {
+                    const trimmed = line.trim();
+                    const added = trimmed && !trimmed.endsWith(':') && !o0LineSet.has(trimmed);
+                    return (
+                      <div
+                        key={i}
+                        className={added ? 'bg-[#E4EBD6] px-2 text-[#111A14]' : 'px-2 text-[#111A14]'}
+                      >
+                        {added ? `+ ${line}` : `  ${line}`}
+                      </div>
+                    );
+                  })}
+                </pre>
               </div>
-              <pre className="whitespace-pre-wrap font-mono text-[12px] leading-relaxed">
-                {lines.map((line, i) => {
-                  const trimmed = line.trim();
-                  const added = trimmed && !trimmed.endsWith(':') && !o0LineSet.has(trimmed);
-                  return (
-                    <div
-                      key={i}
-                      className={added ? 'bg-[#E4EBD6] px-2 text-[#111A14]' : 'px-2 text-[#111A14]'}
-                    >
-                      {added ? `+ ${line}` : `  ${line}`}
-                    </div>
-                  );
-                })}
-              </pre>
+
+              {/* Top clipped left pane: -O0 baseline */}
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 bg-[#EFEBE0] p-4"
+                style={{ clipPath: `inset(0 ${100 - wipePercent}% 0 0)` }}
+              >
+                <div className="mb-2 flex items-center justify-between border-b border-[#CFCABA] pb-2">
+                  <span className="mono-label text-[#9E3F27]">Before (-O0)</span>
+                  <span className="font-mono text-[11px] text-[#55635A]">
+                    {o0AssemblyClean.split('\n').length} lines
+                  </span>
+                </div>
+                <pre className="whitespace-pre-wrap font-mono text-[12px] leading-relaxed">
+                  {o0AssemblyClean.split('\n').map((line, i) => {
+                    const trimmed = line.trim();
+                    const removed = trimmed && !trimmed.endsWith(':') && !activeLineSet.has(trimmed);
+                    return (
+                      <div
+                        key={i}
+                        className={removed ? 'bg-[#F3DFD9] px-2 text-[#111A14]' : 'px-2 text-[#55635A]'}
+                      >
+                        {removed ? `- ${line}` : `  ${line}`}
+                      </div>
+                    );
+                  })}
+                </pre>
+              </div>
+
+              {/* Vertical divider line */}
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-y-0 w-[2px] bg-[#0F2B21]"
+                style={{ left: `${wipePercent}%` }}
+              />
+            </div>
+
+            <div className="mt-3 flex items-center gap-3">
+              <span className="font-mono text-[11px] text-[#55635A]">-O0</span>
+              <input
+                type="range"
+                aria-label="Drag divider to compare before and after assembly"
+                min={0}
+                max={100}
+                value={wipePercent}
+                onChange={(e) => setWipePercent(Number(e.target.value))}
+                className="w-full cursor-ew-resize accent-[#0F2B21]"
+              />
+              <span className="font-mono text-[11px] text-[#0F2B21]">-{optLevel}</span>
             </div>
           </div>
         )}
@@ -628,6 +782,8 @@ export function StageOutputTile({
             highlightedLine={highlightedLine}
             highlightedLines={highlightedLines}
             onHoverSourceLine={onHoverSourceLine}
+            loopSrcLines={loopSrcLines}
+            cfgLoopCount={cfgLoopCount}
           />
         )}
 

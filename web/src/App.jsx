@@ -657,6 +657,8 @@ export default function App() {
             code={code}
             compileResult={compileResult}
             beginnerMode={beginnerMode}
+            compiling={compiling}
+            tourStep={tourStep}
           />
 
           {/* 4. BALANCED WORKSPACE: Code Editor (left 6 cols) + Plain-English Stage Guide (right 6 cols) */}

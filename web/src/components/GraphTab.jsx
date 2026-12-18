@@ -45,7 +45,9 @@ function FlowMapSvg({
   onSelectBlock,
   markerSuffix,
   travelDotPos,
-  beginnerMode = true
+  beginnerMode = true,
+  sharedWidth = null,
+  sharedHeight = null
 }) {
   if (!graph || graph.nodes.length === 0) {
     return (
@@ -80,10 +82,15 @@ function FlowMapSvg({
     );
   }
 
+  const vw = sharedWidth || graph.width;
+  const vh = sharedHeight || graph.height;
+  const offsetX = (vw - graph.width) / 2;
+  const offsetY = (vh - graph.height) / 2;
+
   return (
     <svg
-      viewBox={`0 0 ${graph.width} ${graph.height}`}
-      className="h-auto max-h-[500px] w-full select-none rounded-[12px] bg-[#0F2B21]"
+      viewBox={`0 0 ${vw} ${vh}`}
+      className="h-auto max-h-[540px] w-full select-none rounded-[12px] bg-[#0F2B21]"
       onClick={() => onSelectBlock(null)}
     >
       <defs>
@@ -110,6 +117,8 @@ function FlowMapSvg({
           <path d="M 0 1 L 10 5 L 0 9 z" fill="#CDF25A" />
         </marker>
       </defs>
+
+      <g transform={`translate(${offsetX}, ${offsetY})`}>
 
       {(() => {
         const nodeById = new Map(graph.nodes.map((n) => [n.id, n]));
@@ -143,7 +152,7 @@ function FlowMapSvg({
 
           const srcNode = nodeById.get(edge.source);
           const dstNode = nodeById.get(edge.target);
-          let edgeLabel = edge.isBackEdge ? 'loop back' : '';
+          let edgeLabel = edge.isBackEdge ? 'go back and repeat' : '';
           if (!edgeLabel && srcNode && dstNode?.shortLabel) {
             const bbMatch = dstNode.shortLabel.match(/^BB\s+(\d+)$/i);
             if (bbMatch) {
@@ -153,13 +162,13 @@ function FlowMapSvg({
                 /if\s*\([^)]+\)[\s\S]*?goto\s+(<bb\s+\d+>)[\s\S]*?else[\s\S]*?goto\s+(<bb\s+\d+>)/i
               );
               if (branchMatch) {
-                if (branchMatch[1].replace(/\s+/g, ' ') === bbTag) edgeLabel = 'true';
-                else if (branchMatch[2].replace(/\s+/g, ' ') === bbTag) edgeLabel = 'false';
+                if (branchMatch[1].replace(/\s+/g, ' ') === bbTag) edgeLabel = 'yes';
+                else if (branchMatch[2].replace(/\s+/g, ' ') === bbTag) edgeLabel = 'no';
               }
             }
           }
 
-          const pillW = edgeLabel === 'loop back' ? 66 : 40;
+          const pillW = edgeLabel === 'go back and repeat' ? 116 : 36;
 
           return (
             <g key={edge.id}>
@@ -235,7 +244,7 @@ function FlowMapSvg({
             />
             <text
               x={node.width / 2}
-              y={node.height / 2 - 8}
+              y={node.height / 2 - 9}
               textAnchor="middle"
               dominantBaseline="middle"
               fill="#111A14"
@@ -252,7 +261,7 @@ function FlowMapSvg({
               dominantBaseline="middle"
               fill="#55635A"
               fontFamily='"IBM Plex Mono", ui-monospace, monospace'
-              fontSize="11.5"
+              fontSize="12"
             >
               {subText}
             </text>
@@ -272,6 +281,7 @@ function FlowMapSvg({
           style={{ transition: 'cx 0.45s ease-out, cy 0.45s ease-out' }}
         />
       )}
+      </g>
     </svg>
   );
 }
@@ -605,119 +615,157 @@ export function GraphTab({ code, lang, optLevel, compileResult, loading, onHighl
         </div>
       )}
 
-      {/* Flow Map Canvas(es) + Side Inspector */}
+      {/* Legend & Equal-scale Flow Map Canvas(es) + Side Inspector */}
+      <div className="tile-cream flex flex-wrap items-center gap-4 px-5 py-3 text-xs font-mono text-[#55635A]">
+        <span className="flex items-center gap-2">
+          <span className="inline-block h-3 w-5 rounded border border-[#0F2B21] bg-[#F7F4EA]" />
+          Box = straight group of steps
+        </span>
+        <span className="flex items-center gap-2">
+          <span className="inline-block w-5 border-t-2 border-[#0F2B21]" />
+          Solid arrow = next step (yes / no)
+        </span>
+        <span className="flex items-center gap-2">
+          <span className="inline-block w-5 border-t-2 border-dashed border-[#5D7A4E]" />
+          Dashed arrow = go back and repeat (loop)
+        </span>
+      </div>
+
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         <div className="space-y-4 lg:col-span-8">
-          {optLevel === 'O0' && !compareO3InO0 ? (
-            <div className="tile-cream p-4">
-              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                <span className="mono-label text-[#55635A]">
-                  {effectiveFn} at -O0 ({activeGraph.nodes.length} steps)
-                </span>
-                <div className="flex items-center gap-3">
-                  {currentDotNode && (
-                    <span className="tag-chip border hairline-cream bg-[#F1EDE0] text-[#111A14]">
-                      Dot at: {currentDotNode.plainTitle}
-                    </span>
-                  )}
-                  <span className="mono-label text-[#55635A]">Dashed lime arrow = loop</span>
-                </div>
-              </div>
-              <FlowMapSvg
-                graph={activeGraph}
-                layerTag="O0"
-                selectedBlockKey={selectedBlock?.key || null}
-                onSelectBlock={setSelectedBlock}
-                markerSuffix="single"
-                travelDotPos={activeDot}
-                beginnerMode={beginnerMode}
-              />
-            </div>
-          ) : optLevel === 'O0' && compareO3InO0 ? (
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-              <div className="tile-cream p-4">
-                <div className="mb-3 flex items-center justify-between">
-                  <span className="mono-label text-[#55635A]">Without optimization (-O0)</span>
-                  <span className="tag-chip border hairline-cream text-[#55635A]">
-                    {activeGraph.nodes.length} steps
-                  </span>
-                </div>
-                <FlowMapSvg
-                  graph={activeGraph}
-                  layerTag="O0"
-                  selectedBlockKey={selectedBlock?.key || null}
-                  onSelectBlock={setSelectedBlock}
-                  markerSuffix="left"
-                  travelDotPos={activeDot}
-                  beginnerMode={beginnerMode}
-                />
-              </div>
+          {(() => {
+            const leftCmp = optLevel === 'O0' ? activeGraph : o0Graph;
+            const rightCmp = optLevel === 'O0' ? o3PreviewGraph : activeGraph;
+            const sharedW = Math.max(leftCmp?.width || 0, rightCmp?.width || 0, activeGraph.width || 440);
+            const sharedH = Math.max(leftCmp?.height || 0, rightCmp?.height || 0, activeGraph.height || 380);
 
-              <div className="tile-cream p-4">
-                <div className="mb-3 flex items-center justify-between">
-                  <span className="mono-label text-[#111A14]">Optimized (-O3)</span>
-                  <span className="tag-chip border border-[#0F2B21] bg-[#0F2B21] text-[#CDF25A]">
-                    {o3PreviewGraph ? `${o3PreviewGraph.nodes.length} steps` : '...'}
-                  </span>
-                </div>
-                {loadingO3Preview ? (
-                  <div className="h-64 animate-pulse rounded-[12px] bg-[#E6E0CE]" />
-                ) : (
+            if (optLevel === 'O0' && !compareO3InO0) {
+              return (
+                <div className="tile-cream p-4">
+                  <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                    <span className="mono-label text-[#55635A]">
+                      {effectiveFn}() at -O0 ({activeGraph.nodes.length} steps)
+                    </span>
+                    <div className="flex items-center gap-3">
+                      {currentDotNode && (
+                        <span className="tag-chip border hairline-cream bg-[#F1EDE0] text-[#111A14]">
+                          Dot at: {currentDotNode.plainTitle}
+                        </span>
+                      )}
+                      <span className="mono-label text-[#55635A]">Dashed lime arrow = loop</span>
+                    </div>
+                  </div>
                   <FlowMapSvg
-                    graph={o3PreviewGraph}
-                    layerTag="O3"
-                    selectedBlockKey={selectedBlock?.key || null}
-                    onSelectBlock={setSelectedBlock}
-                    markerSuffix="right"
-                    travelDotPos={o3PreviewDot}
-                    beginnerMode={beginnerMode}
-                  />
-                )}
-              </div>
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-              <div className="tile-cream p-4">
-                <div className="mb-3 flex items-center justify-between">
-                  <span className="mono-label text-[#55635A]">Without optimization (-O0)</span>
-                  <span className="tag-chip border hairline-cream text-[#55635A]">
-                    {o0Graph ? `${o0Graph.nodes.length} steps` : '...'}
-                  </span>
-                </div>
-                {loadingO0 ? (
-                  <div className="h-64 animate-pulse rounded-[12px] bg-[#E6E0CE]" />
-                ) : (
-                  <FlowMapSvg
-                    graph={o0Graph}
+                    graph={activeGraph}
                     layerTag="O0"
                     selectedBlockKey={selectedBlock?.key || null}
                     onSelectBlock={setSelectedBlock}
-                    markerSuffix="left"
-                    travelDotPos={o0Dot}
+                    markerSuffix="single"
+                    travelDotPos={activeDot}
                     beginnerMode={beginnerMode}
                   />
-                )}
-              </div>
-
-              <div className="tile-cream p-4">
-                <div className="mb-3 flex items-center justify-between">
-                  <span className="mono-label text-[#111A14]">Current (-{optLevel})</span>
-                  <span className="tag-chip border border-[#0F2B21] bg-[#0F2B21] text-[#CDF25A]">
-                    {activeGraph.nodes.length} steps
-                  </span>
                 </div>
-                <FlowMapSvg
-                  graph={activeGraph}
-                  layerTag={optLevel}
-                  selectedBlockKey={selectedBlock?.key || null}
-                  onSelectBlock={setSelectedBlock}
-                  markerSuffix="right"
-                  travelDotPos={activeDot}
-                  beginnerMode={beginnerMode}
-                />
+              );
+            }
+
+            if (optLevel === 'O0' && compareO3InO0) {
+              return (
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                  <div className="tile-cream flex flex-col p-4">
+                    <div className="mb-3 flex items-center justify-between">
+                      <span className="mono-label text-[#55635A]">Without optimization (-O0)</span>
+                      <span className="tag-chip border hairline-cream text-[#55635A]">
+                        {activeGraph.nodes.length} steps
+                      </span>
+                    </div>
+                    <FlowMapSvg
+                      graph={activeGraph}
+                      layerTag="O0"
+                      selectedBlockKey={selectedBlock?.key || null}
+                      onSelectBlock={setSelectedBlock}
+                      markerSuffix="left"
+                      travelDotPos={activeDot}
+                      beginnerMode={beginnerMode}
+                      sharedWidth={sharedW}
+                      sharedHeight={sharedH}
+                    />
+                  </div>
+
+                  <div className="tile-cream flex flex-col p-4">
+                    <div className="mb-3 flex items-center justify-between">
+                      <span className="mono-label text-[#111A14]">Optimized (-O3)</span>
+                      <span className="tag-chip border border-[#0F2B21] bg-[#0F2B21] text-[#CDF25A]">
+                        {o3PreviewGraph ? `${o3PreviewGraph.nodes.length} steps` : '...'}
+                      </span>
+                    </div>
+                    {loadingO3Preview ? (
+                      <div className="h-64 animate-pulse rounded-[12px] bg-[#E6E0CE]" />
+                    ) : (
+                      <FlowMapSvg
+                        graph={o3PreviewGraph}
+                        layerTag="O3"
+                        selectedBlockKey={selectedBlock?.key || null}
+                        onSelectBlock={setSelectedBlock}
+                        markerSuffix="right"
+                        travelDotPos={o3PreviewDot}
+                        beginnerMode={beginnerMode}
+                        sharedWidth={sharedW}
+                        sharedHeight={sharedH}
+                      />
+                    )}
+                  </div>
+                </div>
+              );
+            }
+
+            return (
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                <div className="tile-cream flex flex-col p-4">
+                  <div className="mb-3 flex items-center justify-between">
+                    <span className="mono-label text-[#55635A]">Without optimization (-O0)</span>
+                    <span className="tag-chip border hairline-cream text-[#55635A]">
+                      {o0Graph ? `${o0Graph.nodes.length} steps` : '...'}
+                    </span>
+                  </div>
+                  {loadingO0 ? (
+                    <div className="h-64 animate-pulse rounded-[12px] bg-[#E6E0CE]" />
+                  ) : (
+                    <FlowMapSvg
+                      graph={o0Graph}
+                      layerTag="O0"
+                      selectedBlockKey={selectedBlock?.key || null}
+                      onSelectBlock={setSelectedBlock}
+                      markerSuffix="left"
+                      travelDotPos={o0Dot}
+                      beginnerMode={beginnerMode}
+                      sharedWidth={sharedW}
+                      sharedHeight={sharedH}
+                    />
+                  )}
+                </div>
+
+                <div className="tile-cream flex flex-col p-4">
+                  <div className="mb-3 flex items-center justify-between">
+                    <span className="mono-label text-[#111A14]">Current (-{optLevel})</span>
+                    <span className="tag-chip border border-[#0F2B21] bg-[#0F2B21] text-[#CDF25A]">
+                      {activeGraph.nodes.length} steps
+                    </span>
+                  </div>
+                  <FlowMapSvg
+                    graph={activeGraph}
+                    layerTag={optLevel}
+                    selectedBlockKey={selectedBlock?.key || null}
+                    onSelectBlock={setSelectedBlock}
+                    markerSuffix="right"
+                    travelDotPos={activeDot}
+                    beginnerMode={beginnerMode}
+                    sharedWidth={sharedW}
+                    sharedHeight={sharedH}
+                  />
+                </div>
               </div>
-            </div>
-          )}
+            );
+          })()}
 
           <div className="tile-cream px-5 py-3.5">
             <p className="font-sans text-base text-[#111A14]">

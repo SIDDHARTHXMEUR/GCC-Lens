@@ -192,16 +192,16 @@ export function parseDotCfg(dotText) {
   const g = new dagre.graphlib.Graph();
   g.setGraph({
     rankdir: 'TB',
-    nodesep: 48,
-    ranksep: 64,
-    marginx: 32,
-    marginy: 32
+    nodesep: 52,
+    ranksep: 68,
+    marginx: 72,
+    marginy: 36
   });
   g.setDefaultEdgeLabel(() => ({}));
 
   for (const node of nodes) {
-    const width = node.kind === 'block' ? 182 : 136;
-    const height = node.kind === 'block' ? 64 : 48;
+    const width = node.kind === 'block' ? 216 : 148;
+    const height = node.kind === 'block' ? 70 : 52;
     g.setNode(node.id, { width, height });
   }
 

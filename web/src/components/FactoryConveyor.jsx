@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
 
 const STATIONS = [
@@ -80,16 +80,36 @@ export function FactoryConveyor({
   onSelectStage,
   code,
   compileResult,
-  beginnerMode = true
+  beginnerMode = true,
+  compiling = false,
+  tourStep = -1
 }) {
   const activeIdx = Math.max(
     0,
     STATIONS.findIndex((s) => s.id === activeStageId)
   );
+  const [beltIdx, setBeltIdx] = useState(activeIdx);
 
+  const prefersReduced =
+    typeof window !== 'undefined' &&
+    window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
+  useEffect(() => {
+    if (!compiling || prefersReduced) {
+      setBeltIdx(tourStep >= 0 ? Math.min(STATIONS.length - 1, tourStep) : activeIdx);
+      return undefined;
+    }
+    setBeltIdx(0);
+    const id = setInterval(() => {
+      setBeltIdx((prev) => (prev + 1) % STATIONS.length);
+    }, 220);
+    return () => clearInterval(id);
+  }, [compiling, prefersReduced, activeIdx, tourStep]);
+
+  const cardIdx = compiling && !prefersReduced ? beltIdx : activeIdx;
   const snippet = useMemo(
-    () => buildSnippetForStation(STATIONS[activeIdx].id, code, compileResult),
-    [activeIdx, code, compileResult]
+    () => buildSnippetForStation(STATIONS[cardIdx].id, code, compileResult),
+    [cardIdx, code, compileResult]
   );
 
   return (
@@ -102,8 +122,30 @@ export function FactoryConveyor({
           Pipeline · 6 Stages
         </span>
         <span className="font-mono text-[11px] tracking-wider uppercase text-[#55635A]">
-          Station {activeIdx + 1} / 6 · {STATIONS[activeIdx].tech}
+          Station {cardIdx + 1} / 6 · {beginnerMode ? STATIONS[cardIdx].plain : STATIONS[cardIdx].tech}
         </span>
+      </div>
+
+      {/* Moving Code Card Rail (3b) */}
+      <div className="mt-3 hidden sm:block">
+        <div className="relative h-8 rounded-[8px] border border-[#CFCABA] bg-[#F1EDE0] px-2">
+          <div className="grid h-full grid-cols-6 items-center">
+            {STATIONS.map((s, idx) => (
+              <div key={s.id} className="relative flex h-full items-center justify-center">
+                {idx === cardIdx && (
+                  <motion.div
+                    layoutId={prefersReduced ? undefined : 'factory-code-card'}
+                    transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+                    className="inline-flex items-center gap-1.5 rounded-[6px] border border-[#0F2B21] bg-[#0F2B21] px-2.5 py-0.5 font-mono text-[10.5px] text-[#CDF25A]"
+                  >
+                    <span>Code card</span>
+                    <span className="text-[#F1EDE0]/75">· 0{idx + 1}</span>
+                  </motion.div>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
       </div>
 
       {/* Unified hairline 6-station strip — sliding highlight sits on z-0 layer strictly below z-10 text */}

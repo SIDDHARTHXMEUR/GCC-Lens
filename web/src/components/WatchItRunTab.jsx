@@ -600,7 +600,7 @@ export function WatchItRunTab({ code, lang, optLevel, compileResult, onUpdateCod
               <div>
                 <span className="mono-label text-[#F1EDE0]/75">Result · main() Output</span>
                 <p className="mt-0.5 font-sans text-base text-[#F1EDE0]">
-                  main() finished and returned:
+                  main() finished and returned {currentStep?.returned ?? sim.returnValue}
                 </p>
               </div>
               <div className="font-serif text-5xl italic text-[#CDF25A]">

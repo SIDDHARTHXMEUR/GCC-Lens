@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { toPng } from 'html-to-image';
 import {
   describeInstruction,
   describeInstructionPair,
@@ -271,9 +272,32 @@ export function StageSimpleWordsBox({
   );
 }
 
+function buildGccCommandForStage(stageId, lang, optLevel) {
+  const compiler = lang === 'cpp' ? 'g++' : 'gcc';
+  const file = lang === 'cpp' ? 'main.cpp' : 'main.c';
+  const opt = `-${optLevel || 'O0'}`;
+  switch (stageId) {
+    case 'source':
+      return '';
+    case 'preprocessed':
+      return `${compiler} ${opt} -E ${file}`;
+    case 'gimple':
+      return `${compiler} ${opt} -c -fdump-tree-gimple ${file}`;
+    case 'rtl':
+      return `${compiler} ${opt} -c -fdump-rtl-expand ${file}`;
+    case 'assembly':
+      return `${compiler} ${opt} -S ${file}`;
+    case 'disassembly':
+      return `${compiler} ${opt} -c ${file} -o main.o && objdump -d -C main.o`;
+    default:
+      return '';
+  }
+}
+
 export function StageOutputTile({
   stage,
   code,
+  lang = 'c',
   compileResult,
   loading,
   slowLoading,
@@ -286,6 +310,7 @@ export function StageOutputTile({
   beginnerMode = true,
   justCompiled = false
 }) {
+  const sectionRef = useRef(null);
   const [showRaw, setShowRaw] = useState(false);
   const [showMachineBytes, setShowMachineBytes] = useState(false);
   const [showObjectTech, setShowObjectTech] = useState(false);
@@ -295,6 +320,8 @@ export function StageOutputTile({
   const [showAllLines, setShowAllLines] = useState(false);
   const [showRawGccError, setShowRawGccError] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [copiedCmd, setCopiedCmd] = useState(false);
+  const [savingImage, setSavingImage] = useState(false);
 
   const friendlyError = useMemo(
     () => (errorText ? explainCompileError(errorText) : null),
@@ -384,15 +411,46 @@ export function StageOutputTile({
     }
   }
 
-  function handleDownloadAsm() {
+  function handleDownloadText() {
     if (!outputText) return;
+    const ext = stage.id === 'assembly' ? 's' : 'txt';
     const blob = new Blob([outputText], { type: 'text/plain;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `gcc-lens-${optLevel || 'O0'}.s`;
+    a.download = `gcc-lens-${stage.id}-${optLevel || 'O0'}.${ext}`;
     a.click();
     URL.revokeObjectURL(url);
+  }
+
+  async function handleCopyCommand(cmd) {
+    if (!cmd) return;
+    try {
+      await navigator.clipboard.writeText(cmd);
+      setCopiedCmd(true);
+      setTimeout(() => setCopiedCmd(false), 1500);
+    } catch {
+      // Clipboard unavailable
+    }
+  }
+
+  async function handleSaveImage() {
+    if (!sectionRef.current || savingImage) return;
+    setSavingImage(true);
+    try {
+      const dataUrl = await toPng(sectionRef.current, {
+        backgroundColor: '#F1EDE0',
+        pixelRatio: 2
+      });
+      const a = document.createElement('a');
+      a.href = dataUrl;
+      a.download = `gcc-lens-${stage.id}-${optLevel || 'O0'}.png`;
+      a.click();
+    } catch {
+      // Canvas export unavailable
+    } finally {
+      setSavingImage(false);
+    }
   }
 
   const isObjectCard =
@@ -401,9 +459,11 @@ export function StageOutputTile({
   const MAX_LINES = 60;
 
   const stageLabel = beginnerMode ? stage.friendlyTitle || stage.title : stage.title;
+  const gccCommand = buildGccCommandForStage(stage.id, lang, optLevel);
 
   return (
     <section
+      ref={sectionRef}
       id="stage-results"
       aria-label={`${stageLabel} output`}
       className={`tile-cream scroll-mt-24 overflow-hidden transition-all duration-300 ${
@@ -504,16 +564,26 @@ export function StageOutputTile({
             </button>
           )}
 
-          {stage.id === 'assembly' && outputText && (
+          {outputText && (
             <button
               type="button"
-              onClick={handleDownloadAsm}
-              aria-label="Download assembly .s file"
+              onClick={handleDownloadText}
+              aria-label={`Download ${stageLabel} output as text file`}
               className="rounded-[10px] border hairline-cream px-3 py-1.5 font-mono text-xs uppercase text-[#111A14] transition-colors hover:bg-[#F1EDE0]"
             >
-              Save .s
+              {stage.id === 'assembly' ? 'Save .s' : 'Save .txt'}
             </button>
           )}
+
+          <button
+            type="button"
+            onClick={handleSaveImage}
+            disabled={savingImage}
+            aria-label={`Save ${stageLabel} section as PNG image`}
+            className="rounded-[10px] border hairline-cream px-3 py-1.5 font-mono text-xs uppercase text-[#111A14] transition-colors hover:bg-[#F1EDE0] disabled:opacity-40"
+          >
+            {savingImage ? 'Saving...' : 'Save image'}
+          </button>
 
           <button
             type="button"
@@ -834,6 +904,25 @@ export function StageOutputTile({
             )}
           </div>
         )}
+
+      {gccCommand && (
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t hairline-cream bg-[#F1EDE0]/65 px-5 py-2.5">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="mono-label text-[#55635A]">GCC command</span>
+            <code className="rounded-[6px] border hairline-cream bg-[#F7F4EA] px-2.5 py-1 font-mono text-xs text-[#111A14]">
+              {gccCommand}
+            </code>
+          </div>
+          <button
+            type="button"
+            onClick={() => handleCopyCommand(gccCommand)}
+            aria-label="Copy GCC command"
+            className="rounded-[8px] border hairline-cream bg-[#F7F4EA] px-3 py-1 font-mono text-xs text-[#111A14] transition-colors hover:bg-[#DDE3D0]"
+          >
+            {copiedCmd ? 'Copied command' : 'Copy command'}
+          </button>
+        </div>
+      )}
     </section>
   );
 }

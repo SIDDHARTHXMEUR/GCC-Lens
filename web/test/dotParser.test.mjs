@@ -6,6 +6,7 @@ import { runCInterpreter } from '../src/lib/cInterpreter.js';
 import { analyzeSolvedInAdvance, buildOptimizationCallouts, cleanGimpleText, countLoopsInCfg } from '../src/lib/analysis.js';
 import { sanitizeDumpLine, sanitizeDumpText } from '../src/lib/sanitizer.js';
 import { explainCompileError } from '../src/lib/errorHelper.js';
+import { decodeShareHash, encodeShareHash } from '../src/lib/shareLink.js';
 import { EXAMPLES } from '../src/data/examples.js';
 
 const SAMPLE_DOT = `digraph "main" {
@@ -111,19 +112,30 @@ const loopCallouts = buildOptimizationCallouts({
 assert.ok(loopCallouts.includes('Solved at compile time (55)'));
 assert.ok(loopCallouts.includes('Loop eliminated'));
 
-// Verify C-subset interpreter on all 7 examples including Bubble sort comparisons & swaps
+// Verify C-subset interpreter across all examples (including expected unsupported messages)
 const expectedReturns = {
   'loop-sum': 55,
   'recursive-factorial': 720,
   'bubble-sort': 1,
   'matrix-multiply': 2,
   'inlining-demo': 25,
-  'constant-folding': 100
+  'constant-folding': 100,
+  'dead-code-demo': 42,
+  'array-sum': 72
 };
+const unsupportedIds = new Set([
+  'hello-typo',
+  'break-undeclared',
+  'switch-demo',
+  'struct-demo',
+  'pointer-demo',
+  'strlen-demo'
+]);
 for (const ex of EXAMPLES) {
   const sim = runCInterpreter(ex.code);
-  if (ex.id === 'hello-typo') {
+  if (unsupportedIds.has(ex.id)) {
     assert.equal(sim.supported, false);
+    assert.ok(sim.reason && sim.reason.length > 0, `${ex.id} should explain unsupported reason`);
   } else {
     assert.equal(sim.supported, true, `${ex.id} interpreter failed: ${sim.reason}`);
     assert.equal(sim.returnValue, expectedReturns[ex.id], `${ex.id} return mismatch`);
@@ -173,5 +185,21 @@ assert.match(ptrSim.reason, /does not support pointers/i);
 const structSim = runCInterpreter('struct Point { int x; int y; }; int main() { return 0; }');
 assert.equal(structSim.supported, false);
 assert.match(structSim.reason, /does not support structs/i);
+
+// Share link round-trip test (6b)
+const shareHash = await encodeShareHash({
+  code: EXAMPLES[0].code,
+  lang: 'c',
+  optLevel: 'O2',
+  activeTab: 'compare',
+  activeStageId: 'assembly',
+  beginnerMode: false
+});
+assert.ok(shareHash.startsWith('#share='));
+const restored = await decodeShareHash(shareHash);
+assert.equal(restored?.code, EXAMPLES[0].code);
+assert.equal(restored?.optLevel, 'O2');
+assert.equal(restored?.activeTab, 'compare');
+assert.equal(restored?.beginnerMode, false);
 
 console.log('PASS dotParser, analysis, passDescriptions, glossary & cInterpreter');

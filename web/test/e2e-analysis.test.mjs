@@ -15,14 +15,26 @@ const expectedO0Loops = {
   'bubble-sort': 2,
   'matrix-multiply': 3,
   'inlining-demo': 0,
-  'constant-folding': 0
+  'constant-folding': 0,
+  'dead-code-demo': 0,
+  'array-sum': 1,
+  'switch-demo': 0,
+  'struct-demo': 0,
+  'pointer-demo': 0,
+  'strlen-demo': 1
 };
 
+const errorExampleIds = new Set(['hello-typo', 'break-undeclared']);
+
 for (const ex of EXAMPLES) {
-  if (ex.id === 'hello-typo') continue;
+  if (errorExampleIds.has(ex.id)) {
+    const errRes = await compileCode({ code: ex.code, lang: ex.lang, optLevel: 'O0' });
+    assert.equal(errRes.ok, false, `${ex.id} must fail compilation cleanly`);
+    assert.ok(errRes.errors.length > 0);
+    continue;
+  }
 
   const sim = runCInterpreter(ex.code);
-  assert.equal(sim.supported, true, `${ex.id} interpreter must succeed`);
 
   const o0 = await compileCode({ code: ex.code, lang: ex.lang, optLevel: 'O0' });
   const o3 = await compileCode({ code: ex.code, lang: ex.lang, optLevel: 'O3' });

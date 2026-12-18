@@ -4,6 +4,7 @@ import { EXAMPLES } from './data/examples';
 import { OPT_LEVELS, STAGES } from './data/stages';
 import { compileSource, fetchHealth, parseGccErrorLocation } from './lib/api';
 import { buildOptimizationCallouts } from './lib/analysis';
+import { decodeShareHash, encodeShareHash } from './lib/shareLink';
 import { runCInterpreter } from './lib/cInterpreter';
 import { CodeEditorTile } from './components/CodeEditorTile';
 import { StageOutputTile, StageSimpleWordsBox } from './components/StageOutputTile';
@@ -78,6 +79,7 @@ export default function App() {
   const [glossaryOpen, setGlossaryOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [sizeInfoOpen, setSizeInfoOpen] = useState(false);
+  const [shareCopied, setShareCopied] = useState(false);
 
   // Tour + Quiz state
   const [tourStep, setTourStep] = useState(-1);
@@ -247,10 +249,32 @@ export default function App() {
 
   const initialCompiledRef = useRef(false);
   useEffect(() => {
-    if (!initialCompiledRef.current) {
-      initialCompiledRef.current = true;
+    if (initialCompiledRef.current) return;
+    initialCompiledRef.current = true;
+
+    async function boot() {
+      const hash = typeof window !== 'undefined' ? window.location.hash : '';
+      if (hash && hash.startsWith('#share=')) {
+        const restored = await decodeShareHash(hash);
+        if (restored) {
+          setCode(restored.code);
+          setLang(restored.lang);
+          setOptLevel(restored.optLevel);
+          setActiveTab(restored.activeTab);
+          setActiveStageId(restored.activeStageId);
+          setBeginnerMode(restored.beginnerMode);
+          const matchedExample = EXAMPLES.find(
+            (ex) => ex.code === restored.code && ex.lang === restored.lang
+          );
+          setSelectedExampleId(matchedExample ? matchedExample.id : '');
+          runCompile(restored.code, restored.lang, restored.optLevel);
+          return;
+        }
+      }
       runCompile(EXAMPLES[0].code, EXAMPLES[0].lang, 'O0');
     }
+
+    boot();
   }, [runCompile]);
 
   const hasMountedOptRef = useRef(false);
@@ -320,6 +344,28 @@ export default function App() {
     setQuizActive(false);
     setTourStep(clamped);
     setActiveStageId(STAGES[clamped].id);
+  }
+
+  async function handleCopyShareLink() {
+    try {
+      const hash = await encodeShareHash({
+        code,
+        lang,
+        optLevel,
+        activeTab,
+        activeStageId,
+        beginnerMode
+      });
+      const url = `${window.location.origin}${window.location.pathname}${hash}`;
+      window.history.replaceState(null, '', hash);
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(url);
+      }
+      setShareCopied(true);
+      setTimeout(() => setShareCopied(false), 1800);
+    } catch {
+      // Clipboard unavailable or payload exceeds 50KB
+    }
   }
 
   const hasStatsForScope = statsState.scopeKey === currentScopeKey && Boolean(statsState.stats);
@@ -439,6 +485,15 @@ export default function App() {
                 className="min-h-[44px] rounded-[10px] border border-[#0F2B21] bg-[#DDE3D0] px-3.5 py-2 font-sans text-sm font-medium text-[#111A14] transition-colors hover:bg-[#0F2B21] hover:text-[#F1EDE0]"
               >
                 Take the 60-second tour
+              </button>
+
+              <button
+                type="button"
+                onClick={handleCopyShareLink}
+                aria-label="Copy share link to clipboard"
+                className="min-h-[44px] rounded-[10px] border hairline-cream px-3 py-2 font-mono text-xs uppercase text-[#111A14] hover:bg-[#F1EDE0]"
+              >
+                {shareCopied ? 'Copied link' : 'Copy share link'}
               </button>
 
               <button
@@ -878,6 +933,7 @@ export default function App() {
               <StageOutputTile
                 stage={activeStage}
                 code={code}
+                lang={lang}
                 compileResult={compileResult}
                 loading={compiling}
                 slowLoading={slowLoading}

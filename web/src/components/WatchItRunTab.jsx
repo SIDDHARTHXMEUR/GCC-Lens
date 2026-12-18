@@ -111,6 +111,34 @@ export function WatchItRunTab({ code, lang, optLevel, compileResult, onUpdateCod
     return () => clearTimeout(id);
   }, [playing, prefersReduced, sim, stepIdx, speedMs]);
 
+  useEffect(() => {
+    if (!sim.supported) return undefined;
+    function onKeyDown(e) {
+      const target = e.target;
+      const tag = target?.tagName;
+      if (
+        tag === 'INPUT' ||
+        tag === 'TEXTAREA' ||
+        tag === 'SELECT' ||
+        target?.isContentEditable ||
+        target?.closest?.('.monaco-editor')
+      ) {
+        return;
+      }
+      if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        setPlaying(false);
+        setStepIdx((s) => Math.min(sim.steps.length - 1, s + 1));
+      } else if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        setPlaying(false);
+        setStepIdx((s) => Math.max(0, s - 1));
+      }
+    }
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [sim.supported, sim.steps?.length]);
+
   const sourceLines = useMemo(() => (code || '').replace(/\r\n/g, '\n').split('\n'), [code]);
 
   const raceData = useMemo(() => {

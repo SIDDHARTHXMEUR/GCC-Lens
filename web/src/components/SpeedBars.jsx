@@ -106,6 +106,14 @@ export function SpeedBars({
         )}
       </div>
 
+      <p className="sr-only">
+        {OPT_LEVELS.map((o) =>
+          Number.isFinite(activeCounts[o.id])
+            ? `At -${o.label}, ${activeCounts[o.id]} instructions.`
+            : `At -${o.label}, instruction count loading.`
+        ).join(' ')}
+      </p>
+
       {/* Unified hairline 5-level strip */}
       <div className="mt-3.5 grid grid-cols-1 divide-y divide-[#CFCABA] overflow-hidden rounded-[12px] border border-[#CFCABA] sm:grid-cols-5 sm:divide-x sm:divide-y-0">
         {OPT_LEVELS.map((opt) => {

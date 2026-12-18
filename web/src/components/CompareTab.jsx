@@ -11,11 +11,10 @@ const ReactDiffViewer = ReactDiffViewerImport?.default || ReactDiffViewerImport;
 const COMPARE_STAGES = [
   ...STAGES.filter((s) => s.apiField).map((s) => ({
     id: s.id,
-    label: s.title,
-    friendlyLabel: s.friendlyTitle || s.title,
+    label: `${s.plain} · ${s.tech}`,
     field: s.id === 'disassembly' ? 'disassemblyNoBytes' : s.cleanField || s.apiField
   })),
-  { id: 'optimized', label: 'Optimized GIMPLE', friendlyLabel: 'Simplified Steps (Final)', field: 'optimizedClean' }
+  { id: 'optimized', label: 'Final steps · optimized', field: 'optimizedClean' }
 ];
 
 const DIFF_STYLES = {
@@ -110,7 +109,7 @@ function buildStoryCards(leftRes, rightRes, leftOpt, rightOpt, interpreterResult
   };
 }
 
-export function CompareTab({ code, lang, currentOpt, currentResult, onJumpToFlowMap, beginnerMode = true }) {
+export function CompareTab({ code, lang, currentOpt, currentResult, onJumpToFlowMap }) {
   const [stageId, setStageId] = useState('assembly');
   const [leftOpt, setLeftOpt] = useState('O0');
   const [rightOpt, setRightOpt] = useState(currentOpt === 'O0' ? 'O3' : currentOpt);
@@ -367,9 +366,9 @@ export function CompareTab({ code, lang, currentOpt, currentResult, onJumpToFlow
                     setStageId('optimized');
                     setShowDiff(true);
                   }}
-                  className="font-mono text-[11px] text-[#0F2B21] underline-offset-4 hover:underline"
+                  className="font-mono text-xs text-[#0F2B21] underline-offset-4 hover:underline"
                 >
-                  {beginnerMode ? 'Final steps diff ->' : 'GIMPLE diff ->'}
+                  Final GIMPLE diff →
                 </button>
               </div>
               <div className="my-2 font-serif text-3xl italic text-[#0F2B21]">
@@ -396,7 +395,7 @@ export function CompareTab({ code, lang, currentOpt, currentResult, onJumpToFlow
             >
               {COMPARE_STAGES.map((s) => (
                 <option key={s.id} value={s.id}>
-                  {beginnerMode ? s.friendlyLabel || s.label : s.label}
+                  {s.label}
                 </option>
               ))}
             </select>
@@ -451,8 +450,8 @@ export function CompareTab({ code, lang, currentOpt, currentResult, onJumpToFlow
                   oldValue={leftText}
                   newValue={rightText}
                   splitView
-                  leftTitle={`${beginnerMode ? stageMeta.friendlyLabel || stageMeta.label : stageMeta.label} at -${leftOpt}`}
-                  rightTitle={`${beginnerMode ? stageMeta.friendlyLabel || stageMeta.label : stageMeta.label} at -${rightOpt}`}
+                  leftTitle={`${stageMeta.label} at −${leftOpt}`}
+                  rightTitle={`${stageMeta.label} at −${rightOpt}`}
                   styles={DIFF_STYLES}
                   useDarkTheme={false}
                 />

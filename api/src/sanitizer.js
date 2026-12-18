@@ -82,7 +82,7 @@ export function sanitizeDumpText(rawText, options = {}) {
     if (beginner && /^int\s+(?:temp|t\d+)\s*;\s*$/.test(ct)) continue;
 
     const prevNonEmpty = [...out].reverse().find((l) => l.trim().length > 0);
-    if (prevNonEmpty && prevNonEmpty.trim() === ct && !/^[\{\}]$/.test(ct)) {
+    if (prevNonEmpty && prevNonEmpty.trim() === ct && !/^[{}]$/.test(ct)) {
       continue;
     }
 

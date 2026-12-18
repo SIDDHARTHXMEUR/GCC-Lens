@@ -61,8 +61,8 @@ assert.ok(!cleanedGimple.includes('D.2978'));
 assert.ok(!cleanedGimple.includes('[INV]'));
 assert.match(cleanedGimple, /sum = sum \+ i;/);
 
-assert.match(describePass('einline'), /Copy a small function/);
-assert.equal(describePassMeta('ccp1').plainTitle, 'Constant propagation');
+assert.match(describePass('einline'), /Copies a small helper function/);
+assert.equal(describePassMeta('ccp1').plainTitle, 'Replace constants · CCP');
 assert.match(describePass('unknown_custom_pass'), /Internal GCC cleanup step/);
 
 // Specific instruction explanations
@@ -192,14 +192,19 @@ const shareHash = await encodeShareHash({
   lang: 'c',
   optLevel: 'O2',
   activeTab: 'compare',
-  activeStageId: 'assembly',
-  beginnerMode: false
+  activeStageId: 'assembly'
 });
 assert.ok(shareHash.startsWith('#share='));
 const restored = await decodeShareHash(shareHash);
 assert.equal(restored?.code, EXAMPLES[0].code);
 assert.equal(restored?.optLevel, 'O2');
 assert.equal(restored?.activeTab, 'compare');
-assert.equal(restored?.beginnerMode, false);
+assert.equal(restored?.activeStageId, 'assembly');
+
+// Interpreter 5,000-step safety limit test (8a)
+const heavyLoop = runCInterpreter('int main() { int s = 0; for (int i = 0; i < 6000; i++) s++; return s; }');
+assert.equal(heavyLoop.supported, true);
+assert.equal(heavyLoop.truncated, true);
+assert.equal(heavyLoop.totalSteps, 5000);
 
 console.log('PASS dotParser, analysis, passDescriptions, glossary & cInterpreter');

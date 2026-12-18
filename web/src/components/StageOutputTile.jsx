@@ -8,7 +8,7 @@ import {
 import { cleanGimpleLine, countLoopsInCfg } from '../lib/analysis';
 import { parseDotCfg } from '../lib/dotParser';
 import { explainCompileError } from '../lib/errorHelper';
-import { JargonText } from './JargonText';
+import { TwoVoiceText } from './JargonText';
 
 const PAIR_COLORS = [
   '#0F2B21',
@@ -216,17 +216,18 @@ export function StageSimpleWordsBox({
   hasPrev = false,
   hasNext = false,
   onPrevStage,
-  onNextStage,
-  beginnerMode = true
+  onNextStage
 }) {
-  const displayName = beginnerMode ? stage.friendlyTitle || stage.title : stage.title;
   return (
-    <div className="tile-sage px-6 py-5">
+    <div className="tile-cream px-6 py-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="mono-label text-[#55635A]">
-          Stage {stage.num} · {displayName}
-          {beginnerMode ? '' : ` · Technical`}
-        </span>
+        <div className="flex flex-wrap items-baseline gap-2.5">
+          <span className="font-mono text-[12px] uppercase tracking-[0.08em] text-[#4A5A50]">
+            ({stage.num})
+          </span>
+          <span className="font-serif text-lg text-[#111A14]">{stage.plain}</span>
+          <span className="font-mono text-[12px] text-[#4A5A50]">{stage.tech}</span>
+        </div>
         {(onPrevStage || onNextStage) && (
           <div className="flex items-center gap-1.5 font-mono text-[11px]">
             <button
@@ -234,40 +235,26 @@ export function StageSimpleWordsBox({
               onClick={onPrevStage}
               disabled={!hasPrev}
               aria-label="Previous compiler stage"
-              className="rounded-[8px] border border-[#C5CCB6] bg-[#F7F4EA] px-2.5 py-1 text-[#111A14] transition-colors hover:bg-[#F1EDE0] disabled:opacity-35"
+              className="rounded-[10px] border hairline-cream bg-[#F1EDE0] px-2.5 py-1 text-[#111A14] transition-colors hover:bg-[#DDE3D0] disabled:opacity-35"
             >
-              &lt;- Prev
+              ← Prev
             </button>
             <button
               type="button"
               onClick={onNextStage}
               disabled={!hasNext}
               aria-label="Next compiler stage"
-              className="rounded-[8px] border border-[#C5CCB6] bg-[#F7F4EA] px-2.5 py-1 text-[#111A14] transition-colors hover:bg-[#F1EDE0] disabled:opacity-35"
+              className="rounded-[10px] border hairline-cream bg-[#F1EDE0] px-2.5 py-1 text-[#111A14] transition-colors hover:bg-[#DDE3D0] disabled:opacity-35"
             >
-              Next -&gt;
+              Next →
             </button>
           </div>
         )}
       </div>
 
       <p className="mt-2 font-serif text-xl leading-snug text-[#111A14] sm:text-2xl">
-        <JargonText text={stage.inSimpleWords} />
+        <TwoVoiceText text={stage.sentence} />
       </p>
-
-      {stage.whyMatters && (
-        <p className="mt-2 font-sans text-sm leading-relaxed text-[#111A14]/85">
-          <strong className="font-medium text-[#0F2B21]">Why does this matter?</strong>{' '}
-          {stage.whyMatters}
-        </p>
-      )}
-
-      {stage.analogyText && (
-        <div className="mt-3 flex flex-wrap items-baseline gap-2 rounded-[10px] border border-[#C5CCB6] bg-[#F7F4EA]/75 px-3.5 py-2">
-          <span className="mono-label text-[#0F2B21]">{stage.analogyTag}</span>
-          <span className="font-sans text-sm text-[#55635A]">{stage.analogyText}</span>
-        </div>
-      )}
     </div>
   );
 }
@@ -307,7 +294,6 @@ export function StageOutputTile({
   onHoverSourceLine,
   optLevel,
   o0AssemblyClean,
-  beginnerMode = true,
   justCompiled = false
 }) {
   const sectionRef = useRef(null);
@@ -458,7 +444,7 @@ export function StageOutputTile({
 
   const MAX_LINES = 60;
 
-  const stageLabel = beginnerMode ? stage.friendlyTitle || stage.title : stage.title;
+  const stageLabel = stage.plain;
   const gccCommand = buildGccCommandForStage(stage.id, lang, optLevel);
 
   return (
@@ -471,13 +457,12 @@ export function StageOutputTile({
       }`}
     >
       <div className="flex flex-wrap items-center justify-between gap-3 border-b hairline-cream px-5 py-3">
-        <div className="flex flex-wrap items-center gap-2.5">
-          <span className="mono-label text-[#55635A]">
-            {stage.num} · {stageLabel} Output
+        <div className="flex flex-wrap items-baseline gap-2.5">
+          <span className="mono-label text-[#4A5A50]">
+            ({stage.num})
           </span>
-          {!beginnerMode && stage.friendlyTitle && stage.friendlyTitle !== stage.title && (
-            <span className="font-mono text-[11px] text-[#55635A]">({stage.title})</span>
-          )}
+          <span className="font-serif text-lg text-[#111A14]">{stage.plain}</span>
+          <span className="font-mono text-[12px] text-[#4A5A50]">{stage.tech}</span>
           {displayedCount > 0 && !isObjectCard && (
             <span className="tag-chip border hairline-cream text-[#55635A]">
               {displayedCount} {displayedCount === 1 ? 'line' : 'lines'}
@@ -549,19 +534,34 @@ export function StageOutputTile({
             </button>
           )}
 
-          {allowRawToggle && (!beginnerMode || showRaw) && (
-            <button
-              type="button"
-              onClick={() => setShowRaw((v) => !v)}
-              aria-pressed={showRaw}
-              className={`rounded-[10px] border px-3 py-1.5 font-mono text-xs transition-colors ${
-                showRaw
-                  ? 'border-[#0F2B21] bg-[#0F2B21] text-[#CDF25A]'
-                  : 'border-[#CFCABA] bg-[#F7F4EA] text-[#111A14] hover:bg-[#F1EDE0]'
-              }`}
+          {allowRawToggle && (
+            <div
+              role="group"
+              aria-label="Output view mode"
+              className="inline-flex rounded-[10px] border hairline-cream bg-[#F1EDE0] p-0.5"
             >
-              {showRaw ? 'Showing raw' : 'Show raw output'}
-            </button>
+              {[
+                { raw: false, label: 'Guide' },
+                { raw: true, label: 'Raw' }
+              ].map((opt) => {
+                const selected = showRaw === opt.raw;
+                return (
+                  <button
+                    key={opt.label}
+                    type="button"
+                    onClick={() => setShowRaw(opt.raw)}
+                    aria-pressed={selected}
+                    className={`rounded-[8px] px-2.5 py-1 font-mono text-xs transition-colors ${
+                      selected
+                        ? 'bg-[#0F2B21] text-[#CDF25A]'
+                        : 'text-[#55635A] hover:text-[#111A14]'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
           )}
 
           {outputText && (

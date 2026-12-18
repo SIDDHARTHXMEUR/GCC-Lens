@@ -45,7 +45,6 @@ function FlowMapSvg({
   onSelectBlock,
   markerSuffix,
   travelDotPos,
-  beginnerMode = true,
   sharedWidth = null,
   sharedHeight = null
 }) {
@@ -220,9 +219,7 @@ function FlowMapSvg({
         const isSelected = selectedBlockKey === key;
         const isDotHere = travelDotPos?.id === node.id;
         const fill = isSelected ? '#CDF25A' : '#F7F4EA';
-        const subText = beginnerMode
-          ? node.friendlySubtitle || node.plainTitle
-          : `${node.shortLabel} · ${node.instructionCount} ${node.instructionCount === 1 ? 'step' : 'steps'}`;
+        const subText = node.friendlySubtitle || node.plainTitle;
 
         return (
           <g
@@ -319,7 +316,7 @@ function matchBlockToSourceLines(blockNode, code) {
   return matched;
 }
 
-export function GraphTab({ code, lang, optLevel, compileResult, loading, onHighlightSourceLines, beginnerMode = true }) {
+export function GraphTab({ code, lang, optLevel, compileResult, loading, onHighlightSourceLines }) {
   const cfg = compileResult?.ok ? compileResult.cfg : null;
   const fnNames = useMemo(() => (cfg ? Object.keys(cfg) : []), [cfg]);
 
@@ -631,6 +628,10 @@ export function GraphTab({ code, lang, optLevel, compileResult, loading, onHighl
         </span>
       </div>
 
+      <p className="sr-only">
+        {`Flow map for ${effectiveFn}: ${twoLevelCaption}`}
+      </p>
+
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         <div className="space-y-4 lg:col-span-8">
           {(() => {
@@ -662,7 +663,6 @@ export function GraphTab({ code, lang, optLevel, compileResult, loading, onHighl
                     onSelectBlock={setSelectedBlock}
                     markerSuffix="single"
                     travelDotPos={activeDot}
-                    beginnerMode={beginnerMode}
                   />
                 </div>
               );
@@ -685,7 +685,6 @@ export function GraphTab({ code, lang, optLevel, compileResult, loading, onHighl
                       onSelectBlock={setSelectedBlock}
                       markerSuffix="left"
                       travelDotPos={activeDot}
-                      beginnerMode={beginnerMode}
                       sharedWidth={sharedW}
                       sharedHeight={sharedH}
                     />
@@ -708,7 +707,6 @@ export function GraphTab({ code, lang, optLevel, compileResult, loading, onHighl
                         onSelectBlock={setSelectedBlock}
                         markerSuffix="right"
                         travelDotPos={o3PreviewDot}
-                        beginnerMode={beginnerMode}
                         sharedWidth={sharedW}
                         sharedHeight={sharedH}
                       />
@@ -737,7 +735,6 @@ export function GraphTab({ code, lang, optLevel, compileResult, loading, onHighl
                       onSelectBlock={setSelectedBlock}
                       markerSuffix="left"
                       travelDotPos={o0Dot}
-                      beginnerMode={beginnerMode}
                       sharedWidth={sharedW}
                       sharedHeight={sharedH}
                     />
@@ -758,7 +755,6 @@ export function GraphTab({ code, lang, optLevel, compileResult, loading, onHighl
                     onSelectBlock={setSelectedBlock}
                     markerSuffix="right"
                     travelDotPos={activeDot}
-                    beginnerMode={beginnerMode}
                     sharedWidth={sharedW}
                     sharedHeight={sharedH}
                   />
@@ -780,13 +776,14 @@ export function GraphTab({ code, lang, optLevel, compileResult, loading, onHighl
           className="tile-cream flex flex-col overflow-hidden lg:col-span-4"
         >
           <div className="border-b hairline-cream px-5 py-4">
-            <span className="mono-label text-[#55635A]">Inspector · Selected Step</span>
-            <h3 className="mt-1 font-serif text-2xl text-[#111A14]">
-              {selectedBlock
-                ? beginnerMode
-                  ? selectedBlock.node.plainTitle
-                  : `${selectedBlock.node.plainTitle} (${selectedBlock.node.shortLabel})`
-                : 'Click a box'}
+            <span className="mono-label text-[#4A5A50]">Inspector</span>
+            <h3 className="mt-1 flex flex-wrap items-baseline gap-2 font-serif text-2xl text-[#111A14]">
+              <span>{selectedBlock ? selectedBlock.node.plainTitle : 'Click a box'}</span>
+              {selectedBlock && selectedBlock.node.shortLabel && (
+                <span className="font-mono text-xs text-[#4A5A50]">
+                  {selectedBlock.node.shortLabel}
+                </span>
+              )}
             </h3>
             {selectedBlock && (
               <p className="mt-1.5 font-sans text-base text-[#55635A]">
@@ -798,21 +795,38 @@ export function GraphTab({ code, lang, optLevel, compileResult, loading, onHighl
           {selectedBlock ? (
             <div className="flex-1 overflow-x-auto p-5">
               <div className="flex items-center justify-between gap-2">
-                <span className="mono-label text-[#55635A]">
-                  Steps inside this box (-{selectedBlock.layer}):
+                <span className="mono-label text-[#4A5A50]">
+                  Steps · −{selectedBlock.layer}
                 </span>
-                {!beginnerMode && (
+                <div
+                  role="group"
+                  aria-label="Inspector view"
+                  className="inline-flex rounded-[8px] border hairline-cream bg-[#F1EDE0] p-0.5 font-mono text-xs"
+                >
                   <button
                     type="button"
-                    onClick={() => setShowRawInspector((v) => !v)}
-                    className="rounded-[8px] border hairline-cream bg-[#F1EDE0] px-2.5 py-1 font-mono text-[11px] text-[#55635A] hover:text-[#111A14]"
+                    aria-pressed={!showRawInspector}
+                    onClick={() => setShowRawInspector(false)}
+                    className={`rounded-[6px] px-2 py-0.5 ${
+                      !showRawInspector ? 'bg-[#0F2B21] text-[#CDF25A]' : 'text-[#4A5A50]'
+                    }`}
                   >
-                    {showRawInspector ? 'Simple view' : 'Raw technical dump'}
+                    Guide
                   </button>
-                )}
+                  <button
+                    type="button"
+                    aria-pressed={showRawInspector}
+                    onClick={() => setShowRawInspector(true)}
+                    className={`rounded-[6px] px-2 py-0.5 ${
+                      showRawInspector ? 'bg-[#0F2B21] text-[#CDF25A]' : 'text-[#4A5A50]'
+                    }`}
+                  >
+                    Raw
+                  </button>
+                </div>
               </div>
               <pre className="mt-3 whitespace-pre-wrap font-mono text-[13px] leading-relaxed text-[#111A14]">
-                {(!beginnerMode && showRawInspector
+                {(showRawInspector
                   ? selectedBlock.node.lines
                   : selectedBlock.node.lines.map(cleanGimpleLine).filter(Boolean)
                 ).join('\n')}

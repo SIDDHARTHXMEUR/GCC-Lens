@@ -2,12 +2,25 @@
   "name": "gcc-lens",
   "version": "1.0.0",
   "private": true,
+  "type": "module",
   "description": "Interactive GCC compiler pipeline and control-flow visualizer",
   "scripts": {
     "dev": "node scripts/dev.mjs",
     "dev:api": "npm --prefix api run dev",
     "dev:web": "npm --prefix web run dev",
     "build": "npm --prefix web run build",
-    "test:api": "npm --prefix api test"
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "test:api": "npm --prefix api test",
+    "test:web": "node web/test/dotParser.test.mjs && node web/test/e2e-analysis.test.mjs",
+    "test:smoke": "node tests/playwright-smoke.mjs"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.5",
+    "eslint": "^9.39.5",
+    "eslint-plugin-react": "^7.37.5",
+    "playwright": "^1.66.1",
+    "prettier": "^3.10.3",
+    "typescript": "^7.1.2"
   }
 }

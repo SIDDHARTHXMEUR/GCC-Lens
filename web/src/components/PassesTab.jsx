@@ -38,7 +38,7 @@ function computeLineDiffStats(prevText, currText) {
   };
 }
 
-export function PassesTab({ passes, loading, optLevel, compileResult, beginnerMode = true }) {
+export function PassesTab({ passes, loading, optLevel, compileResult }) {
   const [selectedIdx, setSelectedIdx] = useState(0);
   const [showEverything, setShowEverything] = useState(false);
   const [showAllPassLines, setShowAllPassLines] = useState(false);
@@ -236,9 +236,8 @@ export function PassesTab({ passes, loading, optLevel, compileResult, beginnerMo
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div className="max-w-3xl">
             <div className="flex flex-wrap items-center gap-2.5">
-              <span className="mono-label text-[#F1EDE0]/75">
-                Step {selectedIdx + 1} / {visiblePasses.length} · {activePhase.title}
-                {beginnerMode ? '' : ` · #${String(currentPass.index).padStart(3, '0')} (${currentPass.name})`}
+              <span className="mono-label text-[#EFEBDD]/75">
+                Step {selectedIdx + 1} / {visiblePasses.length} · {activePhase.title} · #{String(currentPass.index).padStart(3, '0')} ({currentPass.name})
               </span>
               {currentPass.changed && (
                 <span className="tag-chip border border-[#CDF25A]/40 text-[#CDF25A]">

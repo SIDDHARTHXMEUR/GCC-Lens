@@ -15,8 +15,9 @@ import { WatchItRunTab } from './components/WatchItRunTab';
 import { FactoryConveyor } from './components/FactoryConveyor';
 import { SpeedBars } from './components/SpeedBars';
 import { CountUpNumber } from './components/CountUpNumber';
-import { GlossaryModal, JargonText, ShortcutsModal } from './components/JargonText';
+import { GlossaryModal, ShortcutsModal } from './components/JargonText';
 import { TourPanel } from './components/TourPanel';
+import { DebugPanel } from './components/DebugPanel';
 
 class TabErrorBoundary extends Component {
   constructor(props) {
@@ -71,7 +72,6 @@ export default function App() {
   const [code, setCode] = useState(EXAMPLES[0].code);
   const [lang, setLang] = useState(EXAMPLES[0].lang);
   const [optLevel, setOptLevel] = useState('O0');
-  const [beginnerMode, setBeginnerMode] = useState(true);
   const [activeStageId, setActiveStageId] = useState('assembly');
   const [activeTab, setActiveTab] = useState('watch');
   const [highlightedLine, setHighlightedLine] = useState(null);
@@ -80,6 +80,22 @@ export default function App() {
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [sizeInfoOpen, setSizeInfoOpen] = useState(false);
   const [shareCopied, setShareCopied] = useState(false);
+  const [fontSizePx, setFontSizePx] = useState(16);
+  const [lastRequestMeta, setLastRequestMeta] = useState(null);
+  const [recentTimings, setRecentTimings] = useState([]);
+
+  const showDebugPanel = useMemo(
+    () =>
+      typeof window !== 'undefined' &&
+      new URLSearchParams(window.location.search).get('debug') === '1',
+    []
+  );
+
+  useEffect(() => {
+    if (typeof document !== 'undefined') {
+      document.documentElement.style.fontSize = `${fontSizePx}px`;
+    }
+  }, [fontSizePx]);
 
   // Tour + Quiz state
   const [tourStep, setTourStep] = useState(-1);
@@ -204,13 +220,26 @@ export default function App() {
     const reqScope = `${targetLang}:${targetCode}`;
     setCompiling(true);
     setNetworkError('');
+    const started = performance.now();
     try {
       const data = await compileSource({
         code: targetCode,
         lang: targetLang,
         optLevel: targetOpt
       });
+      const clientDurationMs = Math.round(performance.now() - started);
       if (seq !== compileSeqRef.current) return;
+      const reqInfo = {
+        lang: targetLang,
+        optLevel: targetOpt,
+        ok: Boolean(data?.ok),
+        serverDurationMs: data?.meta?.durationMs ?? null,
+        cached: data?.meta?.cached ?? clientDurationMs < 25,
+        clientDurationMs,
+        at: Date.now()
+      };
+      setLastRequestMeta(reqInfo);
+      setRecentTimings((prev) => [reqInfo, ...prev].slice(0, 5));
       setCompileResult(data);
       if (data.ok && data.stats) {
         setStatsState({ scopeKey: reqScope, optLevel: targetOpt, stats: data.stats });
@@ -262,7 +291,6 @@ export default function App() {
           setOptLevel(restored.optLevel);
           setActiveTab(restored.activeTab);
           setActiveStageId(restored.activeStageId);
-          setBeginnerMode(restored.beginnerMode);
           const matchedExample = EXAMPLES.find(
             (ex) => ex.code === restored.code && ex.lang === restored.lang
           );
@@ -287,7 +315,6 @@ export default function App() {
       runCompile(code, lang, optLevel);
     }, 300);
     return () => clearTimeout(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [optLevel]);
 
   function clearStatsForCodeChange() {
@@ -353,8 +380,7 @@ export default function App() {
         lang,
         optLevel,
         activeTab,
-        activeStageId,
-        beginnerMode
+        activeStageId
       });
       const url = `${window.location.origin}${window.location.pathname}${hash}`;
       window.history.replaceState(null, '', hash);
@@ -451,34 +477,6 @@ export default function App() {
             </div>
 
             <nav aria-label="Primary actions" className="flex flex-wrap items-center gap-2.5">
-              <div
-                role="group"
-                aria-label="Explanation depth mode"
-                className="inline-flex rounded-[10px] border hairline-cream bg-[#F1EDE0] p-0.5"
-              >
-                {[
-                  { id: true, label: 'Beginner' },
-                  { id: false, label: 'Detailed' }
-                ].map((m) => {
-                  const selected = beginnerMode === m.id;
-                  return (
-                    <button
-                      key={m.label}
-                      type="button"
-                      aria-pressed={selected}
-                      onClick={() => setBeginnerMode(m.id)}
-                      className={`rounded-[8px] px-3 py-1.5 font-mono text-xs transition-colors ${
-                        selected
-                          ? 'bg-[#0F2B21] text-[#CDF25A]'
-                          : 'text-[#55635A] hover:text-[#111A14]'
-                      }`}
-                    >
-                      {m.label}
-                    </button>
-                  );
-                })}
-              </div>
-
               <button
                 type="button"
                 onClick={() => goToTourStep(0)}
@@ -503,6 +501,31 @@ export default function App() {
               >
                 Glossary
               </button>
+
+              <div
+                role="group"
+                aria-label="Text size"
+                className="inline-flex min-h-[44px] items-center rounded-[10px] border hairline-cream bg-[#F1EDE0] p-0.5 font-mono text-xs"
+              >
+                <button
+                  type="button"
+                  aria-label="Decrease text size"
+                  disabled={fontSizePx <= 14}
+                  onClick={() => setFontSizePx((s) => Math.max(14, s - 1))}
+                  className="min-h-[38px] rounded-[8px] px-2.5 text-[#111A14] hover:bg-[#DDE3D0] disabled:opacity-40"
+                >
+                  A-
+                </button>
+                <button
+                  type="button"
+                  aria-label="Increase text size"
+                  disabled={fontSizePx >= 20}
+                  onClick={() => setFontSizePx((s) => Math.min(20, s + 1))}
+                  className="min-h-[38px] rounded-[8px] px-2.5 text-[#111A14] hover:bg-[#DDE3D0] disabled:opacity-40"
+                >
+                  A+
+                </button>
+              </div>
 
               <button
                 type="button"
@@ -749,7 +772,7 @@ export default function App() {
                   ({activeStage.num})
                 </span>
                 <span className="font-serif text-2xl text-[#F1EDE0] sm:text-3xl">
-                  {beginnerMode ? activeStage.friendlyTitle || activeStage.title : activeStage.title}
+                  {activeStage.plain}
                 </span>
               </div>
 
@@ -761,7 +784,7 @@ export default function App() {
                       key={st.id}
                       type="button"
                       onClick={() => setActiveStageId(st.id)}
-                      aria-label={`Jump to stage ${st.num}: ${st.friendlyTitle || st.title}`}
+                      aria-label={`Jump to stage ${st.num}: ${st.plain}`}
                       className={`h-2 rounded-full transition-all ${
                         st.id === activeStage.id
                           ? 'w-5 bg-[#CDF25A]'
@@ -780,7 +803,6 @@ export default function App() {
             onSelectStage={(id) => setActiveStageId(id)}
             code={code}
             compileResult={compileResult}
-            beginnerMode={beginnerMode}
             compiling={compiling}
             tourStep={tourStep}
           />
@@ -817,7 +839,6 @@ export default function App() {
                 return (
                   <StageSimpleWordsBox
                     stage={activeStage}
-                    beginnerMode={beginnerMode}
                     hasPrev={activeStageIdx > 0}
                     hasNext={activeStageIdx >= 0 && activeStageIdx < STAGES.length - 1}
                     onPrevStage={() => {
@@ -843,7 +864,7 @@ export default function App() {
                       What GCC did · -{optLevel}
                     </span>
                     <span className="font-mono text-[11px] uppercase tracking-wider text-[#55635A]">
-                      {activeStage.num} · {beginnerMode ? activeStage.friendlyTitle || activeStage.title : activeStage.title}
+                      ({activeStage.num}) · {activeStage.plain} · {activeStage.tech}
                     </span>
                   </div>
 
@@ -867,7 +888,7 @@ export default function App() {
                         </div>
                         <div className="px-3.5 py-2.5">
                           <span className="mono-label text-[#55635A]">
-                            {beginnerMode ? 'Checks' : 'Passes'}
+                            Passes
                           </span>
                           <div className="mt-0.5 font-serif text-2xl italic text-[#111A14]">
                             {compileResult?.ok ? compileResult.passes?.length ?? 0 : '--'}
@@ -894,11 +915,11 @@ export default function App() {
                         </div>
                       ) : (
                         <p className="font-sans text-sm text-[#55635A]">
-                          {compileResult?.ok && beginnerMode
-                            ? `GCC made ${compileResult.passes?.length ?? 0} small checks while turning your code into machine instructions.`
+                          {compileResult?.ok
+                            ? `GCC ran ${compileResult.passes?.length ?? 0} passes on your code.`
                             : optLevel === 'O0'
-                              ? 'Running literal unoptimized code. Switch to -O2 or -O3 in the bar above to compare.'
-                              : 'Select Flow map or What changed below to inspect GCC transformations.'}
+                              ? 'Running literal unoptimized code. Switch to -O2 or -O3 above to compare.'
+                              : 'Select Flow map or What changed below to inspect transformations.'}
                         </p>
                       )}
                     </>
@@ -909,11 +930,9 @@ export default function App() {
                   <span>Keys 1–6 switch stages · ? shortcuts</span>
                   <span>
                     {compileResult?.ok
-                      ? beginnerMode
-                        ? `${compileResult.passes?.length ?? 0} compiler checks finished`
-                        : `${compileResult.passes?.length ?? 0} passes · ${
-                            compileResult.cfg ? Object.keys(compileResult.cfg).length : 0
-                          } fns`
+                      ? `${compileResult.passes?.length ?? 0} passes · ${
+                          compileResult.cfg ? Object.keys(compileResult.cfg).length : 0
+                        } fns`
                       : 'Waiting for compile'}
                   </span>
                 </div>
@@ -943,7 +962,6 @@ export default function App() {
                 onHoverSourceLine={setHighlightedLine}
                 optLevel={shownOpt}
                 o0AssemblyClean={hasO0ForScope ? o0Baseline.assemblyClean : ''}
-                beginnerMode={beginnerMode}
                 justCompiled={justCompiled}
               />
             </motion.div>
@@ -1028,7 +1046,6 @@ export default function App() {
                       compileResult={compileResult}
                       loading={compiling}
                       onHighlightSourceLines={setFlowHighlightLines}
-                      beginnerMode={beginnerMode}
                     />
                   )}
 
@@ -1038,7 +1055,6 @@ export default function App() {
                       lang={lang}
                       currentOpt={optLevel}
                       currentResult={compileResult}
-                      beginnerMode={beginnerMode}
                       onJumpToFlowMap={(targetOpt) => {
                         if (targetOpt && targetOpt !== optLevel) setOptLevel(targetOpt);
                         setActiveTab('graph');
@@ -1052,13 +1068,20 @@ export default function App() {
                       loading={compiling}
                       optLevel={optLevel}
                       compileResult={compileResult}
-                      beginnerMode={beginnerMode}
                     />
                   )}
                 </motion.div>
               </AnimatePresence>
             </TabErrorBoundary>
           </main>
+
+          {showDebugPanel && (
+            <DebugPanel
+              health={health}
+              lastRequest={lastRequestMeta}
+              recentTimings={recentTimings}
+            />
+          )}
 
           {/* FOOTER TILE */}
           <footer className="tile-cream flex flex-wrap items-center justify-between gap-3 px-6 py-4">

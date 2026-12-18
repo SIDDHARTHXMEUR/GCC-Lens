@@ -454,7 +454,6 @@ export function runCInterpreter(code) {
 
   const trace = [];
   const callStack = [];
-  let truncated = false;
   let comparisons = 0;
   let swaps = 0;
   let pendingSwap = null;
@@ -483,7 +482,6 @@ export function runCInterpreter(code) {
 
   function recordStep(line, description, scopes, extra = {}) {
     if (trace.length >= MAX_STEPS) {
-      truncated = true;
       throw new Error('STEP_LIMIT');
     }
     const snap = snapshotLocals(scopes);

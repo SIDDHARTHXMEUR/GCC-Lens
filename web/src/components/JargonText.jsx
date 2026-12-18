@@ -1,5 +1,29 @@
 import { useMemo, useState } from 'react';
 import { GLOSSARY_TERMS } from '../data/glossary';
+import { COPY } from '../copy';
+
+export function TwoVoiceText({ text, onInk = false }) {
+  if (!text) return null;
+  const parts = String(text).split(/(\{\{[^}]+\}\})/g);
+  const monoColor = onInk ? 'text-[#EFEBDD]/80' : 'text-[#4A5A50]';
+  return (
+    <>
+      {parts.map((part, idx) => {
+        if (part.startsWith('{{') && part.endsWith('}}')) {
+          return (
+            <code
+              key={idx}
+              className={`font-mono text-[0.86em] font-normal ${monoColor}`}
+            >
+              {part.slice(2, -2)}
+            </code>
+          );
+        }
+        return <span key={idx}>{part}</span>;
+      })}
+    </>
+  );
+}
 
 const ALIAS_MAP = new Map();
 const ALL_ALIASES = [];
@@ -124,7 +148,7 @@ export function GlossaryModal({ open, onClose }) {
       >
         <div className="flex items-center justify-between border-b hairline-cream px-6 py-4">
           <div>
-            <span className="mono-label text-[#55635A]">Glossary · Plain English</span>
+            <span className="mono-label text-[#4A5A50]">{COPY.header.glossary}</span>
             <h2 className="mt-0.5 font-serif text-3xl text-[#111A14]">
               Words you will see here
             </h2>
@@ -134,7 +158,7 @@ export function GlossaryModal({ open, onClose }) {
             onClick={onClose}
             className="rounded-[10px] border hairline-cream px-3.5 py-2 font-mono text-xs uppercase text-[#111A14] hover:bg-[#F1EDE0]"
           >
-            Close
+            {COPY.actions.close}
           </button>
         </div>
 

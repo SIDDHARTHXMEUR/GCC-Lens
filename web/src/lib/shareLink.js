@@ -60,13 +60,12 @@ export async function encodeShareHash(state) {
   }
 
   const payload = JSON.stringify({
-    v: 1,
+    v: 2,
     code,
     lang: state.lang === 'cpp' ? 'cpp' : 'c',
     optLevel: ['O0', 'O1', 'O2', 'O3', 'Os'].includes(state.optLevel) ? state.optLevel : 'O0',
     activeTab: typeof state.activeTab === 'string' ? state.activeTab : 'watch',
-    activeStageId: typeof state.activeStageId === 'string' ? state.activeStageId : 'assembly',
-    beginnerMode: state.beginnerMode !== false
+    activeStageId: typeof state.activeStageId === 'string' ? state.activeStageId : 'assembly'
   });
 
   const { kind, bytes } = await compressUtf8(payload);
@@ -98,8 +97,7 @@ export async function decodeShareHash(hashString) {
       activeTab: ['watch', 'graph', 'compare', 'passes'].includes(parsed.activeTab)
         ? parsed.activeTab
         : 'watch',
-      activeStageId: typeof parsed.activeStageId === 'string' ? parsed.activeStageId : 'assembly',
-      beginnerMode: parsed.beginnerMode !== false
+      activeStageId: typeof parsed.activeStageId === 'string' ? parsed.activeStageId : 'assembly'
     };
   } catch {
     return null;

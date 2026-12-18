@@ -1,6 +1,15 @@
 import { useMemo, useState } from 'react';
 import { STAGES } from '../data/stages';
 
+const TOUR_ANALOGIES = {
+  source: 'Think of this like handwritten kitchen notes before a chef prepares them.',
+  preprocessed: 'Think of expanding shorthand abbreviations on a recipe card into full measurements.',
+  gimple: 'Think of splitting a big assembly task into tiny, repeatable conveyor steps.',
+  rtl: 'Think of placing ingredients into exact bowls within arm’s reach on the stove.',
+  assembly: 'Think of translating cooking steps into the exact spoken commands the kitchen crew obeys.',
+  disassembly: 'Think of laminating the final instruction sheet so the CPU runs it straight away.'
+};
+
 const QUIZ_QUESTIONS = [
   {
     prompt: 'What does a compiler like GCC do?',
@@ -195,9 +204,12 @@ export function TourPanel({
     );
   }
 
+  const stageTitle = activeStage ? `${activeStage.plain} (${activeStage.tech})` : '';
+
   if (tourStep >= 0 && activeStage) {
     const isLast = tourStep === STAGES.length - 1;
     const story = buildFriendlyStory(activeStage.id, code, lang, compileResult);
+    const analogy = TOUR_ANALOGIES[activeStage.id];
 
     return (
       <section aria-label="Guided 60-second compiler tour" className="tile-pine px-6 py-5">
@@ -205,7 +217,7 @@ export function TourPanel({
           <div className="max-w-3xl">
             <div className="flex flex-wrap items-center gap-3">
               <span className="mono-label text-[#CDF25A]">
-                60-Second Tour · Step {tourStep + 1} of {STAGES.length} — {activeStage.title}
+                60-Second Tour · Step {tourStep + 1} of {STAGES.length} — {stageTitle}
               </span>
               <div className="flex items-center gap-1.5" aria-hidden="true">
                 {STAGES.map((st, idx) => (
@@ -225,6 +237,11 @@ export function TourPanel({
             <p className="mt-2 font-serif text-2xl leading-snug text-[#F1EDE0]">
               {story}
             </p>
+            {analogy && (
+              <p className="mt-2 font-sans text-sm text-[#F1EDE0]/80">
+                {analogy}
+              </p>
+            )}
           </div>
 
           <div className="flex flex-wrap items-center gap-2">

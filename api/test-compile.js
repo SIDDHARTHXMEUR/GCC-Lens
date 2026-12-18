@@ -100,6 +100,36 @@ int main() {
 }`
   },
   {
+    name: 'Dead code elimination',
+    lang: 'c',
+    code: `int main() { int keep = 42; int unused = 100 * 99; if (0) { keep = keep + unused; } return keep; }`
+  },
+  {
+    name: 'Array sum',
+    lang: 'c',
+    code: `int main() { int nums[8] = {2,4,6,8,10,12,14,16}; int total = 0; for (int i = 0; i < 8; i++) total += nums[i]; return total; }`
+  },
+  {
+    name: 'Switch statement',
+    lang: 'c',
+    code: `int reward(int r) { switch (r) { case 1: return 100; case 2: return 50; default: return 5; } }\nint main() { return reward(2); }`
+  },
+  {
+    name: 'Struct geometry',
+    lang: 'c',
+    code: `struct Box { int w; int h; }; int main() { struct Box b = {6, 7}; return b.w * b.h; }`
+  },
+  {
+    name: 'Simple pointer swap',
+    lang: 'c',
+    code: `void sw(int *a, int *b) { int t = *a; *a = *b; *b = t; } int main() { int x = 10, y = 25; sw(&x, &y); return x; }`
+  },
+  {
+    name: 'String length loop',
+    lang: 'c',
+    code: `int len(const char *s) { int n = 0; while (s[n]) n++; return n; } int main() { return len("gcc"); }`
+  },
+  {
     name: 'Hello with a typo',
     lang: 'c',
     expectError: true,
@@ -109,6 +139,12 @@ int main() {
     printf("Hello, GCC Lens!\\n")
     return 0;
 }`
+  },
+  {
+    name: 'Break it: Unknown variable',
+    lang: 'c',
+    expectError: true,
+    code: `int main() { int a = 1; return a + missing_var; }`
   }
 ];
 

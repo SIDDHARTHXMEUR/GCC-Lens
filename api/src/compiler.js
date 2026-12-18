@@ -37,6 +37,15 @@ class LruCache {
 
 const compileCache = new LruCache(100);
 
+export function resolveTool(toolName) {
+  const binDir = (process.env.GCC_BIN_DIR || '').trim();
+  if (!binDir) return toolName;
+  const exeName = process.platform === 'win32' && !toolName.endsWith('.exe')
+    ? `${toolName}.exe`
+    : toolName;
+  return path.join(binDir, exeName);
+}
+
 function normalizeText(text) {
   return (text ?? '').replace(/\r\n/g, '\n').replace(/\r/g, '\n');
 }
@@ -91,10 +100,24 @@ export function validateInput({ code, lang, optLevel }) {
   return null;
 }
 
+function buildChildEnv() {
+  const binDir = (process.env.GCC_BIN_DIR || '').trim();
+  if (!binDir) return process.env;
+  const sep = path.delimiter;
+  const env = { ...process.env };
+  const pathKey = Object.keys(env).find((k) => k.toLowerCase() === 'path') || 'PATH';
+  const existing = env[pathKey] || '';
+  if (!existing.toLowerCase().startsWith(binDir.toLowerCase())) {
+    env[pathKey] = existing ? `${binDir}${sep}${existing}` : binDir;
+  }
+  return env;
+}
+
 function execCommand(cmd, args, cwd, timeoutMs = COMPILE_TIMEOUT_MS) {
   return new Promise((resolve) => {
     const child = spawn(cmd, args, {
       cwd,
+      env: buildChildEnv(),
       stdio: ['ignore', 'pipe', 'pipe'],
       windowsHide: true
     });
@@ -142,17 +165,311 @@ function execCommand(cmd, args, cwd, timeoutMs = COMPILE_TIMEOUT_MS) {
   });
 }
 
-function countAssemblyInstructions(asmText) {
-  const lines = normalizeText(asmText).split('\n');
-  let count = 0;
-  for (const rawLine of lines) {
-    const withoutComment = rawLine.replace(/#.*$/, '').trim();
-    if (!withoutComment) continue;
-    if (withoutComment.startsWith('.') || withoutComment.startsWith('/')) continue;
-    if (withoutComment.endsWith(':')) continue;
-    count += 1;
+export async function detectGccVersion() {
+  const res = await execCommand(resolveTool('gcc'), ['--version'], os.tmpdir(), 5000);
+  if (res.code !== 0) {
+    return {
+      gccVersion: 'unknown',
+      gccMajor: 0,
+      gccBanner: (res.stderr || 'gcc not found').trim()
+    };
   }
-  return count;
+  const firstLine = normalizeText(res.stdout).split('\n')[0]?.trim() || '';
+  const verMatch = firstLine.match(/(\d+\.\d+\.\d+)/) || firstLine.match(/(\d+\.\d+)/);
+  const gccVersion = verMatch ? verMatch[1] : 'unknown';
+  const gccMajor = verMatch ? Number(gccVersion.split('.')[0]) : 0;
+  return {
+    gccVersion,
+    gccMajor,
+    gccBanner: firstLine
+  };
+}
+
+function isInternalDebugLabel(label) {
+  return /^\.(?:LFB|LFE|Ltext|Letext|Ldebug|LASF|LLST|Lframe|LCFI|LVL|LBB|LBE)/i.test(label);
+}
+
+export function processAssembly(asmRaw) {
+  const lines = normalizeText(asmRaw).split('\n');
+  const cleanLines = [];
+  const lineGroups = [];
+  let inDebugSection = false;
+  let userFileId = '1';
+  let currentSourceLine = 0; // 0 = function setup / prologue before first .loc
+  let instructionCount = 0;
+
+  const pushInstructionToGroup = (srcLine, instr) => {
+    const last = lineGroups[lineGroups.length - 1];
+    if (last && last.sourceLine === srcLine) {
+      last.instructions.push(instr);
+    } else {
+      lineGroups.push({ sourceLine: srcLine, instructions: [instr] });
+    }
+  };
+
+  for (const rawLine of lines) {
+    const trimmed = rawLine.trim();
+    if (!trimmed) continue;
+
+    // Track debug sections (DWARF metadata from -g)
+    if (/^\.section\s+["']?\.debug_/i.test(trimmed)) {
+      inDebugSection = true;
+      continue;
+    }
+    if (/^\.(?:text|section\s+["']?\.text)\b/i.test(trimmed)) {
+      inDebugSection = false;
+      currentSourceLine = 0;
+      continue;
+    }
+    if (/^\.section\b/i.test(trimmed)) {
+      inDebugSection = /^\.section\s+["']?\.(?:debug_|rdata|rodata|eh_frame|xdata|pdata)/i.test(trimmed);
+      continue;
+    }
+    if (inDebugSection) continue;
+
+    // Track .file N "main.c" / "main.cpp"
+    const fileMatch = trimmed.match(/^\.file\s+(\d+)\s+"([^"]+)"/);
+    if (fileMatch) {
+      if (/main\.(?:c|cpp)$/i.test(fileMatch[2])) {
+        userFileId = fileMatch[1];
+      }
+      continue;
+    }
+
+    // Track .loc <fileId> <line>
+    const locMatch = trimmed.match(/^\.loc\s+(\d+)\s+(\d+)/);
+    if (locMatch) {
+      currentSourceLine = locMatch[1] === userFileId ? Number(locMatch[2]) : null;
+      continue;
+    }
+
+    // Strip compiler comments and assembler directives
+    if (trimmed.startsWith('#') || trimmed.startsWith('//') || trimmed.startsWith('/*')) {
+      continue;
+    }
+    if (trimmed.startsWith('.') && !trimmed.endsWith(':')) {
+      continue;
+    }
+
+    // Handle labels (function names or .L2:)
+    if (trimmed.endsWith(':')) {
+      if (isInternalDebugLabel(trimmed)) continue;
+      cleanLines.push(trimmed);
+      if (!trimmed.startsWith('.')) {
+        currentSourceLine = 0;
+        pushInstructionToGroup(0, trimmed);
+      } else if (currentSourceLine !== null) {
+        pushInstructionToGroup(currentSourceLine, trimmed);
+      }
+      continue;
+    }
+
+    // Real CPU instruction: strip trailing verbose-asm `# comment`
+    const noComment = rawLine.replace(/\s+#.*$/, '').trimEnd();
+    const cleanInstr = noComment.trim();
+    if (!cleanInstr || cleanInstr.startsWith('.')) continue;
+
+    instructionCount += 1;
+    cleanLines.push(`    ${cleanInstr}`);
+    if (currentSourceLine !== null) {
+      pushInstructionToGroup(currentSourceLine, cleanInstr);
+    }
+  }
+
+  return {
+    assemblyClean: cleanLines.join('\n'),
+    asmLineGroups: lineGroups,
+    asmInstructions: instructionCount
+  };
+}
+
+function trimGimple(text) {
+  const lines = normalizeText(text).split('\n');
+  const out = [];
+  for (const line of lines) {
+    const t = line.trim();
+    if (t.startsWith(';;')) continue;
+    if (/^#\s*DEBUG\b/i.test(t)) continue;
+    if (!t && out.length > 0 && out[out.length - 1] === '') continue;
+    out.push(line);
+  }
+  return out.join('\n').trim();
+}
+
+function trimRtl(text) {
+  const lines = normalizeText(text).split('\n');
+  const out = [];
+  let skippingNote = false;
+  let parenDepth = 0;
+
+  for (const line of lines) {
+    const t = line.trim();
+    if (t.startsWith(';;')) {
+      if (t.startsWith(';; Function ')) {
+        out.push(t.replace(/^;;\s*/, ''));
+      }
+      continue;
+    }
+
+    if (!skippingNote && /^\(note\b/.test(t)) {
+      let delta = 0;
+      for (const ch of t) {
+        if (ch === '(') delta += 1;
+        else if (ch === ')') delta -= 1;
+      }
+      if (delta > 0) {
+        skippingNote = true;
+        parenDepth = delta;
+      }
+      continue;
+    }
+
+    if (skippingNote) {
+      for (const ch of t) {
+        if (ch === '(') parenDepth += 1;
+        else if (ch === ')') parenDepth -= 1;
+      }
+      if (parenDepth <= 0) {
+        skippingNote = false;
+        parenDepth = 0;
+      }
+      continue;
+    }
+
+    if (!t && out.length > 0 && out[out.length - 1] === '') continue;
+    out.push(line);
+  }
+
+  return out.join('\n').trim();
+}
+
+function trimDisassembly(text) {
+  const lines = normalizeText(text).split('\n');
+  const out = [];
+  for (const line of lines) {
+    const t = line.trim();
+    if (!t) {
+      if (out.length > 0 && out[out.length - 1] !== '') out.push('');
+      continue;
+    }
+    if (/^main\.o:\s+file format/i.test(t)) continue;
+    if (/^Disassembly of section/i.test(t)) continue;
+    // Trim trailing alignment nops
+    if (/^[0-9a-f]+:\s+(?:90\s+|66\s+.*nop|0f\s+1f.*nop).*nop\s*$/i.test(t)) continue;
+    out.push(line);
+  }
+  return out.join('\n').trim();
+}
+
+export function buildCfgFromGimpleDump(gimpleText) {
+  const text = normalizeText(gimpleText);
+  if (!text) return {};
+
+  const fnHeaderRe = /^;; Function\s+(.+?)\s+\(([^,)]+)/gm;
+  const headers = [];
+  let match;
+  while ((match = fnHeaderRe.exec(text)) !== null) {
+    headers.push({
+      displayName: match[1].trim(),
+      shortName: match[2].trim(),
+      startIdx: match.index
+    });
+  }
+
+  const result = {};
+  headers.forEach((hdr, fnIdx) => {
+    const endIdx = fnIdx + 1 < headers.length ? headers[fnIdx + 1].startIdx : text.length;
+    const chunk = text.slice(hdr.startIdx, endIdx);
+    const bbRe = /^\s*<bb\s+(\d+)>[^:\n]*:/gm;
+    const bbMatches = [];
+    let bm;
+    while ((bm = bbRe.exec(chunk)) !== null) {
+      bbMatches.push({ num: Number(bm[1]), index: bm.index, headerEnd: bm.index + bm[0].length });
+    }
+    if (bbMatches.length === 0) return;
+
+    const blocks = bbMatches.map((b, i) => {
+      const bodyEnd = i + 1 < bbMatches.length ? bbMatches[i + 1].index : chunk.lastIndexOf('}');
+      const rawBody = chunk.slice(b.headerEnd, bodyEnd > b.headerEnd ? bodyEnd : chunk.length);
+      const lines = rawBody
+        .split('\n')
+        .map((l) => l.trim())
+        .filter((l) => l && !l.startsWith('//') && !/^<L\d+>:$/i.test(l));
+      return { num: b.num, lines };
+    });
+
+    const escapeDot = (s) =>
+      s
+        .replace(/\\/g, '\\\\')
+        .replace(/"/g, '\\"')
+        .replace(/</g, '\\<')
+        .replace(/>/g, '\\>')
+        .replace(/\|/g, '\\|')
+        .replace(/ /g, '\\ ');
+
+    const dotLines = [
+      `digraph "${hdr.displayName}" {`,
+      'overlap=false;',
+      `subgraph "cluster_${hdr.displayName}" {`,
+      `\tlabel="${hdr.displayName} ()";`,
+      `\tfn_${fnIdx}_basic_block_0 [shape=Mdiamond,style=filled,fillcolor=white,label="ENTRY"];`,
+      `\tfn_${fnIdx}_basic_block_1 [shape=Mdiamond,style=filled,fillcolor=white,label="EXIT"];`
+    ];
+
+    for (const blk of blocks) {
+      const bodyEscaped = blk.lines.map((l) => `|${escapeDot(l)}\\l`).join('\n');
+      dotLines.push(
+        `\tfn_${fnIdx}_basic_block_${blk.num} [shape=record,style=filled,fillcolor=lightgrey,label="{ FREQ:0 |\\<bb\\ ${blk.num}\\>:\\l\n${bodyEscaped}\n}"];`
+      );
+    }
+
+    // Entry edge
+    dotLines.push(
+      `\tfn_${fnIdx}_basic_block_0:s -> fn_${fnIdx}_basic_block_${blocks[0].num}:n [style="solid,bold",constraint=true];`
+    );
+
+    blocks.forEach((blk, i) => {
+      const joined = blk.lines.join('\n');
+      const gotoTargets = [];
+      const gotoRe = /goto\s+<bb\s+(\d+)>/g;
+      let gm;
+      while ((gm = gotoRe.exec(joined)) !== null) {
+        gotoTargets.push(Number(gm[1]));
+      }
+
+      const hasReturn = /\breturn\b/.test(joined);
+      const hasIf = /\bif\s*\(/.test(joined);
+      const endsWithUnconditionalGoto = /goto\s+<bb\s+\d+>;(?:\s*\[[^\]]*\])?\s*$/.test(
+        blk.lines[blk.lines.length - 1] || ''
+      );
+
+      for (const target of gotoTargets) {
+        const isBack = target <= blk.num;
+        dotLines.push(
+          `\tfn_${fnIdx}_basic_block_${blk.num}:s -> fn_${fnIdx}_basic_block_${target}:n [style="${
+            isBack ? 'dotted,bold' : 'solid,bold'
+          }",constraint=${isBack ? 'false' : 'true'}];`
+        );
+      }
+
+      if (hasReturn) {
+        dotLines.push(
+          `\tfn_${fnIdx}_basic_block_${blk.num}:s -> fn_${fnIdx}_basic_block_1:n [style="solid,bold",constraint=true];`
+        );
+      } else if ((!endsWithUnconditionalGoto && !hasIf) || (hasIf && gotoTargets.length < 2)) {
+        const nextBlock = blocks[i + 1];
+        const nextTarget = nextBlock ? nextBlock.num : 1;
+        dotLines.push(
+          `\tfn_${fnIdx}_basic_block_${blk.num}:s -> fn_${fnIdx}_basic_block_${nextTarget}:n [style="solid,bold",constraint=true];`
+        );
+      }
+    });
+
+    dotLines.push('}', '}');
+    result[hdr.displayName] = `${dotLines.join('\n')}\n`;
+  });
+
+  return result;
 }
 
 export function extractFunctionCfgs(dotContent) {
@@ -219,7 +536,7 @@ export async function compileCode({ code, lang, optLevel }) {
 
   const cacheKey = crypto
     .createHash('sha256')
-    .update(`${lang}:${optLevel}:${code}`)
+    .update(`${process.env.GCC_BIN_DIR || ''}:${lang}:${optLevel}:${code}`)
     .digest('hex');
 
   const cached = compileCache.get(cacheKey);
@@ -227,7 +544,8 @@ export async function compileCode({ code, lang, optLevel }) {
     return cached;
   }
 
-  const compiler = lang === 'cpp' ? 'g++' : 'gcc';
+  const compiler = resolveTool(lang === 'cpp' ? 'g++' : 'gcc');
+  const objdumpBin = resolveTool('objdump');
   const srcName = lang === 'cpp' ? 'main.cpp' : 'main.c';
   const optFlag = `-${optLevel}`;
   const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'gcc-lens-'));
@@ -275,7 +593,7 @@ export async function compileCode({ code, lang, optLevel }) {
 
     const objPath = path.join(tmpDir, 'main.o');
     const [objdumpRes, objStat, asmRaw, entries] = await Promise.all([
-      execCommand('objdump', ['-d', '-C', 'main.o'], tmpDir),
+      execCommand(objdumpBin, ['-d', '-C', 'main.o'], tmpDir),
       fs.stat(objPath),
       fs.readFile(path.join(tmpDir, 'main.s'), 'utf8'),
       fs.readdir(tmpDir)
@@ -285,19 +603,23 @@ export async function compileCode({ code, lang, optLevel }) {
     let gimpleFile = null;
     let optimizedFile = null;
     let rtlFile = null;
-    let optimizedDotFile = null;
-    let cfgDotFile = null;
+    const optimizedDotFiles = [];
+    const cfgDotFiles = [];
+    const otherDotFiles = [];
 
     for (const entry of entries) {
       if (entry.endsWith('.optimized.dot')) {
-        optimizedDotFile = entry;
+        optimizedDotFiles.push(entry);
         continue;
       }
       if (entry.endsWith('.cfg.dot')) {
-        cfgDotFile = entry;
+        cfgDotFiles.push(entry);
         continue;
       }
-      if (entry.endsWith('.dot')) continue;
+      if (entry.endsWith('.dot')) {
+        otherDotFiles.push(entry);
+        continue;
+      }
 
       if (entry.endsWith('.gimple')) {
         gimpleFile = entry;
@@ -325,11 +647,17 @@ export async function compileCode({ code, lang, optLevel }) {
       return sanitizePaths(raw, tmpDir);
     };
 
-    const [gimple, optimized, rtl, dotRaw, passesRaw] = await Promise.all([
+    const dotCandidates = optimizedDotFiles.length > 0
+      ? optimizedDotFiles
+      : cfgDotFiles.length > 0
+        ? cfgDotFiles
+        : otherDotFiles;
+
+    const [gimple, optimized, rtl, dotTexts, passesRaw] = await Promise.all([
       readSafe(gimpleFile),
       readSafe(optimizedFile),
       readSafe(rtlFile),
-      readSafe(optimizedDotFile || cfgDotFile),
+      Promise.all(dotCandidates.map((f) => readSafe(f))),
       Promise.all(
         treeFiles.map(async (item) => ({
           index: item.index,
@@ -339,24 +667,52 @@ export async function compileCode({ code, lang, optLevel }) {
       )
     ]);
 
-    const passes = passesRaw.filter((p) => p.content.trim().length > 0);
+    const passes = passesRaw
+      .filter((p) => p.content.trim().length > 0)
+      .map((p) => ({
+        ...p,
+        cleanContent: trimGimple(p.content)
+      }));
+
     const assembly = sanitizePaths(asmRaw, tmpDir);
+    const { assemblyClean, asmLineGroups, asmInstructions } = processAssembly(assembly);
     const disassembly = sanitizePaths(objdumpRes.stdout || objdumpRes.stderr, tmpDir);
     const preprocessed = sanitizePaths(preprocessRes.stdout, tmpDir);
-    const cfg = dotRaw ? extractFunctionCfgs(dotRaw) : {};
+
+    let cfg = {};
+    const dotLooksCorrupted = dotTexts.some((t) => t && !t.trimStart().startsWith('digraph'));
+    if (!dotLooksCorrupted) {
+      for (const dotText of dotTexts) {
+        if (!dotText) continue;
+        Object.assign(cfg, extractFunctionCfgs(dotText));
+      }
+    }
+
+    // GCC 16 on Windows UCRT can truncate multi-function .dot files; fall back to GIMPLE text dump
+    const fallbackCfg = buildCfgFromGimpleDump(optimized || gimple);
+    const fallbackNames = Object.keys(fallbackCfg);
+    if (dotLooksCorrupted || fallbackNames.length > Object.keys(cfg).length) {
+      cfg = fallbackCfg;
+    }
 
     const result = {
       ok: true,
       preprocessed,
       gimple,
+      gimpleClean: trimGimple(gimple),
       optimized,
+      optimizedClean: trimGimple(optimized),
       rtl,
+      rtlClean: trimRtl(rtl),
       assembly,
+      assemblyClean,
+      asmLineGroups,
       disassembly,
+      disassemblyClean: trimDisassembly(disassembly),
       passes,
       cfg,
       stats: {
-        asmInstructions: countAssemblyInstructions(assembly),
+        asmInstructions,
         objectBytes: objStat.size
       },
       errors: ''

@@ -109,8 +109,8 @@ async function postJson(url, body) {
   return res.json();
 }
 
-const server = startServer(0);
-await once(server, 'listening');
+const server = await startServer(0);
+if (!server.listening) await once(server, 'listening');
 const addr = server.address();
 const baseUrl = `http://127.0.0.1:${addr.port}`;
 
@@ -118,8 +118,10 @@ try {
   // 1. Health check
   const healthRes = await fetch(`${baseUrl}/health`);
   assert.equal(healthRes.status, 200);
-  assert.deepEqual(await healthRes.json(), { ok: true });
-  console.log('PASS /health');
+  const healthJson = await healthRes.json();
+  assert.equal(healthJson.ok, true);
+  assert.ok(healthJson.gccMajor >= 12, `Expected GCC >= 12, got ${healthJson.gccVersion}`);
+  console.log('PASS /health', healthJson.gccVersion);
 
   // 2. All 6 examples at O0 and O3
   for (const ex of EXAMPLES) {

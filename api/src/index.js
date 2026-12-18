@@ -3,7 +3,10 @@ import { fileURLToPath } from 'node:url';
 import express from 'express';
 import cors from 'cors';
 import rateLimit from 'express-rate-limit';
-import { compileCode } from './compiler.js';
+import { loadApiEnv } from './env.js';
+import { compileCode, detectGccVersion } from './compiler.js';
+
+loadApiEnv();
 
 const app = express();
 const PORT = Number(process.env.PORT) || 8080;
@@ -37,7 +40,7 @@ app.use(express.json({ limit: '64kb' }));
 
 const compileLimiter = rateLimit({
   windowMs: 60 * 1000,
-  max: 45,
+  max: 60,
   standardHeaders: true,
   legacyHeaders: false,
   message: {
@@ -46,8 +49,27 @@ const compileLimiter = rateLimit({
   }
 });
 
-app.get('/health', (_req, res) => {
-  res.json({ ok: true });
+let gccInfo = { gccVersion: 'unknown', gccMajor: 0, gccBanner: '' };
+
+export async function initGccInfo() {
+  gccInfo = await detectGccVersion();
+  console.log(
+    `Using GCC: ${gccInfo.gccVersion} (${gccInfo.gccBanner || 'no banner'})` +
+      (process.env.GCC_BIN_DIR ? ` [GCC_BIN_DIR=${process.env.GCC_BIN_DIR}]` : '')
+  );
+  return gccInfo;
+}
+
+app.get('/health', async (_req, res) => {
+  if (gccInfo.gccVersion === 'unknown') {
+    await initGccInfo();
+  }
+  res.json({
+    ok: true,
+    gccVersion: gccInfo.gccVersion,
+    gccMajor: gccInfo.gccMajor,
+    gccBanner: gccInfo.gccBanner
+  });
 });
 
 app.post('/api/compile', compileLimiter, async (req, res) => {
@@ -77,7 +99,8 @@ app.use((err, _req, res, _next) => {
   return res.status(500).json({ ok: false, errors: 'Internal server error.' });
 });
 
-export function startServer(port = PORT) {
+export async function startServer(port = PORT) {
+  await initGccInfo();
   return app.listen(port, '0.0.0.0', () => {
     console.log(`GCC Lens API listening on http://localhost:${port}`);
   });

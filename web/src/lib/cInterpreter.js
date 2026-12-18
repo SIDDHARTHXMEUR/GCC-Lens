@@ -761,7 +761,7 @@ export function runCInterpreter(code) {
         const desc = swapped
           ? `Swapped ${swapped.name}[${swapped.indices[0]}] and ${swapped.name}[${swapped.indices[1]}]`
           : stmt.expr.kind === 'Assign'
-            ? `Update ${stmt.expr.left.name || 'value'} -> ${val}`
+            ? `Update ${stmt.expr.left.name || 'value'} → ${val}`
             : stmt.expr.kind === 'Call'
               ? `Finished ${stmt.expr.name}()`
               : stmt.expr.kind === 'Unary'

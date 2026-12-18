@@ -60,6 +60,30 @@ assert.ok(!cleanedGimple.includes('funcdef_no'));
 assert.ok(!cleanedGimple.includes('D.2978'));
 assert.ok(!cleanedGimple.includes('[INV]'));
 assert.match(cleanedGimple, /sum = sum \+ i;/);
+assert.match(cleanedGimple, /goto label_1;/);
+assert.ok(!/\bgoto\s*;/.test(cleanedGimple), 'cleanGimpleText must preserve goto targets');
+
+// Step 9 sanitizer test: distinct labels and zero empty `goto ;`
+const loopDumpSample = `<bb 2> [local count: 118111600]:
+  sum_3 = 0;
+  i_4 = 1;
+  goto <bb 4>; [INV]
+<bb 3> [local count: 955630225]:
+  sum_7 = sum_1 + i_2;
+  i_8 = i_2 + 1;
+<bb 4> [local count: 1073741824]:
+  if (i_2 <= 10)
+    goto <bb 3>; [89.00%]
+  else
+    goto <bb 5>; [11.00%]
+<bb 5> [local count: 118111600]:
+  return sum_1;`;
+const loopSanitized = sanitizeDumpText(loopDumpSample, { beginner: true });
+assert.ok(!/\bgoto\s*;/.test(loopSanitized), 'Loop sum dump must never contain empty goto ;');
+assert.match(loopSanitized, /\blabel_1:/);
+assert.match(loopSanitized, /\blabel_2:/);
+assert.match(loopSanitized, /goto label_3;/);
+assert.match(loopSanitized, /goto label_4;/);
 
 assert.match(describePass('einline'), /Copies a small helper function/);
 assert.equal(describePassMeta('ccp1').plainTitle, 'Replace constants · CCP');
@@ -150,7 +174,7 @@ for (const ex of EXAMPLES) {
 
 // Sanitizer regression tests (1a)
 assert.equal(sanitizeDumpLine('97603131]:', { beginner: false }), '');
-assert.equal(sanitizeDumpLine('<bb 2> [local count: 1073741824]:', { beginner: false }), '');
+assert.equal(sanitizeDumpLine('<bb 2> [local count: 1073741824]:', { beginner: true }), 'label_2:');
 assert.equal(sanitizeDumpLine('[probability: 89.00%]', { beginner: true }), '');
 assert.equal(sanitizeDumpLine('# .MEM_4 = PHI <.MEM_2(2), .MEM_3(3)>', { beginner: true }), '');
 const messyBlockDot = `digraph "main" {

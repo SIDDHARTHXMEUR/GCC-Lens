@@ -65,7 +65,7 @@ function buildStoryCards(leftRes, rightRes, leftOpt, rightOpt, interpreterResult
   const pct = leftAsm > 0 ? Math.round(((leftAsm - rightAsm) / leftAsm) * 100) : 0;
   const instrCaption =
     pct > 0
-      ? `GCC wrote ${pct}% fewer instructions (${leftBytes} B -> ${rightBytes} B).`
+      ? `GCC wrote ${pct}% fewer instructions (${leftBytes}\u00A0B → ${rightBytes}\u00A0B).`
       : pct < 0
         ? `GCC wrote ${Math.abs(pct)}% more instructions (like unrolling a loop) for speed.`
         : `Same instruction count at -${leftOpt} and -${rightOpt}.`;
@@ -90,7 +90,7 @@ function buildStoryCards(leftRes, rightRes, leftOpt, rightOpt, interpreterResult
   } else if (leftFns > rightFns && rightFns > 0) {
     card2Label = '02 · Function Inlined?';
     loopValue = 'Yes';
-    loopCaption = `GCC merged helper code directly into its caller (${leftFns} -> ${rightFns} functions).`;
+    loopCaption = `GCC merged helper code directly into its caller (${leftFns} → ${rightFns} functions).`;
   }
 
   const solved = analyzeSolvedInAdvance({

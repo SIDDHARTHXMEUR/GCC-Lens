@@ -1,84 +1,100 @@
-const CUT_OFF_HEADER_RE = /^(?:[\w.\s-]*:)?\s*\d+(?:\.\d+)?%?\s*\]\s*:?\s*$/;
+function buildLabelMap(rawText) {
+  const map = new Map();
+  let counter = 1;
+  for (const m of String(rawText || '').matchAll(/<bb\s+(\d+)>/gi)) {
+    const bbId = m[1];
+    if (!map.has(bbId)) {
+      map.set(bbId, `label_${counter++}`);
+    }
+  }
+  return map;
+}
 
 export function sanitizeDumpLine(rawLine, options = {}) {
-  const { beginner = true } = options;
-  if (typeof rawLine !== 'string') return '';
+  const beginner = options.beginner !== false;
+  const labelMap = options.labelMap || null;
+  let line = String(rawLine || '');
 
-  let line = rawLine.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+  // Strip leaked block-header tails like `97603131]:` or `<bb 2> [local count: ...]:`
+  line = line.replace(/^\s*(?:\[\s*local\s+count:[^\]]*\]|\d{3,}\]):\s*/i, '');
+  line = line.replace(/^\s*\[\s*local\s+count:[^\]]*\]\s*:\s*/i, '');
 
-  const trimmedOnly = line.trim();
-  if (!trimmedOnly) return '';
-  if (CUT_OFF_HEADER_RE.test(trimmedOnly)) return '';
-  if (/^(?:FREQ|COUNT)\s*:\s*\d+/i.test(trimmedOnly)) return '';
-  if (/^\[\s*(?:local count|count|probability)\b[^\]]*\]\s*:?\s*$/i.test(trimmedOnly)) return '';
-  if (/^;;\s*/.test(trimmedOnly)) return '';
-  if (/^#\s*DEBUG\b/i.test(trimmedOnly)) return '';
-  if (/^\/\/\s*predicted\b/i.test(trimmedOnly)) return '';
+  // Replace standalone `<bb N> [local count: ...]:` (with optional space before `:`) header cleanly
+  const bbHeaderMatch = line.match(/^(\s*)<bb\s+(\d+)>\s*(?:\[[^\]]*\])?\s*:\s*$/i);
+  if (bbHeaderMatch) {
+    const bbNum = bbHeaderMatch[2];
+    const mapped = labelMap?.get(bbNum) || `label_${bbNum}`;
+    return `${bbHeaderMatch[1]}${mapped}:`;
+  }
 
-  line = line
-    .replace(/<bb\s+\d+>\s*(?:\[[^\]]*\])?\s*:?\s*/gi, '')
-    .replace(/\s*\[local count:\s*[^\]]*\]\s*:?/gi, '')
-    .replace(/\s*\[count:\s*[^\]]*\]\s*:?/gi, '')
-    .replace(/\s*\[probability\s*:\s*[^\]]*\]/gi, '')
-    .replace(/\s*\[[\d.]+%\]/g, '')
-    .replace(/\s*\[(INV|tail call|clobber)\]/gi, '')
-    .replace(/^\s*\d+\s*\]\s*:?\s*/g, '');
+  // Map `<bb N>` inside `goto <bb N>;` BEFORE stripping brackets
+  line = line.replace(/<bb\s+(\d+)>/gi, (_m, bbNum) => labelMap?.get(bbNum) || `label_${bbNum}`);
 
-  const afterHeaderStrip = line.trim();
-  if (!afterHeaderStrip || afterHeaderStrip === ':') return '';
+  // Strip inline `[local count: ...]`, `[count: ...]`, `[probability: ...]`, `[50.00%]`, `[INV]`
+  line = line.replace(/\[(?:local\s+count|count|probability)\s*:[^\]]*\]/gi, '');
+  line = line.replace(/\[\d+(?:\.\d+)?%\]/g, '');
+  line = line.replace(/\s+\[(?:INV|tail call|must tail call|return slot optimization)\]/gi, '');
+
+  // Strip compiler metadata headers and SSA memory/debug noise
+  if (/^\s*;;\s*Function\b/i.test(line) || /funcdef_no=|cgraph_uid=/.test(line)) {
+    return '';
+  }
+  if (beginner && /^\s*#\s*(?:\.MEM_|VUSE\b|DEBUG\b)/.test(line)) {
+    return '';
+  }
+  if (/^\s*\w+\s+D\.\d+;/.test(line)) {
+    return '';
+  }
 
   if (beginner) {
-    if (/^#\s*(?:\.MEM(?:_\d+)?|VUSE\b)/.test(afterHeaderStrip)) return '';
-    if (/^#\s*\S+\s*=\s*PHI\s*</i.test(afterHeaderStrip)) {
-      line = line
-        .replace(/^(\s*)#\s*/, '$1pick value: ')
-        .replace(/\(\d+\)/g, '');
-    }
+    let tempNum = 1;
+    const tempNames = new Map();
     line = line
-      .replace(/\bD\.\d+\b/g, 'temp')
-      .replace(/\b([A-Za-z][A-Za-z0-9]*)_\d+\b/g, '$1')
-      .replace(/(^|[^A-Za-z0-9_])_(\d+)\b/g, '$1t$2')
-      .replace(/\bgoto\s+<bb\s+(\d+)>/gi, 'jump to next step');
+      .replace(/D\.(\d+)/g, (_m, id) => {
+        if (!tempNames.has(id)) tempNames.set(id, `temp_${tempNum++}`);
+        return tempNames.get(id);
+      })
+      .replace(/<L(\d+)>/g, 'exit_label_$1')
+      .replace(/(^|[^\w.])_(\d+)\b/g, '$1temp_$2')
+      .replace(/\b([A-Za-z][A-Za-z0-9]*)_\d+(?:\(\w+\))?\b/g, (full, prefix) =>
+        prefix === 'label' || prefix === 'temp' || prefix === 'exit_label' ? full : prefix
+      )
+      .replace(/\s+\[.*?\]\s*;/g, ';');
   }
 
   return line.trimEnd();
 }
 
 export function sanitizeDumpText(rawText, options = {}) {
-  const { beginner = true } = options;
-  if (typeof rawText !== 'string' || !rawText) return '';
-
-  const lines = rawText.replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n');
+  if (!rawText) return '';
+  const beginner = options.beginner !== false;
+  const labelMap = buildLabelMap(rawText);
+  const rawLines = String(rawText).replace(/\r\n/g, '\n').split('\n');
   const out = [];
-  let braceDepth = 0;
+  let skippingInternalDecl = false;
 
-  for (const raw of lines) {
-    const t = raw.trim();
-    if (!t) {
-      if (out.length > 0 && out[out.length - 1] !== '') {
-        out.push('');
+  for (const rawLine of rawLines) {
+    if (beginner) {
+      if (/^\s*typedef\s+struct\s+_(?:iobuf|GUID)\b/i.test(rawLine)) {
+        skippingInternalDecl = true;
+        continue;
       }
+      if (skippingInternalDecl) {
+        if (/^\s*\}\s*\w*\s*;/.test(rawLine)) skippingInternalDecl = false;
+        continue;
+      }
+      if (/^\s*;;\s*Function\b/i.test(rawLine)) {
+        continue;
+      }
+      if (/^\s*int\s+_\d+\s*;/.test(rawLine)) {
+        continue;
+      }
+    }
+
+    const cleaned = sanitizeDumpLine(rawLine, { ...options, labelMap });
+    if (!cleaned.trim() && (out.length === 0 || !out[out.length - 1].trim())) {
       continue;
     }
-
-    const cleaned = sanitizeDumpLine(raw, { beginner });
-    const ct = cleaned.trim();
-    if (!ct) continue;
-
-    if (braceDepth === 0 && /^return\s+0\s*;\s*$/.test(ct)) continue;
-
-    for (const ch of ct) {
-      if (ch === '{') braceDepth += 1;
-      else if (ch === '}') braceDepth = Math.max(0, braceDepth - 1);
-    }
-
-    if (beginner && /^int\s+(?:temp|t\d+)\s*;\s*$/.test(ct)) continue;
-
-    const prevNonEmpty = [...out].reverse().find((l) => l.trim().length > 0);
-    if (prevNonEmpty && prevNonEmpty.trim() === ct && !/^[{}]$/.test(ct)) {
-      continue;
-    }
-
     out.push(cleaned);
   }
 

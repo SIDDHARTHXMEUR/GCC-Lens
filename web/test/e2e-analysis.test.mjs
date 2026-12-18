@@ -54,6 +54,11 @@ for (const ex of EXAMPLES) {
   for (const [label, res] of [['O0', o0], ['O3', o3]]) {
     for (const dumpField of [res.gimpleClean, res.optimizedClean, res.rtlClean]) {
       assert.ok(!/\[local count|\[probability|\b\d{4,}\]:/.test(dumpField), `${ex.id} ${label} leaked header fragment in dump`);
+      assert.ok(!/\bgoto\s*;/.test(dumpField), `${ex.id} ${label} contains stripped empty goto ;`);
+    }
+    if (ex.id === 'loop-sum' && label === 'O0') {
+      assert.match(res.optimizedClean, /\blabel_1:/, 'Loop sum at -O0 must keep distinct label_1');
+      assert.match(res.optimizedClean, /\blabel_2:/, 'Loop sum at -O0 must keep distinct label_2');
     }
     for (const pass of res.passes) {
       const cleanedPass = sanitizeDumpText(pass.cleanContent || pass.content, { beginner: true });

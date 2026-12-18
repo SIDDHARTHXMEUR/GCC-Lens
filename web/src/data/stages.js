@@ -17,7 +17,7 @@ export const STAGES = [
     explanation:
       'Runs before compilation begins to expand includes and directives.',
     apiField: 'preprocessed',
-    cleanField: 'preprocessed'
+    cleanField: 'preprocessedClean'
   },
   {
     id: 'gimple',

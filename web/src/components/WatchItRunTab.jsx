@@ -3,6 +3,7 @@ import { motion } from 'framer-motion';
 import { runCInterpreter } from '../lib/cInterpreter';
 import { compileSource } from '../lib/api';
 import { analyzeSolvedInAdvance, countLoopsInCfg } from '../lib/analysis';
+import { Execution3DScene } from './Execution3DScene';
 import { JargonText } from './JargonText';
 
 function ArrayBarsVisualizer({ name, values, barIds, comparedIndices, swappedIndices }) {
@@ -52,125 +53,6 @@ function ArrayBarsVisualizer({ name, values, barIds, comparedIndices, swappedInd
             </motion.div>
           );
         })}
-      </div>
-    </div>
-  );
-}
-
-function RegistersVsStack3D({ scalars, optLevel, solved, returnedVal, isFinished, prefersReduced }) {
-  const [tiltEnabled, setTiltEnabled] = useState(true);
-  const stackVars = Object.entries(scalars || {});
-  const stackEliminated = optLevel !== 'O0' && solved?.status === 'yes';
-
-  // Approximate %eax register readout from return value or last modified scalar
-  const lastScalar = stackVars.length > 0 ? stackVars[0] : null;
-  const eaxDisplay = stackEliminated
-    ? `${solved.value}`
-    : isFinished && returnedVal !== undefined
-      ? `${returnedVal}`
-      : lastScalar
-        ? `${lastScalar[1]} (${lastScalar[0]})`
-        : 'ready';
-
-  return (
-    <div className="tile-cream p-5">
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <span className="mono-label text-[#55635A]">Hardware View · Registers vs Stack</span>
-          <p className="mt-0.5 font-sans text-xs text-[#55635A]">
-            {stackEliminated
-              ? `At -${optLevel}, GCC skipped stack variables and placed the answer directly in %eax.`
-              : `At -${optLevel}, values move between stack memory below and CPU registers on top.`}
-          </p>
-        </div>
-
-        {!prefersReduced && (
-          <button
-            type="button"
-            onClick={() => setTiltEnabled((v) => !v)}
-            className="rounded-[8px] border hairline-cream bg-[#F1EDE0] px-2.5 py-1 font-mono text-[11px] text-[#111A14] hover:bg-[#DDE3D0]"
-          >
-            {tiltEnabled ? '2D Flat' : '3D Shelf'}
-          </button>
-        )}
-      </div>
-
-      <div
-        style={{
-          perspective: '900px'
-        }}
-        className="py-1"
-      >
-        <div
-          style={{
-            transformStyle: 'preserve-3d',
-            transform:
-              tiltEnabled && !prefersReduced
-                ? 'rotateX(12deg) rotateY(-5deg)'
-                : 'none',
-            transition: 'transform 320ms cubic-bezier(0.22, 1, 0.36, 1)'
-          }}
-          className="space-y-3"
-        >
-          {/* Upper Tier: CPU Registers */}
-          <div
-            style={{
-              transform: tiltEnabled && !prefersReduced ? 'translateZ(20px)' : 'none'
-            }}
-            className="flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-[#0F2B21] bg-[#0F2B21] px-4 py-3 text-[#F1EDE0]"
-          >
-            <div>
-              <span className="mono-label text-[#CDF25A]">Upper Tier · CPU Register (%eax)</span>
-              <div className="mt-0.5 font-sans text-xs text-[#F1EDE0]/75">
-                Fastest storage built right inside the processor
-              </div>
-            </div>
-            <div className="font-serif text-2xl italic text-[#CDF25A]">
-              {eaxDisplay}
-            </div>
-          </div>
-
-          {/* Connecting pins */}
-          <div className="flex justify-around px-8" aria-hidden="true">
-            <span className="h-3 w-[1px] bg-[#CFCABA]" />
-            <span className="h-3 w-[1px] bg-[#CFCABA]" />
-            <span className="h-3 w-[1px] bg-[#CFCABA]" />
-          </div>
-
-          {/* Lower Tier: Stack Memory */}
-          <div
-            className={`rounded-[10px] border border-[#CFCABA] px-4 py-3 transition-opacity ${
-              stackEliminated ? 'bg-[#F1EDE0]/40 opacity-55' : 'bg-[#F1EDE0]'
-            }`}
-          >
-            <div className="flex items-center justify-between gap-2">
-              <span className="mono-label text-[#55635A]">Lower Tier · Stack Memory ([rbp])</span>
-              <span className="font-mono text-[11px] text-[#55635A]">
-                {stackEliminated ? 'Bypassed at compile time' : `${stackVars.length} active slots`}
-              </span>
-            </div>
-            {stackEliminated ? (
-              <p className="mt-1.5 font-sans text-xs text-[#55635A]">
-                No stack slots needed — loop folded directly into %eax = {solved.value}.
-              </p>
-            ) : stackVars.length === 0 ? (
-              <p className="mt-1.5 font-sans text-xs text-[#55635A]">
-                Waiting for variables to allocate on the stack...
-              </p>
-            ) : (
-              <div className="mt-2 flex flex-wrap gap-2">
-                {stackVars.map(([vName, vVal]) => (
-                  <span
-                    key={vName}
-                    className="rounded-[6px] border hairline-cream bg-[#F7F4EA] px-2.5 py-1 font-mono text-xs text-[#111A14]"
-                  >
-                    {vName}: <strong>{vVal}</strong>
-                  </span>
-                ))}
-              </div>
-            )}
-          </div>
-        </div>
       </div>
     </div>
   );
@@ -399,6 +281,39 @@ export function WatchItRunTab({ code, lang, optLevel, compileResult, onUpdateCod
           </button>
           <button
             type="button"
+            title="Jump to next call, swap, or array update"
+            onClick={() => {
+              setPlaying(false);
+              setStepIdx((currIdx) => {
+                const target = sim.steps.findIndex((st, idx) => {
+                  if (idx <= currIdx) return false;
+                  const prev = sim.steps[idx - 1];
+                  if (st.swapped || st.returned !== null) return true;
+                  if (st.callStack?.length !== prev?.callStack?.length) return true;
+                  if (JSON.stringify(st.arrays) !== JSON.stringify(prev?.arrays)) return true;
+                  return false;
+                });
+                return target !== -1 ? target : sim.steps.length - 1;
+              });
+            }}
+            disabled={isFinished}
+            className="rounded-[10px] border hairline-sage bg-[#F7F4EA] px-3 py-2 font-mono text-xs text-[#111A14] hover:bg-[#F1EDE0] disabled:opacity-40"
+          >
+            Next change
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setPlaying(false);
+              setStepIdx(sim.steps.length - 1);
+            }}
+            disabled={isFinished}
+            className="rounded-[10px] border hairline-sage bg-[#F7F4EA] px-3 py-2 font-mono text-xs text-[#111A14] hover:bg-[#F1EDE0] disabled:opacity-40"
+          >
+            End
+          </button>
+          <button
+            type="button"
             onClick={() => {
               setPlaying(false);
               setStepIdx(0);
@@ -554,14 +469,33 @@ export function WatchItRunTab({ code, lang, optLevel, compileResult, onUpdateCod
 
                 {arrayEntries.map(([name, data]) => {
                   if (Array.isArray(data[0])) {
+                    const prevGrid = prevStep?.arrays?.[name];
                     return (
                       <div key={name} className="rounded-[10px] border hairline-cream bg-[#F1EDE0] p-3">
-                        <div className="font-mono text-xs text-[#55635A]">{name}[][]</div>
-                        <div className="mt-2 flex flex-wrap gap-1.5 font-mono text-xs">
+                        <div className="mb-2 flex items-center justify-between">
+                          <span className="font-mono text-xs font-medium text-[#111A14]">{name}[][]</span>
+                          <span className="font-mono text-[11px] text-[#55635A]">Lime = updated cell</span>
+                        </div>
+                        <div className="space-y-1 font-mono text-xs">
                           {data.map((row, r) => (
-                            <span key={r} className="rounded bg-[#F7F4EA] px-2 py-1 text-[#111A14]">
-                              [{row.join(', ')}]
-                            </span>
+                            <div key={r} className="flex flex-wrap gap-1">
+                              {row.map((cellVal, c) => {
+                                const cellChanged =
+                                  Array.isArray(prevGrid?.[r]) && prevGrid[r][c] !== cellVal;
+                                return (
+                                  <span
+                                    key={c}
+                                    className={`inline-block min-w-[2.2rem] rounded border px-1.5 py-1 text-center transition-colors ${
+                                      cellChanged
+                                        ? 'border-[#0F2B21] bg-[#CDF25A] font-semibold text-[#111A14]'
+                                        : 'border-[#CFCABA] bg-[#F7F4EA] text-[#111A14]'
+                                    }`}
+                                  >
+                                    {cellVal}
+                                  </span>
+                                );
+                              })}
+                            </div>
                           ))}
                         </div>
                       </div>
@@ -588,14 +522,66 @@ export function WatchItRunTab({ code, lang, optLevel, compileResult, onUpdateCod
             )}
           </div>
 
-          <RegistersVsStack3D
-            scalars={currentStep?.scalars}
-            optLevel={optLevel}
-            solved={raceData?.solved}
-            returnedVal={currentStep?.returned ?? sim.returnValue}
-            isFinished={isFinished}
-            prefersReduced={prefersReduced}
-          />
+          {(() => {
+            const hasMultiStepCalls = sim.steps.some((st) => (st.callStack?.length || 0) > 1);
+            const first1D = arrayEntries.find(([, d]) => !Array.isArray(d[0]));
+            const last2D = [...arrayEntries].reverse().find(([, d]) => Array.isArray(d[0]));
+            let hotCell = null;
+            if (last2D) {
+              const [mName, mData] = last2D;
+              const prevGrid = prevStep?.arrays?.[mName];
+              for (let r = 0; r < mData.length; r += 1) {
+                for (let c = 0; c < mData[r].length; c += 1) {
+                  if (Array.isArray(prevGrid?.[r]) && prevGrid[r][c] !== mData[r][c]) {
+                    hotCell = { r, c };
+                  }
+                }
+              }
+            }
+
+            if (last2D) {
+              return (
+                <Execution3DScene
+                  mode="matrix"
+                  arrayName={last2D[0]}
+                  arrayData={last2D[1]}
+                  highlight2DCell={hotCell}
+                />
+              );
+            }
+            if (first1D) {
+              const [aName, aData] = first1D;
+              return (
+                <Execution3DScene
+                  mode="array"
+                  arrayName={aName}
+                  arrayData={aData}
+                  comparedIndices={
+                    currentStep?.compared?.name === aName ? currentStep.compared.indices : []
+                  }
+                  swappedIndices={
+                    currentStep?.swapped?.name === aName ? currentStep.swapped.indices : []
+                  }
+                />
+              );
+            }
+            if (hasMultiStepCalls) {
+              const o0Fns = o0Result?.cfg ? Object.keys(o0Result.cfg).length : 0;
+              const activeFns = compileResult?.cfg ? Object.keys(compileResult.cfg).length : 0;
+              const optNote =
+                optLevel !== 'O0' && o0Fns > activeFns && activeFns > 0
+                  ? `At -${optLevel}: inlined into ${activeFns} fn`
+                  : '';
+              return (
+                <Execution3DScene
+                  mode="callstack"
+                  callStack={currentStep?.callStack || ['main()']}
+                  optNote={optNote}
+                />
+              );
+            }
+            return null;
+          })()}
 
           {isFinished ? (
             <motion.div

@@ -379,6 +379,43 @@ function trimRtl(text) {
   return out.join('\n').trim();
 }
 
+function cleanPreprocessed(rawText) {
+  const lines = normalizeText(rawText).split('\n');
+  const out = [];
+  let inUserFile = true;
+  let skippedHeaderLines = 0;
+
+  for (const line of lines) {
+    const t = line.trim();
+    const marker = t.match(/^#\s+\d+\s+"([^"]+)"/);
+    if (marker) {
+      const fileRef = marker[1];
+      const nextInUser = /^main\.(?:c|cpp)$/i.test(fileRef);
+      if (nextInUser && skippedHeaderLines > 0) {
+        out.push(`// ... ${skippedHeaderLines} lines included from standard headers ...`);
+        skippedHeaderLines = 0;
+      }
+      inUserFile = nextInUser;
+      continue;
+    }
+
+    if (!inUserFile) {
+      if (t) skippedHeaderLines += 1;
+      continue;
+    }
+
+    if (!t && out.length === 0) continue;
+    if (!t && out[out.length - 1] === '') continue;
+    out.push(line);
+  }
+
+  if (skippedHeaderLines > 0) {
+    out.push(`// ... ${skippedHeaderLines} lines included from standard headers ...`);
+  }
+
+  return out.join('\n').trim();
+}
+
 function parseTextSectionBytes(sectionHeadersText) {
   const lines = normalizeText(sectionHeadersText).split('\n');
   let total = 0;
@@ -439,7 +476,8 @@ function processDisassembly(text) {
         // Make local call targets like "call 0 <factorial>" read "call factorial"
         const localCall = instr.match(/^(call\w*)\s+[0-9a-f]+\s+<([^+>]+)>$/i);
         if (localCall) {
-          instr = `${localCall[1]}   ${localCall[2]}`;
+          const target = localCall[2] === '__main' ? '__main (runtime setup)' : localCall[2];
+          instr = `${localCall[1]}   ${target}`;
         }
       }
 
@@ -783,6 +821,7 @@ export async function compileCode({ code, lang, optLevel }) {
     const disassembly = sanitizePaths(objdumpRes.stdout || objdumpRes.stderr, tmpDir);
     const { disassemblyClean, disassemblyNoBytes } = processDisassembly(disassembly);
     const preprocessed = sanitizePaths(preprocessRes.stdout, tmpDir);
+    const preprocessedClean = cleanPreprocessed(preprocessed);
     const textBytes = parseTextSectionBytes(objHeadersRes.stdout) || objStat.size;
 
     let cfg = {};
@@ -804,6 +843,7 @@ export async function compileCode({ code, lang, optLevel }) {
     const result = {
       ok: true,
       preprocessed,
+      preprocessedClean,
       gimple,
       gimpleClean: trimGimple(gimple),
       optimized,

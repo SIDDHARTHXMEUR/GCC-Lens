@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { compileSource } from '../lib/api';
 import { cleanGimpleLine } from '../lib/analysis';
 import { parseDotCfg } from '../lib/dotParser';
+import { FlowMap3DCanvas } from './FlowMap3DCanvas';
 import { JargonText } from './JargonText';
 
 function buildTravelOrder(graph) {
@@ -238,242 +239,6 @@ function matchBlockToSourceLines(blockNode, code) {
   return matched;
 }
 
-function Layered3DFlowMap({
-  o0Graph,
-  optGraph,
-  optTag,
-  selectedBlockKey,
-  onSelectBlock,
-  loadingOpt,
-  o0Dot,
-  optDot
-}) {
-  const [tiltX, setTiltX] = useState(48);
-  const [rotZ, setRotZ] = useState(-14);
-  const [layerGap, setLayerGap] = useState(95);
-  const [dragging, setDragging] = useState(false);
-  const [dragOrigin, setDragOrigin] = useState(null);
-
-  const removedCount = useMemo(() => {
-    if (!o0Graph || !optGraph) return 0;
-    return Math.max(0, o0Graph.nodes.length - optGraph.nodes.length);
-  }, [o0Graph, optGraph]);
-
-  const survivingKinds = useMemo(() => {
-    if (!optGraph) return new Set();
-    return new Set(optGraph.nodes.map((n) => n.plainTitle));
-  }, [optGraph]);
-
-  if (!o0Graph || o0Graph.tooLarge || optGraph?.tooLarge) {
-    return (
-      <div className="tile-cream p-8 text-center">
-        <p className="font-serif text-xl text-[#111A14]">
-          3D Layers supports functions up to 40 blocks.
-        </p>
-      </div>
-    );
-  }
-
-  return (
-    <div className="tile-cream space-y-4 p-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2.5">
-          <span className="mono-label text-[#55635A]">
-            3D Architectural Stack · Drag to Orbit
-          </span>
-          {optGraph && (
-            <span className="tag-chip border hairline-cream bg-[#DDE3D0] text-[#0F2B21]">
-              {removedCount > 0
-                ? `${removedCount} steps removed in -${optTag}`
-                : `${optGraph.nodes.length} steps in -${optTag}`}
-            </span>
-          )}
-        </div>
-
-        <div className="flex flex-wrap items-center gap-3">
-          <label className="flex items-center gap-2 font-mono text-[11px] text-[#55635A]">
-            <span>Spread</span>
-            <input
-              type="range"
-              aria-label="3D layer separation"
-              min={40}
-              max={150}
-              value={layerGap}
-              onChange={(e) => setLayerGap(Number(e.target.value))}
-              className="w-20 accent-[#0F2B21]"
-            />
-          </label>
-          <button
-            type="button"
-            onClick={() => {
-              setTiltX(48);
-              setRotZ(-14);
-              setLayerGap(95);
-            }}
-            className="rounded-[8px] border hairline-cream bg-[#F1EDE0] px-2.5 py-1 font-mono text-[11px] text-[#111A14] hover:bg-[#DDE3D0]"
-          >
-            Reset angle
-          </button>
-        </div>
-      </div>
-
-      {/* Interactive 3D Viewport */}
-      <div
-        onPointerDown={(e) => {
-          setDragging(true);
-          setDragOrigin({ x: e.clientX, y: e.clientY, tiltX, rotZ });
-        }}
-        onPointerMove={(e) => {
-          if (!dragging || !dragOrigin) return;
-          const dx = e.clientX - dragOrigin.x;
-          const dy = e.clientY - dragOrigin.y;
-          setRotZ(Math.max(-45, Math.min(45, dragOrigin.rotZ + dx * 0.25)));
-          setTiltX(Math.max(15, Math.min(68, dragOrigin.tiltX - dy * 0.22)));
-        }}
-        onPointerUp={() => setDragging(false)}
-        onPointerLeave={() => setDragging(false)}
-        style={{ perspective: '1200px' }}
-        className={`relative flex min-h-[470px] items-center justify-center overflow-hidden rounded-[12px] bg-[#0F2B21] p-6 select-none ${
-          dragging ? 'cursor-grabbing' : 'cursor-grab'
-        }`}
-      >
-        <div
-          style={{
-            transformStyle: 'preserve-3d',
-            transform: `rotateX(${tiltX}deg) rotateZ(${rotZ}deg)`,
-            transition: dragging ? 'none' : 'transform 300ms cubic-bezier(0.22, 1, 0.36, 1)'
-          }}
-          className="relative w-full max-w-[440px]"
-        >
-          {/* Vertical 3D Alignment Pillars */}
-          <div
-            style={{
-              transform: `translateZ(0px)`,
-              height: `${layerGap * 2}px`
-            }}
-            className="pointer-events-none absolute inset-x-10 top-1/2 -translate-y-1/2"
-            aria-hidden="true"
-          >
-            <div className="flex h-full justify-between px-6">
-              <span className="h-full border-l border-dashed border-[#F1EDE0]/25" />
-              <span className="h-full border-l border-dashed border-[#CDF25A]/40" />
-              <span className="h-full border-l border-dashed border-[#F1EDE0]/25" />
-            </div>
-          </div>
-
-          {/* Top Plane: -O0 Unoptimized */}
-          <div
-            style={{
-              transform: `translateZ(${layerGap}px)`,
-              transformStyle: 'preserve-3d'
-            }}
-            className="rounded-[12px] border border-[#F1EDE0]/35 bg-[#133629]/90 p-3"
-          >
-            <div className="mb-2 flex items-center justify-between px-1">
-              <span className="font-mono text-[11px] uppercase tracking-wider text-[#F1EDE0]/80">
-                Top Plane · -O0 ({o0Graph.nodes.length} steps)
-              </span>
-              <span className="font-mono text-[10px] text-[#F1EDE0]/55">
-                faded = removed
-              </span>
-            </div>
-            <div className="grid grid-cols-3 gap-2">
-              {o0Graph.nodes.map((node) => {
-                const key = `O0::${node.id}`;
-                const isSelected = selectedBlockKey === key;
-                const survived = survivingKinds.has(node.plainTitle);
-                const isDot = o0Dot?.id === node.id;
-                return (
-                  <button
-                    key={key}
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onSelectBlock({ key, layer: 'O0', node });
-                    }}
-                    className={`rounded-[8px] border px-2 py-2 text-left transition-all ${
-                      isSelected
-                        ? 'border-[#CDF25A] bg-[#CDF25A] text-[#111A14]'
-                        : survived
-                          ? 'border-[#CFCABA] bg-[#F7F4EA] text-[#111A14] hover:border-[#CDF25A]'
-                          : 'border-dashed border-[#C9573B]/70 bg-[#183E30] text-[#F1EDE0]/50 hover:opacity-90'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-1">
-                      <span className="font-sans text-xs font-semibold leading-none">
-                        {node.plainTitle}
-                      </span>
-                      {isDot && (
-                        <span className="h-2 w-2 rounded-full bg-[#CDF25A] ring-1 ring-[#0F2B21]" />
-                      )}
-                    </div>
-                    <div className="mt-1 font-mono text-[10px] opacity-75">
-                      {node.shortLabel}
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Bottom Plane: Optimized Level */}
-          <div
-            style={{
-              transform: `translateZ(-${layerGap}px)`,
-              transformStyle: 'preserve-3d'
-            }}
-            className="mt-2 rounded-[12px] border-2 border-[#CDF25A]/75 bg-[#0C221A]/95 p-3"
-          >
-            <div className="mb-2 flex items-center justify-between px-1">
-              <span className="font-mono text-[11px] uppercase tracking-wider text-[#CDF25A]">
-                Bottom Plane · -{optTag} ({optGraph ? `${optGraph.nodes.length} steps` : '...'})
-              </span>
-            </div>
-            {loadingOpt || !optGraph ? (
-              <div className="h-16 animate-pulse rounded-[8px] bg-[#1A3F31]" />
-            ) : (
-              <div className="grid grid-cols-3 gap-2">
-                {optGraph.nodes.map((node) => {
-                  const key = `${optTag}::${node.id}`;
-                  const isSelected = selectedBlockKey === key;
-                  const isDot = optDot?.id === node.id;
-                  return (
-                    <button
-                      key={key}
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onSelectBlock({ key, layer: optTag, node });
-                      }}
-                      className={`rounded-[8px] border px-2 py-2 text-left transition-all ${
-                        isSelected
-                          ? 'border-[#111A14] bg-[#CDF25A] text-[#111A14]'
-                          : 'border-[#CFCABA] bg-[#F7F4EA] text-[#111A14] hover:border-[#CDF25A]'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between gap-1">
-                        <span className="font-sans text-xs font-semibold leading-none">
-                          {node.plainTitle}
-                        </span>
-                        {isDot && (
-                          <span className="h-2 w-2 rounded-full bg-[#CDF25A] ring-1 ring-[#0F2B21]" />
-                        )}
-                      </div>
-                      <div className="mt-1 font-mono text-[10px] text-[#55635A]">
-                        {node.shortLabel}
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-}
-
 export function GraphTab({ code, lang, optLevel, compileResult, loading, onHighlightSourceLines }) {
   const cfg = compileResult?.ok ? compileResult.cfg : null;
   const fnNames = useMemo(() => (cfg ? Object.keys(cfg) : []), [cfg]);
@@ -653,7 +418,7 @@ export function GraphTab({ code, lang, optLevel, compileResult, loading, onHighl
             >
               {[
                 { id: '2d', label: '2D Flat' },
-                { id: '3d', label: '3D Layers' }
+                { id: '3d', label: '3D Model' }
               ].map((m) => (
                 <button
                   key={m.id}
@@ -672,7 +437,7 @@ export function GraphTab({ code, lang, optLevel, compileResult, loading, onHighl
             </div>
           )}
 
-          {optLevel === 'O0' && viewMode === '2d' && (
+          {optLevel === 'O0' && (
             <button
               type="button"
               onClick={() => setCompareO3InO0((v) => !v)}
@@ -755,15 +520,15 @@ export function GraphTab({ code, lang, optLevel, compileResult, loading, onHighl
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         <div className="space-y-4 lg:col-span-8">
           {viewMode === '3d' && !prefersReduced ? (
-            <Layered3DFlowMap
+            <FlowMap3DCanvas
               o0Graph={optLevel === 'O0' ? activeGraph : o0Graph}
-              optGraph={optLevel === 'O0' ? o3PreviewGraph : activeGraph}
-              optTag={optLevel === 'O0' ? 'O3' : optLevel}
+              optGraph={optLevel === 'O0' ? (compareO3InO0 ? o3PreviewGraph : null) : activeGraph}
+              optTag={optLevel === 'O0' ? (compareO3InO0 ? 'O3' : 'O0') : optLevel}
               selectedBlockKey={selectedBlock?.key || null}
               onSelectBlock={setSelectedBlock}
-              loadingOpt={optLevel === 'O0' ? loadingO3Preview : loadingO0}
               o0Dot={optLevel === 'O0' ? activeDot : o0Dot}
               optDot={optLevel === 'O0' ? o3PreviewDot : activeDot}
+              showDualLayer={optLevel !== 'O0' || compareO3InO0}
             />
           ) : optLevel === 'O0' && !compareO3InO0 ? (
             <div className="tile-cream p-4">

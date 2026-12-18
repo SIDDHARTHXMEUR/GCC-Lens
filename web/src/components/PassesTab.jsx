@@ -7,16 +7,35 @@ import {
 import { cleanGimpleText } from '../lib/analysis';
 import { JargonText } from './JargonText';
 
-function computeChangedLineSet(prevText, currText) {
-  const prevLines = new Set((prevText || '').split('\n'));
-  const changed = new Set();
-  const lines = (currText || '').split('\n');
-  lines.forEach((line, idx) => {
-    if (prevText && !prevLines.has(line)) {
-      changed.add(idx);
+function computeLineDiffStats(prevText, currText) {
+  const prevRawLines = (prevText || '').split('\n');
+  const currRawLines = (currText || '').split('\n');
+  const prevSet = new Set(prevRawLines.map((l) => l.trim()).filter(Boolean));
+  const currSet = new Set(currRawLines.map((l) => l.trim()).filter(Boolean));
+
+  const addedIdx = new Set();
+  if (prevText) {
+    currRawLines.forEach((line, idx) => {
+      const t = line.trim();
+      if (t && !prevSet.has(t)) {
+        addedIdx.add(idx);
+      }
+    });
+  }
+
+  let removedCount = 0;
+  if (prevText) {
+    for (const l of prevSet) {
+      if (!currSet.has(l)) removedCount += 1;
     }
-  });
-  return changed;
+  }
+
+  return {
+    addedIdx,
+    addedCount: addedIdx.size,
+    removedCount,
+    totalDiffCount: addedIdx.size + removedCount
+  };
 }
 
 export function PassesTab({ passes, loading, optLevel, compileResult }) {
@@ -39,13 +58,16 @@ export function PassesTab({ passes, loading, optLevel, compileResult }) {
         idx > 0 ? filtered[idx - 1].content || filtered[idx - 1].cleanContent || '' : '';
       const prevText =
         idx > 0 ? (!showEverything ? cleanGimpleText(prevRaw) : prevFull) : '';
-      const changedLines = computeChangedLineSet(prevText, text);
-      const changed = idx === 0 ? true : text.trim() !== prevText.trim();
+      const diff = computeLineDiffStats(prevText, text);
+      const changed = idx === 0 ? true : diff.totalDiffCount > 0;
       const meta = describePassMeta(p.name);
       return {
         ...p,
         displayContent: text,
-        changedLines,
+        changedLines: diff.addedIdx,
+        addedCount: diff.addedCount,
+        removedCount: diff.removedCount,
+        totalDiffCount: diff.totalDiffCount,
         changed,
         phaseId: meta.phaseId,
         plainTitle: meta.plainTitle,
@@ -229,13 +251,13 @@ export function PassesTab({ passes, loading, optLevel, compileResult }) {
             >
               {visiblePasses.map((p, idx) => {
                 const isSelected = idx === selectedIdx;
-                const hasDiffLines = p.changedLines.size > 0;
+                const hasDiffLines = p.totalDiffCount > 0;
                 return (
                   <button
                     key={`${p.index}-${p.name}-${idx}`}
                     type="button"
                     onClick={() => setSelectedIdx(idx)}
-                    title={`#${String(p.index).padStart(3, '0')} ${p.plainTitle} (${p.changedLines.size} lines changed)`}
+                    title={`#${String(p.index).padStart(3, '0')} ${p.plainTitle} (${p.totalDiffCount} lines changed: +${p.addedCount} / -${p.removedCount})`}
                     className={`flex-1 rounded-t transition-all ${
                       isSelected
                         ? 'h-4 bg-[#CDF25A]'
@@ -273,8 +295,9 @@ export function PassesTab({ passes, loading, optLevel, compileResult }) {
             Code after &ldquo;{currentPass.plainTitle}&rdquo;
           </span>
           <span className="tag-chip border hairline-cream text-[#55635A]">
-            {currentPass.changedLines.size}{' '}
-            {currentPass.changedLines.size === 1 ? 'line' : 'lines'} changed vs previous step
+            {currentPass.totalDiffCount === 0
+              ? 'Initial snapshot'
+              : `${currentPass.totalDiffCount} lines changed (+${currentPass.addedCount} / -${currentPass.removedCount})`}
           </span>
         </div>
 

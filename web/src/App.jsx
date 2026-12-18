@@ -79,7 +79,6 @@ export default function App() {
   const [sizeInfoOpen, setSizeInfoOpen] = useState(false);
 
   // Tour + Quiz state
-  const [showWelcome, setShowWelcome] = useState(true);
   const [tourStep, setTourStep] = useState(-1);
   const [quizActive, setQuizActive] = useState(false);
 
@@ -278,7 +277,6 @@ export default function App() {
     const clamped = Math.max(0, Math.min(STAGES.length - 1, stepIndex));
     setQuizActive(false);
     setTourStep(clamped);
-    setShowWelcome(false);
     setActiveStageId(STAGES[clamped].id);
   }
 
@@ -577,29 +575,14 @@ export default function App() {
                 </p>
               </div>
 
-              <div className="mt-5 space-y-2.5 border-t hairline-cream pt-3">
-                {activeExample && (
+              {activeExample && (
+                <div className="mt-5 border-t hairline-cream pt-3">
                   <p className="font-sans text-sm text-[#55635A]">
                     <strong className="font-medium text-[#111A14]">What to look for:</strong>{' '}
                     {activeExample.lookFor}
                   </p>
-                )}
-
-                {showWelcome && (
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#55635A]">
-                    <span>
-                      New to compilers? Start with the 60-second walkthrough in the header.
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setShowWelcome(false)}
-                      className="font-mono text-[11px] uppercase tracking-wider text-[#55635A] underline underline-offset-4 hover:text-[#111A14]"
-                    >
-                      Dismiss
-                    </button>
-                  </div>
-                )}
-              </div>
+                </div>
+              )}
             </motion.section>
 
             <motion.section
@@ -669,7 +652,7 @@ export default function App() {
                 <div className="space-y-2.5">
                   <div className="flex flex-wrap items-center justify-between gap-2 border-b hairline-cream pb-2.5">
                     <span className="mono-label text-[#55635A]">
-                      Visual Tools · -{optLevel}
+                      Compiler Snapshot · -{optLevel}
                     </span>
                     <span className="font-mono text-[11px] uppercase tracking-wider text-[#55635A]">
                       {activeStage.num} · {activeStage.title}
@@ -684,7 +667,7 @@ export default function App() {
                         Fix the syntax in the editor and press Compile to unlock Flow map, What changed, and Passes.
                       </span>
                     ) : (
-                      'Trace variables step by step, follow loops on the Flow map, or inspect what GCC changed.'
+                      activeStage.explanation
                     )}
                   </p>
                   {optimizationCallouts.length > 0 && !errorText && (
@@ -701,30 +684,15 @@ export default function App() {
                   )}
                 </div>
 
-                <div className="flex flex-wrap items-center gap-3 border-t hairline-cream pt-3">
-                  {LOWER_TABS.map((tab) => {
-                    const isCurrentTab = activeTab === tab.id;
-                    return (
-                      <button
-                        key={tab.id}
-                        type="button"
-                        onClick={() => {
-                          setActiveTab(tab.id);
-                          document.getElementById('lower-explainers')?.scrollIntoView({
-                            behavior: 'smooth',
-                            block: 'start'
-                          });
-                        }}
-                        className={`font-mono text-xs transition-colors ${
-                          isCurrentTab
-                            ? 'font-medium text-[#0F2B21] underline decoration-[#0F2B21] underline-offset-4'
-                            : 'text-[#55635A] hover:text-[#111A14]'
-                        }`}
-                      >
-                        {tab.label} -&gt;
-                      </button>
-                    );
-                  })}
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t hairline-cream pt-3 font-mono text-[11px] text-[#55635A]">
+                  <span>Keys 1–6 switch stages · ? shortcuts</span>
+                  <span>
+                    {compileResult?.ok
+                      ? `${compileResult.passes?.length ?? 0} passes · ${
+                          compileResult.cfg ? Object.keys(compileResult.cfg).length : 0
+                        } fns`
+                      : 'Waiting for compile'}
+                  </span>
                 </div>
               </div>
             </div>

@@ -135,35 +135,14 @@ function CodeToAsmMapper({
 }
 
 export function StageSimpleWordsBox({ stage }) {
-  const [showTechNote, setShowTechNote] = useState(false);
-
   return (
     <div className="tile-sage px-6 py-5">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="max-w-2xl">
-          <span className="mono-label text-[#55635A]">
-            Stage {stage.num} · Plain English
-          </span>
-          <p className="mt-1.5 font-serif text-xl leading-snug text-[#111A14] sm:text-2xl">
-            <JargonText text={stage.inSimpleWords} />
-          </p>
-        </div>
-
-        <button
-          type="button"
-          onClick={() => setShowTechNote((v) => !v)}
-          className="rounded-[10px] border hairline-sage bg-[#F7F4EA] px-3 py-1 font-mono text-xs text-[#111A14] hover:bg-[#F1EDE0]"
-        >
-          {showTechNote ? 'Hide note' : 'Tech note'}
-        </button>
-      </div>
-
-      {showTechNote && (
-        <p className="mt-2.5 border-t hairline-sage pt-2.5 font-sans text-sm leading-relaxed text-[#55635A]">
-          <strong className="font-medium text-[#111A14]">Technical note:</strong>{' '}
-          <JargonText text={stage.explanation} />
-        </p>
-      )}
+      <span className="mono-label text-[#55635A]">
+        Stage {stage.num} · Plain English
+      </span>
+      <p className="mt-1.5 font-serif text-xl leading-snug text-[#111A14] sm:text-2xl">
+        <JargonText text={stage.inSimpleWords} />
+      </p>
     </div>
   );
 }
@@ -190,6 +169,7 @@ export function StageOutputTile({
   const [copied, setCopied] = useState(false);
 
   const allowRawToggle =
+    stage.id === 'preprocessed' ||
     stage.id === 'gimple' ||
     stage.id === 'rtl' ||
     stage.id === 'assembly' ||
@@ -236,6 +216,17 @@ export function StageOutputTile({
     } catch {
       // Clipboard unavailable
     }
+  }
+
+  function handleDownloadAsm() {
+    if (!outputText) return;
+    const blob = new Blob([outputText], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `gcc-lens-${optLevel || 'O0'}.s`;
+    a.click();
+    URL.revokeObjectURL(url);
   }
 
   const isObjectCard =
@@ -333,6 +324,17 @@ export function StageOutputTile({
               }`}
             >
               {showRaw ? 'Showing raw' : 'Show raw output'}
+            </button>
+          )}
+
+          {stage.id === 'assembly' && outputText && (
+            <button
+              type="button"
+              onClick={handleDownloadAsm}
+              aria-label="Download assembly .s file"
+              className="rounded-[10px] border hairline-cream px-3 py-1.5 font-mono text-xs uppercase text-[#111A14] transition-colors hover:bg-[#F1EDE0]"
+            >
+              Save .s
             </button>
           )}
 

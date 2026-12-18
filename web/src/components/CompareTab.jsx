@@ -71,7 +71,10 @@ function buildStoryCards(leftRes, rightRes, leftOpt, rightOpt, interpreterResult
 
   const leftLoops = countLoopsInCfg(leftRes.cfg);
   const rightLoops = countLoopsInCfg(rightRes.cfg);
+  const leftFns = leftRes.cfg ? Object.keys(leftRes.cfg).length : 0;
+  const rightFns = rightRes.cfg ? Object.keys(rightRes.cfg).length : 0;
 
+  let card2Label = '(2) Loop Removed?';
   let loopValue = 'No loops';
   let loopCaption = 'This program had no repeating loops to begin with.';
   if (leftLoops > 0 && rightLoops === 0) {
@@ -83,6 +86,10 @@ function buildStoryCards(leftRes, rightRes, leftOpt, rightOpt, interpreterResult
   } else if (leftLoops > 0) {
     loopValue = 'No';
     loopCaption = `Still has ${rightLoops} ${rightLoops === 1 ? 'loop' : 'loops'}, streamlined inside.`;
+  } else if (leftFns > rightFns && rightFns > 0) {
+    card2Label = '(2) Function Inlined?';
+    loopValue = 'Yes';
+    loopCaption = `GCC merged helper code directly into its caller (${leftFns} -> ${rightFns} functions).`;
   }
 
   const solved = analyzeSolvedInAdvance({
@@ -94,6 +101,7 @@ function buildStoryCards(leftRes, rightRes, leftOpt, rightOpt, interpreterResult
     leftAsm,
     rightAsm,
     instrCaption,
+    card2Label,
     loopValue,
     loopCaption,
     solvedLabel: solved.label,
@@ -315,7 +323,7 @@ export function CompareTab({ code, lang, currentOpt, currentResult, onJumpToFlow
               className="tile-cream flex cursor-pointer flex-col justify-between p-5 transition-colors hover:border-[#0F2B21]"
             >
               <div className="flex w-full items-center justify-between gap-2">
-                <span className="mono-label text-[#55635A]">(2) Loop Removed?</span>
+                <span className="mono-label text-[#55635A]">{story.card2Label}</span>
                 <button
                   type="button"
                   onClick={() => {

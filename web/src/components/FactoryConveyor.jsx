@@ -94,11 +94,8 @@ export function FactoryConveyor({
         </span>
       </div>
 
-      {/* Unified hairline 6-station strip with subtle 3D stage elevation */}
-      <div
-        style={{ perspective: '900px' }}
-        className="relative mt-3.5 grid grid-cols-2 divide-y divide-[#CFCABA] overflow-hidden rounded-[12px] border border-[#CFCABA] sm:grid-cols-3 lg:grid-cols-6 lg:divide-x lg:divide-y-0"
-      >
+      {/* Unified hairline 6-station strip */}
+      <div className="relative mt-3.5 grid grid-cols-2 divide-y divide-[#CFCABA] overflow-hidden rounded-[12px] border border-[#CFCABA] sm:grid-cols-3 lg:grid-cols-6 lg:divide-x lg:divide-y-0">
         {STATIONS.map((station, idx) => {
           const isCurrent = idx === activeIdx;
           const passed = idx <= activeIdx;
@@ -112,12 +109,7 @@ export function FactoryConveyor({
               type="button"
               onClick={() => onSelectStage(station.id)}
               aria-current={isCurrent ? 'step' : undefined}
-              style={{
-                transformStyle: 'preserve-3d',
-                transform: isCurrent ? 'translateZ(6px)' : 'none',
-                transition: 'transform 250ms ease-out, background-color 200ms ease-out'
-              }}
-              className={`relative flex flex-col justify-between px-4 py-3.5 text-left ${
+              className={`relative flex flex-col justify-between px-4 py-3.5 text-left transition-colors ${
                 isCurrent
                   ? 'border-t-2 border-t-[#CDF25A] bg-[#0F2B21] text-[#F1EDE0]'
                   : passed

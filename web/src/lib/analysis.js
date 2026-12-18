@@ -206,3 +206,35 @@ export function cleanGimpleText(text) {
   }
   return out.join('\n').trim();
 }
+
+/**
+ * Generates concise, rule-based plain-English badges describing what GCC actually
+ * changed at the selected optimization level compared with -O0 (strictly data-driven).
+ */
+export function buildOptimizationCallouts({ o0Cfg, compileResult, optLevel, interpreterResult }) {
+  if (!compileResult?.ok || !optLevel || optLevel === 'O0') return [];
+  const callouts = [];
+
+  const solved = analyzeSolvedInAdvance({ compileResult, interpreterResult });
+  if (solved.status === 'yes') {
+    callouts.push(`Solved at compile time (${solved.value})`);
+  }
+
+  const activeLoops = countLoopsInCfg(compileResult.cfg);
+  const o0Loops = o0Cfg ? countLoopsInCfg(o0Cfg) : null;
+  if (o0Loops !== null) {
+    if (o0Loops > 0 && activeLoops === 0) {
+      callouts.push('Loop eliminated');
+    } else if (o0Loops === 0 && activeLoops > 0) {
+      callouts.push('Recursion turned into loop');
+    }
+
+    const o0Fns = Object.keys(o0Cfg).length;
+    const activeFns = compileResult.cfg ? Object.keys(compileResult.cfg).length : 0;
+    if (o0Fns > activeFns && activeFns > 0) {
+      callouts.push('Helper function inlined');
+    }
+  }
+
+  return callouts.slice(0, 3);
+}

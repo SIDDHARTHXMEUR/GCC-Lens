@@ -15,7 +15,7 @@ function ArrayBarsVisualizer({ name, values, barIds, comparedIndices, swappedInd
           Array: {name}[]
         </span>
         <span className="font-mono text-[11px] text-[#55635A]">
-          Lime = comparing · Pine = swapped
+          Dark green = comparing · Lime = swapped
         </span>
       </div>
 
@@ -128,7 +128,7 @@ export function WatchItRunTab({ code, lang, optLevel, compileResult }) {
 
   if (!sim.supported) {
     return (
-      <section aria-label="Watch it run" className="tile-cream p-10 text-center">
+      <section aria-label="Watch it run interactive player" className="tile-cream p-10 text-center">
         <span className="mono-label text-[#55635A]">(Watch It Run)</span>
         <h2 className="mt-2 font-serif text-3xl text-[#111A14]">
           Watch it run supports simple programs. Try one of the examples.

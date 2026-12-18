@@ -21,7 +21,9 @@ export function CodeEditorTile({
   errorLocation,
   compiling,
   highlightedLine,
-  onHoverLine
+  onHoverLine,
+  canReset,
+  onResetExample
 }) {
   const editorRef = useRef(null);
   const monacoRef = useRef(null);
@@ -130,7 +132,7 @@ export function CodeEditorTile({
   }, [errorLocation, code]);
 
   const lineCount = (code || '').split('\n').length;
-  const editorHeight = Math.min(440, Math.max(250, lineCount * 22 + 36));
+  const editorHeight = Math.min(440, Math.max(210, lineCount * 22 + 36));
 
   return (
     <section
@@ -145,6 +147,15 @@ export function CodeEditorTile({
           </span>
         </div>
         <div className="flex items-center gap-3">
+          {canReset && onResetExample && (
+            <button
+              type="button"
+              onClick={onResetExample}
+              className="rounded-[8px] border hairline-pine px-2.5 py-0.5 font-mono text-[11px] text-[#F1EDE0]/80 transition-colors hover:border-[#CDF25A] hover:text-[#CDF25A]"
+            >
+              Reset example
+            </button>
+          )}
           {errorLocation?.line && (
             <span className="mono-label flex items-center gap-1.5 text-[#F1EDE0]">
               <span className="inline-block h-2 w-2 rounded-full bg-[#C9573B]" aria-hidden="true" />

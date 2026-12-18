@@ -84,7 +84,7 @@ export function PassesTab({ passes, loading, optLevel, compileResult }) {
 
   if (loading) {
     return (
-      <section className="tile-cream space-y-3 p-6">
+      <section aria-label="The optimizer step by step" className="tile-cream space-y-3 p-6">
         <p className="mono-label text-[#55635A]">Loading optimization passes...</p>
         <div className="h-36 animate-pulse rounded bg-[#E6E0CE]" />
       </section>
@@ -93,7 +93,7 @@ export function PassesTab({ passes, loading, optLevel, compileResult }) {
 
   if (compileResult && !compileResult.ok) {
     return (
-      <section className="tile-cream border-l-4 border-l-[#C9573B] p-6">
+      <section aria-label="The optimizer step by step" className="tile-cream border-l-4 border-l-[#C9573B] p-6">
         <p className="mono-label text-[#111A14]">No passes to show</p>
         <p className="mt-2 font-sans text-base text-[#55635A]">
           Your code has a syntax error, so GCC stopped before running its optimization steps.
@@ -104,7 +104,7 @@ export function PassesTab({ passes, loading, optLevel, compileResult }) {
 
   if (!visiblePasses.length) {
     return (
-      <section className="tile-cream p-10 text-center">
+      <section aria-label="The optimizer step by step" className="tile-cream p-10 text-center">
         <p className="font-serif text-2xl text-[#111A14]">No optimization passes to show yet.</p>
         <p className="mt-2 font-sans text-base text-[#55635A]">
           Click Compile above, or switch from -O0 to -O2 / -O3 to watch GCC optimize step by step.

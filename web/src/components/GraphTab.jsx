@@ -305,7 +305,7 @@ export function GraphTab({ code, lang, optLevel, compileResult, loading }) {
 
   if (loading) {
     return (
-      <section className="tile-cream space-y-3 p-6">
+      <section aria-label="Program flow map" className="tile-cream space-y-3 p-6">
         <p className="mono-label text-[#55635A]">Building Flow map...</p>
         <div className="h-48 animate-pulse rounded-[12px] bg-[#E6E0CE]" />
       </section>
@@ -314,7 +314,7 @@ export function GraphTab({ code, lang, optLevel, compileResult, loading }) {
 
   if (compileResult && !compileResult.ok) {
     return (
-      <section className="tile-cream border-l-4 border-l-[#C9573B] p-6">
+      <section aria-label="Program flow map" className="tile-cream border-l-4 border-l-[#C9573B] p-6">
         <p className="mono-label text-[#111A14]">Cannot draw Flow map yet</p>
         <p className="mt-2 font-sans text-base text-[#55635A]">
           Fix the compile error in your code first, then GCC will generate the flow steps for each function.
@@ -325,7 +325,7 @@ export function GraphTab({ code, lang, optLevel, compileResult, loading }) {
 
   if (!cfg || fnNames.length === 0 || !activeGraph) {
     return (
-      <section className="tile-cream p-10 text-center">
+      <section aria-label="Program flow map" className="tile-cream p-10 text-center">
         <p className="font-serif text-2xl text-[#111A14]">Flow map unavailable for this code.</p>
         <p className="mt-2 font-sans text-base text-[#55635A]">
           GCC did not emit basic-block flow data for this snippet. Try compiling one of the built-in examples.

@@ -3,7 +3,7 @@ import { parseDotCfg } from '../src/lib/dotParser.js';
 import { describePass, describePassMeta } from '../src/data/passDescriptions.js';
 import { describeInstruction, describeSourceLine } from '../src/data/glossary.js';
 import { runCInterpreter } from '../src/lib/cInterpreter.js';
-import { analyzeSolvedInAdvance, cleanGimpleText, countLoopsInCfg } from '../src/lib/analysis.js';
+import { analyzeSolvedInAdvance, buildOptimizationCallouts, cleanGimpleText, countLoopsInCfg } from '../src/lib/analysis.js';
 import { EXAMPLES } from '../src/data/examples.js';
 
 const SAMPLE_DOT = `digraph "main" {
@@ -90,6 +90,15 @@ const bubbleO3Res = {
 };
 const solvedBubble = analyzeSolvedInAdvance({ compileResult: bubbleO3Res, interpreterResult: bubbleSim });
 assert.notEqual(solvedBubble.status, 'yes');
+
+const loopCallouts = buildOptimizationCallouts({
+  o0Cfg: { main: SAMPLE_DOT },
+  compileResult: loopSumO3Res,
+  optLevel: 'O3',
+  interpreterResult: loopSumSim
+});
+assert.ok(loopCallouts.includes('Solved at compile time (55)'));
+assert.ok(loopCallouts.includes('Loop eliminated'));
 
 // Verify C-subset interpreter on all 7 examples including Bubble sort comparisons & swaps
 const expectedReturns = {

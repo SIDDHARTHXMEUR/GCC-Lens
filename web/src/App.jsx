@@ -3,6 +3,8 @@ import { MotionConfig, motion } from 'framer-motion';
 import { EXAMPLES } from './data/examples';
 import { OPT_LEVELS, STAGES } from './data/stages';
 import { compileSource, fetchHealth, parseGccErrorLocation } from './lib/api';
+import { buildOptimizationCallouts } from './lib/analysis';
+import { runCInterpreter } from './lib/cInterpreter';
 import { CodeEditorTile } from './components/CodeEditorTile';
 import { StageOutputTile, StageSimpleWordsBox } from './components/StageOutputTile';
 import { CompareTab } from './components/CompareTab';
@@ -88,10 +90,11 @@ export default function App() {
     optLevel: 'O0',
     stats: null
   });
-  const [o0Baseline, setO0Baseline] = useState({ scopeKey: '', stats: null });
+  const [o0Baseline, setO0Baseline] = useState({ scopeKey: '', stats: null, cfg: null });
   const [compiling, setCompiling] = useState(false);
   const [slowLoading, setSlowLoading] = useState(false);
   const [networkError, setNetworkError] = useState('');
+  const lastExampleIdRef = useRef(EXAMPLES[0].id);
 
   const currentScopeKey = `${lang}:${code}`;
 
@@ -146,11 +149,11 @@ export default function App() {
       if (data.ok && data.stats) {
         setStatsState({ scopeKey: reqScope, optLevel: targetOpt, stats: data.stats });
         if (targetOpt === 'O0') {
-          setO0Baseline({ scopeKey: reqScope, stats: data.stats });
+          setO0Baseline({ scopeKey: reqScope, stats: data.stats, cfg: data.cfg || null });
         } else {
           compileSource({ code: targetCode, lang: targetLang, optLevel: 'O0' })
             .then((base) => {
-              if (base.ok) setO0Baseline({ scopeKey: reqScope, stats: base.stats });
+              if (base.ok) setO0Baseline({ scopeKey: reqScope, stats: base.stats, cfg: base.cfg || null });
             })
             .catch(() => {});
         }
@@ -185,18 +188,23 @@ export default function App() {
 
   function clearStatsForCodeChange() {
     setStatsState({ scopeKey: '', optLevel, stats: null });
-    setO0Baseline({ scopeKey: '', stats: null });
+    setO0Baseline({ scopeKey: '', stats: null, cfg: null });
     setCompileResult(null);
   }
 
   function handleSelectExample(id) {
     const found = EXAMPLES.find((ex) => ex.id === id);
     if (!found) return;
+    lastExampleIdRef.current = found.id;
     setSelectedExampleId(found.id);
     setCode(found.code);
     setLang(found.lang);
     clearStatsForCodeChange();
     runCompile(found.code, found.lang, optLevel);
+  }
+
+  function handleResetExample() {
+    handleSelectExample(lastExampleIdRef.current || EXAMPLES[0].id);
   }
 
   function handleChangeLanguage(nextLang) {
@@ -207,7 +215,7 @@ export default function App() {
   }
 
   function handleCompileClick() {
-    setO0Baseline({ scopeKey: '', stats: null });
+    setO0Baseline({ scopeKey: '', stats: null, cfg: null });
     runCompile(code, lang, optLevel);
   }
 
@@ -240,6 +248,18 @@ export default function App() {
           ' B'
         )
       : null;
+
+  const interpreterResult = useMemo(() => runCInterpreter(code), [code]);
+  const optimizationCallouts = useMemo(
+    () =>
+      buildOptimizationCallouts({
+        o0Cfg: hasO0ForScope ? o0Baseline.cfg : null,
+        compileResult,
+        optLevel: shownOpt,
+        interpreterResult
+      }),
+    [hasO0ForScope, o0Baseline.cfg, compileResult, shownOpt, interpreterResult]
+  );
 
   const isOldGcc = health && health.gccMajor > 0 && health.gccMajor < 11;
 
@@ -567,6 +587,8 @@ export default function App() {
                 compiling={compiling}
                 highlightedLine={highlightedLine}
                 onHoverLine={setHighlightedLine}
+                canReset={!selectedExampleId}
+                onResetExample={handleResetExample}
               />
             </div>
 
@@ -584,8 +606,29 @@ export default function App() {
                     </span>
                   </div>
                   <p className="font-sans text-sm leading-relaxed text-[#55635A]">
-                    <JargonText text="Step through your variables live, trace the loop arrows in the Flow map, or compare how -O3 shortcuts the program." />
+                    {errorText ? (
+                      <span>
+                        <strong className="font-medium text-[#C9573B]">
+                          {errorLocation?.line ? `Error near line ${errorLocation.line}:` : 'Compile error:'}
+                        </strong>{' '}
+                        Fix the typo in the editor and press Compile (or Ctrl+Enter) to unlock Flow map, What changed, and Passes.
+                      </span>
+                    ) : (
+                      <JargonText text="Step through your variables live, trace the loop arrows in the Flow map, or compare how -O3 shortcuts the program." />
+                    )}
                   </p>
+                  {optimizationCallouts.length > 0 && !errorText && (
+                    <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                      {optimizationCallouts.map((callout) => (
+                        <span
+                          key={callout}
+                          className="rounded-[8px] border border-[#C5CCB6] bg-[#DDE3D0] px-2.5 py-0.5 font-mono text-[11px] font-medium text-[#0F2B21]"
+                        >
+                          {callout}
+                        </span>
+                      ))}
+                    </div>
+                  )}
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">

@@ -24,8 +24,11 @@ function buildSnippetForStation(stationId, code, compileResult) {
   if (stationId === 'source') {
     return { before: 'Human code', after: srcFirst.slice(0, 46) };
   }
+  if (compileResult && !compileResult.ok) {
+    return { before: srcFirst.slice(0, 32), after: 'Compile error — check editor line', isError: true };
+  }
   if (!compileResult?.ok) {
-    return { before: srcFirst.slice(0, 32), after: 'Waiting for GCC...' };
+    return { before: srcFirst.slice(0, 32), after: 'Waiting for GCC...', isError: false };
   }
   switch (stationId) {
     case 'preprocessed': {
@@ -166,7 +169,13 @@ export function FactoryConveyor({
           <span className="rounded bg-[#F7F4EA] px-2 py-0.5">{snippet.before}</span>
           <span aria-hidden="true" className="text-[#55635A]">-&gt;</span>
           <span className="text-[#55635A]">Out:</span>
-          <span className="rounded bg-[#0F2B21] px-2.5 py-0.5 text-[#CDF25A]">
+          <span
+            className={`rounded px-2.5 py-0.5 ${
+              snippet.isError
+                ? 'bg-[#C9573B] text-[#F1EDE0]'
+                : 'bg-[#0F2B21] text-[#CDF25A]'
+            }`}
+          >
             {snippet.after}
           </span>
         </div>

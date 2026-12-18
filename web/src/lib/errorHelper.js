@@ -5,6 +5,39 @@ export function explainCompileError(errorText) {
   const loc = parseGccErrorLocation(raw);
   const lineLabel = loc?.line ? `on line ${loc.line}` : 'in your code';
 
+  if (/Cannot reach the compiler server|offline|Failed to fetch/i.test(raw)) {
+    return {
+      title: 'Compiler server unreachable',
+      plain: 'Your browser could not connect to the GCC runner service right now.',
+      hint: 'Check your connection or wait a few seconds while the compiler wakes up, then click Compile.',
+      line: null
+    };
+  }
+  if (/too many compilation requests|rate/i.test(raw)) {
+    return {
+      title: 'Slow down a moment',
+      plain: 'You sent several compile requests very quickly.',
+      hint: 'Wait a short pause and click Compile again.',
+      line: null
+    };
+  }
+  if (/busy helping other users|COMPILER_BUSY/i.test(raw)) {
+    return {
+      title: 'Compiler is busy right now',
+      plain: 'Several learners are compiling at the same instant.',
+      hint: 'Wait 2–3 seconds and click Compile again.',
+      line: null
+    };
+  }
+  if (/timed out|timeout/i.test(raw)) {
+    return {
+      title: 'Compilation timed out',
+      plain: 'GCC took more than 10 seconds on this file and was stopped safely.',
+      hint: 'Simplify deep template/macro expansion or large arrays and try again.',
+      line: null
+    };
+  }
+
   if (/expected\s*['"];['"]\s*before/i.test(raw)) {
     const prevLine = loc?.line && loc.line > 1 ? loc.line - 1 : loc?.line;
     return {

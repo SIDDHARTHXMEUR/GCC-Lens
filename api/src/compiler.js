@@ -6,10 +6,63 @@ import path from 'node:path';
 import { sanitizeDumpLine, sanitizeDumpText } from './sanitizer.js';
 
 const MAX_CODE_BYTES = 50 * 1024;
+const MAX_STAGE_OUTPUT_BYTES = 200 * 1024;
 const COMPILE_TIMEOUT_MS = 10_000;
+const MAX_CONCURRENT_COMPILES = 4;
+const CONCURRENCY_QUEUE_MS = 5_000;
 const VALID_LANGS = new Set(['c', 'cpp']);
 const VALID_OPT_LEVELS = new Set(['O0', 'O1', 'O2', 'O3', 'Os']);
 const EXCLUDED_PASS_NAMES = new Set(['tu', 'class', 'statistics']);
+
+let activeCompileJobs = 0;
+const compileWaitQueue = [];
+
+function acquireCompileSlot(timeoutMs = CONCURRENCY_QUEUE_MS) {
+  if (activeCompileJobs < MAX_CONCURRENT_COMPILES) {
+    activeCompileJobs += 1;
+    let released = false;
+    return Promise.resolve(() => {
+      if (released) return;
+      released = true;
+      activeCompileJobs = Math.max(0, activeCompileJobs - 1);
+      const nextWaiter = compileWaitQueue.shift();
+      if (nextWaiter) nextWaiter.grant();
+    });
+  }
+
+  return new Promise((resolve, reject) => {
+    const entry = {
+      timer: null,
+      grant() {
+        clearTimeout(entry.timer);
+        activeCompileJobs += 1;
+        let released = false;
+        resolve(() => {
+          if (released) return;
+          released = true;
+          activeCompileJobs = Math.max(0, activeCompileJobs - 1);
+          const nextWaiter = compileWaitQueue.shift();
+          if (nextWaiter) nextWaiter.grant();
+        });
+      }
+    };
+    entry.timer = setTimeout(() => {
+      const idx = compileWaitQueue.indexOf(entry);
+      if (idx !== -1) compileWaitQueue.splice(idx, 1);
+      reject(new Error('COMPILER_BUSY'));
+    }, timeoutMs);
+    compileWaitQueue.push(entry);
+  });
+}
+
+function capStageOutput(text) {
+  if (typeof text !== 'string' || !text) return '';
+  if (Buffer.byteLength(text, 'utf8') <= MAX_STAGE_OUTPUT_BYTES) return text;
+  const truncated = Buffer.from(text, 'utf8')
+    .subarray(0, MAX_STAGE_OUTPUT_BYTES)
+    .toString('utf8');
+  return `${truncated}\n\n... Output shortened (exceeded 200KB limit) ...`;
+}
 
 class LruCache {
   constructor(maxEntries = 100) {
@@ -56,18 +109,34 @@ function normalizeText(text) {
 
 function sanitizePaths(text, tmpDir) {
   let out = normalizeText(text);
-  if (!tmpDir) return out;
-  const variants = new Set([
-    tmpDir,
-    tmpDir.replace(/\\/g, '/'),
-    tmpDir.replace(/\//g, '\\')
-  ]);
+  const dirs = [tmpDir, os.tmpdir(), process.env.GCC_BIN_DIR, process.cwd()];
+  const variants = new Set();
+  for (const d of dirs) {
+    if (!d) continue;
+    variants.add(d);
+    variants.add(d.replace(/\\/g, '/'));
+    variants.add(d.replace(/\//g, '\\'));
+  }
   for (const variant of variants) {
     if (!variant) continue;
     const escaped = variant.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    out = out.replace(new RegExp(escaped + '[\\\\/]?', 'gi'), '');
+    out = out.replace(new RegExp(`${escaped}[\\\\/]?`, 'gi'), '');
+  }
+  // Redact any remaining user home directory fragments cleanly to main.c prefix stripped
+  const userProfile = os.homedir();
+  if (userProfile && userProfile.length > 3) {
+    const escHome = userProfile.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    out = out.replace(new RegExp(`${escHome}[\\\\/][^:\\s\\n]*[\\\\/]`, 'gi'), '');
   }
   return out;
+}
+
+function stripCommentsAndContinuations(source) {
+  const joined = normalizeText(source).replace(/\\\n/g, '');
+  return joined.replace(
+    /("(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*')|\/\*[\s\S]*?\*\/|\/\/[^\n]*/g,
+    (_m, literal) => literal || ' '
+  );
 }
 
 export function validateInput({ code, lang, optLevel }) {
@@ -87,15 +156,35 @@ export function validateInput({ code, lang, optLevel }) {
     return 'Optimization level must be one of O0, O1, O2, O3, or Os.';
   }
 
-  const includePattern = /^\s*#\s*(?:include|include_next|import)\s*[<"]([^>"]+)[>"]/gm;
+  const normalizedCode = stripCommentsAndContinuations(code);
+
+  if (/#\s*embed\b/i.test(normalizedCode) || /\b__has_embed\b/i.test(normalizedCode)) {
+    return 'Blocked unsafe directive: #embed and __has_embed are not permitted.';
+  }
+  if (/#\s*include_next\b/i.test(normalizedCode)) {
+    return 'Blocked unsafe directive: #include_next is not permitted.';
+  }
+  if (/#\s*import\b/i.test(normalizedCode)) {
+    return 'Blocked unsafe directive: #import is not permitted.';
+  }
+
+  if (
+    /\.(?:incbin|include)\b/i.test(normalizedCode) ||
+    /\\\.file\b/i.test(normalizedCode) ||
+    /(?:__asm__|asm)\b[\s\S]{0,400}?\.file\b/i.test(normalizedCode)
+  ) {
+    return 'Blocked unsafe assembly directive: .incbin, .include, and .file are not permitted.';
+  }
+
+  const includePattern = /^\s*#\s*include\s*[<"]([^>"]+)[>"]/gim;
   let match;
-  while ((match = includePattern.exec(code)) !== null) {
+  while ((match = includePattern.exec(normalizedCode)) !== null) {
     const target = match[1].trim();
     if (
       target.startsWith('/') ||
       target.startsWith('\\') ||
       /^[a-zA-Z]:/.test(target) ||
-      target.includes('..')
+      target.split(/[\\/]/).includes('..')
     ) {
       return `Blocked unsafe #include path: "${target}". Absolute paths and ".." segments are not permitted.`;
     }
@@ -117,12 +206,33 @@ function buildChildEnv() {
   return env;
 }
 
+function killProcessTree(child) {
+  if (!child?.pid) return;
+  try {
+    if (process.platform === 'win32') {
+      spawn('taskkill', ['/PID', String(child.pid), '/T', '/F'], {
+        stdio: 'ignore',
+        windowsHide: true
+      });
+    } else {
+      try {
+        process.kill(-child.pid, 'SIGKILL');
+      } catch {
+        child.kill('SIGKILL');
+      }
+    }
+  } catch {
+    // Process already exited
+  }
+}
+
 function execCommand(cmd, args, cwd, timeoutMs = COMPILE_TIMEOUT_MS) {
   return new Promise((resolve) => {
     const child = spawn(cmd, args, {
       cwd,
       env: buildChildEnv(),
       stdio: ['ignore', 'pipe', 'pipe'],
+      detached: process.platform !== 'win32',
       windowsHide: true
     });
 
@@ -133,11 +243,7 @@ function execCommand(cmd, args, cwd, timeoutMs = COMPILE_TIMEOUT_MS) {
 
     const timer = setTimeout(() => {
       timedOut = true;
-      try {
-        child.kill('SIGKILL');
-      } catch {
-        // Ignore if already exited
-      }
+      killProcessTree(child);
     }, timeoutMs);
 
     child.stdout.on('data', (chunk) => stdoutChunks.push(chunk));
@@ -668,13 +774,26 @@ export async function compileCode({ code, lang, optLevel }) {
 
   const cached = compileCache.get(cacheKey);
   if (cached) {
-    return cached;
+    return { ...cached, meta: { durationMs: 0, cached: true } };
   }
 
   if (inFlightCompiles.has(cacheKey)) {
-    return inFlightCompiles.get(cacheKey);
+    const res = await inFlightCompiles.get(cacheKey);
+    return { ...res, meta: { ...(res.meta || {}), cached: true } };
   }
 
+  let releaseSlot;
+  try {
+    releaseSlot = await acquireCompileSlot();
+  } catch {
+    return {
+      ok: false,
+      errorCode: 'BUSY',
+      errors: 'Compiler server is busy helping other users right now. Please wait a moment and try again.'
+    };
+  }
+
+  const startMs = Date.now();
   const compilePromise = (async () => {
     const compiler = resolveTool(lang === 'cpp' ? 'g++' : 'gcc');
     const objdumpBin = resolveTool('objdump');
@@ -709,6 +828,7 @@ export async function compileCode({ code, lang, optLevel }) {
       if (preprocessRes.timedOut || asmRes.timedOut || objRes.timedOut) {
         return {
           ok: false,
+          errorCode: 'TIMEOUT',
           errors: 'Compilation timed out after 10 seconds.'
         };
       }
@@ -831,26 +951,34 @@ export async function compileCode({ code, lang, optLevel }) {
 
     const result = {
       ok: true,
-      preprocessed,
-      preprocessedClean,
-      gimple,
-      gimpleClean: trimGimple(gimple),
-      optimized,
-      optimizedClean: trimGimple(optimized),
-      rtl,
-      rtlClean: trimRtl(rtl),
-      assembly,
-      assemblyClean,
+      preprocessed: capStageOutput(preprocessed),
+      preprocessedClean: capStageOutput(preprocessedClean),
+      gimple: capStageOutput(gimple),
+      gimpleClean: capStageOutput(trimGimple(gimple)),
+      optimized: capStageOutput(optimized),
+      optimizedClean: capStageOutput(trimGimple(optimized)),
+      rtl: capStageOutput(rtl),
+      rtlClean: capStageOutput(trimRtl(rtl)),
+      assembly: capStageOutput(assembly),
+      assemblyClean: capStageOutput(assemblyClean),
       asmLineGroups,
-      disassembly,
-      disassemblyClean,
-      disassemblyNoBytes,
-      passes,
+      disassembly: capStageOutput(disassembly),
+      disassemblyClean: capStageOutput(disassemblyClean),
+      disassemblyNoBytes: capStageOutput(disassemblyNoBytes),
+      passes: passes.map((p) => ({
+        ...p,
+        content: capStageOutput(p.content),
+        cleanContent: capStageOutput(p.cleanContent)
+      })),
       cfg,
       stats: {
         asmInstructions,
         objectBytes: textBytes,
         textBytes
+      },
+      meta: {
+        durationMs: Date.now() - startMs,
+        cached: false
       },
       errors: ''
     };
@@ -858,6 +986,7 @@ export async function compileCode({ code, lang, optLevel }) {
     compileCache.set(cacheKey, result);
     return result;
     } finally {
+      releaseSlot?.();
       await fs.rm(tmpDir, { recursive: true, force: true }).catch(() => {});
     }
   })();

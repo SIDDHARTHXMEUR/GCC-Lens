@@ -2,62 +2,86 @@ export const GLOSSARY_TERMS = [
   {
     term: 'Compiler',
     aliases: ['compiler', 'compilers', 'gcc'],
+    underline: false,
     definition: 'A translator program (like GCC) that converts human-written code into instructions your processor can run.'
   },
   {
     term: 'CPU',
     aliases: ['cpu', 'processor'],
+    underline: false,
     definition: 'The main chip inside your computer that follows instructions step by step.'
   },
   {
     term: 'Instruction',
     aliases: ['instruction', 'instructions'],
+    underline: false,
     definition: 'One tiny, single action the CPU can perform, like adding two numbers or copying a value.'
   },
   {
     term: 'Register',
     aliases: ['register', 'registers'],
-    definition: 'A tiny, super-fast storage box built right inside the CPU to hold numbers while working on them.'
+    underline: true,
+    definition: 'A tiny, high-speed storage slot built right inside the CPU to hold values while operating on them.'
   },
   {
-    term: 'Optimization',
-    aliases: ['optimization', 'optimizations', 'optimize', 'optimizes'],
-    definition: 'Clever shortcuts the compiler takes to make your program run faster or take up less space without changing its answer.'
+    term: 'GIMPLE',
+    aliases: ['gimple'],
+    underline: true,
+    definition: 'GCC’s simplified internal representation where every line performs a single simple operation.'
+  },
+  {
+    term: 'RTL',
+    aliases: ['rtl'],
+    underline: true,
+    definition: 'Register Transfer Language — an intermediate form close to actual processor registers.'
   },
   {
     term: 'Basic block',
     aliases: ['basic block', 'basic blocks'],
-    definition: 'A straight run of steps with no jumps in the middle—one box on the Flow map.'
-  },
-  {
-    term: 'Loop',
-    aliases: ['loop', 'loops'],
-    definition: 'A section of code that repeats until a condition is met, like counting from 1 to 10.'
-  },
-  {
-    term: 'Constant',
-    aliases: ['constant', 'constants'],
-    definition: 'A fixed number that never changes while the program runs, so GCC can work out math with it ahead of time.'
+    underline: true,
+    definition: 'A straight run of steps with no jumps in the middle — one box on the Flow map.'
   },
   {
     term: 'Inline',
     aliases: ['inline', 'inlining', 'inlined'],
-    definition: 'Copying a small helper function directly into the spot where it is used so the CPU avoids jumping back and forth.'
-  },
-  {
-    term: 'Assembly',
-    aliases: ['assembly'],
-    definition: 'Human-readable text names for the CPU’s raw machine instructions (such as mov, add, and ret).'
-  },
-  {
-    term: 'Binary',
-    aliases: ['binary', 'machine code'],
-    definition: 'The final 1s and 0s (shown as hex numbers when disassembled) that the CPU actually executes.'
+    underline: true,
+    definition: 'Copying a small helper function directly into the spot where it is called to avoid jump overhead.'
   },
   {
     term: 'Macro',
     aliases: ['macro', 'macros'],
-    definition: 'A #define nickname in C/C++ that gets replaced with its real value before the compiler reads your code.'
+    underline: true,
+    definition: 'A #define nickname in C/C++ that gets replaced with its real value before compilation begins.'
+  },
+  {
+    term: 'Optimization',
+    aliases: ['optimization', 'optimizations', 'optimize', 'optimizes'],
+    underline: false,
+    definition: 'Compiler shortcuts that make your program faster or smaller without changing its answer.'
+  },
+  {
+    term: 'Loop',
+    aliases: ['loop', 'loops'],
+    underline: false,
+    definition: 'A section of code that repeats until a condition stops holding.'
+  },
+  {
+    term: 'Constant',
+    aliases: ['constant', 'constants'],
+    underline: false,
+    definition: 'A fixed number known ahead of time, allowing GCC to evaluate arithmetic during compilation.'
+  },
+  {
+    term: 'Assembly',
+    aliases: ['assembly'],
+    underline: false,
+    definition: 'Human-readable text names for the CPU’s machine instructions (such as mov, add, and ret).'
+  },
+  {
+    term: 'Binary',
+    aliases: ['binary', 'machine code'],
+    underline: false,
+    definition: 'The raw 1s and 0s (shown as hex bytes when disassembled) executed by the CPU.'
   }
 ];
 

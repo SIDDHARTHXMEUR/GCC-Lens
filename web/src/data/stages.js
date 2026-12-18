@@ -3,8 +3,8 @@ export const STAGES = [
     id: 'source',
     num: '01',
     title: 'Source',
-    inSimpleWords: 'The recipe you wrote.',
-    explanation: 'Your original C or C++ code, written for humans to read and edit.',
+    inSimpleWords: 'Your original C or C++ code, before the compiler touches it.',
+    explanation: 'Written for humans to read, edit, and organize.',
     apiField: null,
     cleanField: null
   },
@@ -13,9 +13,9 @@ export const STAGES = [
     num: '02',
     title: 'Preprocess',
     inSimpleWords:
-      'GCC first tidies the recipe: it copies in anything you asked to include and replaces nicknames (macros) with their real values.',
+      'Lines starting with # are resolved: headers are copied in and macro names are replaced.',
     explanation:
-      'Lines beginning with # are resolved before actual compilation begins.',
+      'Runs before compilation begins to expand includes and directives.',
     apiField: 'preprocessed',
     cleanField: 'preprocessed'
   },
@@ -24,9 +24,9 @@ export const STAGES = [
     num: '03',
     title: 'GIMPLE',
     inSimpleWords:
-      'The recipe is rewritten as tiny single steps so GCC can think about it.',
+      'Complex expressions are broken into single, one-step operations so GCC can analyze them.',
     explanation:
-      'GCC breaks nested expressions into flat, one-operation-per-line statements so optimization passes can inspect them.',
+      'GCC turns nested expressions into flat three-address statements.',
     apiField: 'gimple',
     cleanField: 'gimpleClean'
   },
@@ -35,9 +35,9 @@ export const STAGES = [
     num: '04',
     title: 'RTL',
     inSimpleWords:
-      "The steps are rewritten for the actual kitchen: the processor's small storage boxes called registers.",
+      'Each step is rewritten in terms of hardware registers inside the processor.',
     explanation:
-      'Register Transfer Language lowers GIMPLE closer to real CPU hardware and registers.',
+      'Register Transfer Language bridges high-level logic and target CPU instructions.',
     apiField: 'rtl',
     cleanField: 'rtlClean'
   },
@@ -46,9 +46,9 @@ export const STAGES = [
     num: '05',
     title: 'Assembly',
     inSimpleWords:
-      'The exact instructions the processor understands, written as text.',
+      'Human-readable CPU instructions written as text.',
     explanation:
-      'Human-readable CPU instructions generated for your processor architecture.',
+      'The exact sequence of machine instructions generated for your architecture.',
     apiField: 'assembly',
     cleanField: 'assemblyClean'
   },
@@ -57,9 +57,9 @@ export const STAGES = [
     num: '06',
     title: 'Object',
     inSimpleWords:
-      'The same instructions as 1s and 0s the processor runs.',
+      'Final compiled machine bytes stored in an object file.',
     explanation:
-      'The final compiled binary machine code inside the object file, shown disassembled back into instructions.',
+      'Binary machine code produced by the assembler, shown disassembled.',
     apiField: 'disassembly',
     cleanField: 'disassemblyClean'
   }

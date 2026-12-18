@@ -495,71 +495,75 @@ export default function App() {
             compileResult={compileResult}
           />
 
-          {/* 3. CLEAN HERO + HOW IT WORKS */}
+          {/* 3. EDITORIAL HERO + GRAPHIC (STAGE NUMERAL) MOTIF */}
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
             <motion.section
               initial={{ opacity: 0, y: 8 }}
               animate={{ opacity: 1, y: 0 }}
               transition={tileTransition(1)}
-              className="tile-cream flex flex-col justify-between px-6 py-5 lg:col-span-8"
+              className="tile-cream flex flex-col justify-between px-7 py-6 lg:col-span-8"
             >
               <div>
-                <h1 className="font-serif text-4xl tracking-tight text-[#111A14] sm:text-[48px] sm:leading-[1.04]">
-                  See what the compiler sees.
+                <h1 className="font-serif text-4xl tracking-[-0.03em] text-[#111A14] sm:text-[56px] sm:leading-[1.01]">
+                  See what the compiler <span className="italic">actually</span> sees.
                 </h1>
-                <p className="mt-2 font-sans text-base leading-relaxed text-[#55635A]">
-                  <JargonText text="Paste C or C++ below. Watch GCC turn your recipe into real CPU instructions, step by step." />
+                <p className="mt-3 max-w-2xl font-sans text-base leading-relaxed text-[#55635A]">
+                  Paste C or C++ below and follow real GCC stage by stage, from raw source down to machine instructions.
                 </p>
               </div>
 
-              {showWelcome && (
-                <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t hairline-cream pt-2.5 text-sm text-[#55635A]">
-                  <span>
-                    <strong className="font-medium text-[#111A14]">New to compilers?</strong>{' '}
-                    Try the 60-second tour in the top bar for a quick walkthrough.
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setShowWelcome(false)}
-                    className="font-mono text-xs text-[#55635A] underline underline-offset-4 hover:text-[#111A14]"
-                  >
-                    Dismiss
-                  </button>
-                </div>
-              )}
+              <div className="mt-5 space-y-2.5 border-t hairline-cream pt-3">
+                {activeExample && (
+                  <p className="font-sans text-sm text-[#55635A]">
+                    <strong className="font-medium text-[#111A14]">What to look for:</strong>{' '}
+                    {activeExample.lookFor}
+                  </p>
+                )}
 
-              {activeExample && (
-                <p className="mt-2.5 border-t hairline-cream pt-2.5 font-sans text-sm text-[#55635A]">
-                  <strong className="font-medium text-[#111A14]">What to look for:</strong>{' '}
-                  {activeExample.lookFor}
-                </p>
-              )}
+                {showWelcome && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#55635A]">
+                    <span>
+                      New to compilers? Start with the 60-second walkthrough in the header.
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setShowWelcome(false)}
+                      className="font-mono text-[11px] uppercase tracking-wider text-[#55635A] underline underline-offset-4 hover:text-[#111A14]"
+                    >
+                      Dismiss
+                    </button>
+                  </div>
+                )}
+              </div>
             </motion.section>
 
             <motion.section
               initial={{ opacity: 0, y: 8 }}
               animate={{ opacity: 1, y: 0 }}
               transition={tileTransition(2)}
-              className="tile-sage flex flex-col gap-3 px-6 py-5 lg:col-span-4"
+              className="tile-pine flex flex-col justify-between px-7 py-6 lg:col-span-4"
             >
-              <div>
-                <span className="mono-label text-[#55635A]">(How It Works)</span>
-                <h2 className="mt-0.5 font-serif text-2xl text-[#111A14]">3 short steps</h2>
+              <div className="flex items-start justify-between gap-2">
+                <span className="mono-label text-[#F1EDE0]/65">
+                  Active Stage · {activeStage.num} / 06
+                </span>
+                <span className="mono-label text-[#CDF25A]">
+                  -{optLevel}
+                </span>
               </div>
-              <ol className="space-y-1.5 font-sans text-sm leading-relaxed text-[#111A14]">
-                <li>
-                  <strong>1. Simplify:</strong>{' '}
-                  <JargonText text="Break code into tiny steps and clean up macros." />
-                </li>
-                <li>
-                  <strong>2. Optimize:</strong>{' '}
-                  <JargonText text="Skip wasted loops or inline small functions." />
-                </li>
-                <li>
-                  <strong>3. Translate:</strong>{' '}
-                  <JargonText text="Write assembly for CPU registers and save binary." />
-                </li>
-              </ol>
+
+              <div className="my-4 flex items-baseline gap-4">
+                <span className="font-serif text-6xl italic leading-none tracking-tight text-[#CDF25A] sm:text-7xl">
+                  ({activeStage.num})
+                </span>
+                <span className="font-serif text-2xl text-[#F1EDE0] sm:text-3xl">
+                  {activeStage.title}
+                </span>
+              </div>
+
+              <div className="border-t hairline-pine pt-3 font-sans text-xs leading-relaxed text-[#F1EDE0]/75">
+                1. Simplify steps · 2. Optimize work · 3. Emit CPU binary
+              </div>
             </motion.section>
           </div>
 
@@ -595,14 +599,14 @@ export default function App() {
             <div className="flex flex-col gap-4 lg:col-span-6">
               <StageSimpleWordsBox stage={activeStage} />
 
-              <div className="tile-cream flex flex-1 flex-col justify-between gap-4 p-5">
-                <div className="space-y-2">
+              <div className="tile-cream flex flex-1 flex-col justify-between gap-4 p-6">
+                <div className="space-y-2.5">
                   <div className="flex flex-wrap items-center justify-between gap-2 border-b hairline-cream pb-2.5">
                     <span className="mono-label text-[#55635A]">
-                      (Explore Further) Interactive Visuals
+                      Visual Tools · -{optLevel}
                     </span>
-                    <span className="tag-chip border hairline-cream bg-[#F1EDE0] text-[#111A14]">
-                      {activeStage.num} {activeStage.title} · -{optLevel}
+                    <span className="font-mono text-[11px] uppercase tracking-wider text-[#55635A]">
+                      {activeStage.num} · {activeStage.title}
                     </span>
                   </div>
                   <p className="font-sans text-sm leading-relaxed text-[#55635A]">
@@ -611,10 +615,10 @@ export default function App() {
                         <strong className="font-medium text-[#C9573B]">
                           {errorLocation?.line ? `Error near line ${errorLocation.line}:` : 'Compile error:'}
                         </strong>{' '}
-                        Fix the typo in the editor and press Compile (or Ctrl+Enter) to unlock Flow map, What changed, and Passes.
+                        Fix the syntax in the editor and press Compile to unlock Flow map, What changed, and Passes.
                       </span>
                     ) : (
-                      <JargonText text="Step through your variables live, trace the loop arrows in the Flow map, or compare how -O3 shortcuts the program." />
+                      'Trace variables step by step, follow loops on the Flow map, or inspect what GCC changed.'
                     )}
                   </p>
                   {optimizationCallouts.length > 0 && !errorText && (
@@ -622,7 +626,7 @@ export default function App() {
                       {optimizationCallouts.map((callout) => (
                         <span
                           key={callout}
-                          className="rounded-[8px] border border-[#C5CCB6] bg-[#DDE3D0] px-2.5 py-0.5 font-mono text-[11px] font-medium text-[#0F2B21]"
+                          className="rounded-[6px] border border-[#C5CCB6] bg-[#DDE3D0]/85 px-2.5 py-0.5 font-mono text-[11px] font-medium text-[#0F2B21]"
                         >
                           {callout}
                         </span>
@@ -631,7 +635,7 @@ export default function App() {
                   )}
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2">
+                <div className="flex flex-wrap items-center gap-3 border-t hairline-cream pt-3">
                   {LOWER_TABS.map((tab) => {
                     const isCurrentTab = activeTab === tab.id;
                     return (
@@ -645,10 +649,10 @@ export default function App() {
                             block: 'start'
                           });
                         }}
-                        className={`rounded-[10px] border px-3 py-1.5 font-mono text-xs transition-colors ${
+                        className={`font-mono text-xs transition-colors ${
                           isCurrentTab
-                            ? 'border-[#0F2B21] bg-[#0F2B21] text-[#CDF25A]'
-                            : 'border-[#CFCABA] bg-[#F1EDE0] text-[#111A14] hover:bg-[#DDE3D0]'
+                            ? 'font-medium text-[#0F2B21] underline decoration-[#0F2B21] underline-offset-4'
+                            : 'text-[#55635A] hover:text-[#111A14]'
                         }`}
                       >
                         {tab.label} -&gt;
@@ -681,9 +685,13 @@ export default function App() {
             onSelectOpt={(id) => setOptLevel(id)}
           />
 
-          {/* 5. LOWER VISUAL EXPLAINER TABS */}
-          <div id="lower-explainers" className="flex flex-wrap items-center justify-between gap-3 pt-1">
-            <div role="tablist" aria-label="Visual explainers" className="flex flex-wrap items-center gap-2.5">
+          {/* 5. LOWER VISUAL EXPLAINER EDITORIAL TABS */}
+          <div id="lower-explainers" className="border-b hairline-cream pt-2">
+            <div
+              role="tablist"
+              aria-label="Visual explainers"
+              className="flex flex-wrap items-center gap-6 sm:gap-8"
+            >
               {LOWER_TABS.map((tab) => {
                 const selected = activeTab === tab.id;
                 return (
@@ -693,13 +701,20 @@ export default function App() {
                     type="button"
                     aria-selected={selected}
                     onClick={() => setActiveTab(tab.id)}
-                    className={`tag-chip border transition-colors ${
+                    className={`relative pb-3.5 font-serif text-xl tracking-tight transition-colors sm:text-2xl ${
                       selected
-                        ? 'border-[#0F2B21] bg-[#0F2B21] text-[#CDF25A]'
-                        : 'border-[#CFCABA] bg-[#F7F4EA] text-[#111A14] hover:bg-[#DDE3D0]'
+                        ? 'text-[#111A14]'
+                        : 'text-[#55635A] hover:text-[#111A14]'
                     }`}
                   >
-                    ({tab.label})
+                    <span>{tab.label}</span>
+                    {selected && (
+                      <motion.span
+                        layoutId="lower-tab-underline"
+                        transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+                        className="absolute inset-x-0 bottom-[-1px] h-[2px] bg-[#0F2B21]"
+                      />
+                    )}
                   </button>
                 );
               })}

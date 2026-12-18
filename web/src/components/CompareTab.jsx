@@ -167,7 +167,7 @@ export function CompareTab({ code, lang, currentOpt, currentResult, onJumpToFlow
       <div className="tile-sage p-6">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="mono-label text-[#55635A]">
-            (What Changed?) Story from -{leftOpt} to -{rightOpt}
+            Optimization Story · -{leftOpt} to -{rightOpt}
           </span>
           <div className="flex items-center gap-2 font-mono text-xs text-[#55635A]">
             <span>Compare:</span>

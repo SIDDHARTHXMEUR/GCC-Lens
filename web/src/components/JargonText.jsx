@@ -4,16 +4,19 @@ import { GLOSSARY_TERMS } from '../data/glossary';
 const ALIAS_MAP = new Map();
 const ALL_ALIASES = [];
 for (const entry of GLOSSARY_TERMS) {
+  if (entry.underline === false) continue;
   for (const alias of entry.aliases) {
     ALIAS_MAP.set(alias.toLowerCase(), entry);
     ALL_ALIASES.push(alias);
   }
 }
 ALL_ALIASES.sort((a, b) => b.length - a.length);
-const JARGON_REGEX = new RegExp(
-  `\\b(${ALL_ALIASES.map((a) => a.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})\\b`,
-  'gi'
-);
+const JARGON_REGEX = ALL_ALIASES.length
+  ? new RegExp(
+      `\\b(${ALL_ALIASES.map((a) => a.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})\\b`,
+      'gi'
+    )
+  : null;
 
 function JargonWord({ word, entry }) {
   const [open, setOpen] = useState(false);
@@ -30,7 +33,7 @@ function JargonWord({ word, entry }) {
         onFocus={() => setOpen(true)}
         onBlur={() => setOpen(false)}
         aria-label={`${entry.term}: ${entry.definition}`}
-        className="border-b border-dotted border-[#55635A] font-inherit text-inherit hover:border-[#111A14]"
+        className="border-b border-dotted border-[#55635A]/55 font-inherit text-inherit transition-colors hover:border-[#111A14]"
       >
         {word}
       </button>
@@ -50,9 +53,11 @@ function JargonWord({ word, entry }) {
 export function JargonText({ text }) {
   const parts = useMemo(() => {
     if (!text) return [];
+    if (!JARGON_REGEX) return [{ type: 'text', value: text }];
     const tokens = [];
     let lastIndex = 0;
     const seenTerms = new Set();
+    let count = 0;
     JARGON_REGEX.lastIndex = 0;
     let match;
     while ((match = JARGON_REGEX.exec(text)) !== null) {
@@ -61,8 +66,9 @@ export function JargonText({ text }) {
       }
       const word = match[0];
       const entry = ALIAS_MAP.get(word.toLowerCase());
-      if (entry && !seenTerms.has(entry.term)) {
+      if (entry && !seenTerms.has(entry.term) && count < 2) {
         seenTerms.add(entry.term);
+        count += 1;
         tokens.push({ type: 'jargon', value: word, entry });
       } else {
         tokens.push({ type: 'text', value: word });

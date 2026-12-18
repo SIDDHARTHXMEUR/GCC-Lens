@@ -13,31 +13,31 @@ Most beginners treat `gcc` as magic: source code goes in, a program comes out. G
 ## Features
 
 - **Unified Plain-English Experience**:
-  - Plain-English `"In simple words"` boxes, **dotted-underline jargon tooltips** (`compiler`, `CPU`, `register`, `instruction`, `optimization`, `basic block`, `loop`, `constant`, `inline`, `assembly`, `binary`, `macro`), and a header **Glossary** dialog.
+  - Plain-English `"Stage XX · Plain English"` boxes paired with a bold `(Stage)` editorial numeral motif, selective **dotted-underline tooltips** (`register`, `GIMPLE`, `RTL`, `basic block`, `inline`, `macro`), and a header **Glossary** dialog covering 14 compiler terms.
   - Clean compiler output by default (no directive noise or raw machine hex), with quiet inline toggles (`Show raw output`, `Show machine bytes`, `Show line-by-line diff`, `Show everything`) whenever you want the full compiler internals.
-  - **The Factory**, **Speed Bars**, **Watch it run**, **Flow map**, **What changed?**, and **Optimizer step by step** are all directly accessible without switching modes.
+  - Rule-based optimization insight chips (such as `Solved at compile time (55)`, `Loop eliminated`, `Recursion turned into loop`, and `Helper function inlined`) computed directly from `-O0` vs active GCC CFG/assembly data, plus a one-click `Reset example` button when editing.
 - **60-Second Guided Tour + 3-Question Quiz**:
   - Warm, plain-English walkthrough tailored to your active code across all 6 stages, followed by a 3-question check with instant feedback.
-- **The Factory Conveyor**:
-  - Flat 6-station horizontal pipeline (`Your Recipe` -> `Tidy Up` -> `Tiny Steps` -> `Kitchen Boxes` -> `CPU Words` -> `1s and 0s`) with a live before/after card.
+- **6-Stage Pipeline Strip (`Factory` conveyor)**:
+  - Unified hairline 6-station strip (`Your code` -> `Macros & headers` -> `Simplified steps` -> `Hardware registers` -> `CPU instructions` -> `Machine bytes`) with live `In -> Out` transformation summary.
 - **Watch It Run (`Watch it run` tab)**:
-  - Safe bounded C-subset interpreter (`5,000`-step limit) running right in the browser with Play, Pause, Step, Back, Reset, speed slider, animated variable boxes, live call stack, and an **Array Visualizer** (bar heights with lime comparison outlines, sliding swap animations, and `Comparisons` / `Swaps` counters).
-  - **Code Size Race Panel**: compares the instructions GCC wrote at `-O0` vs the active optimization level, with a clear note that GCC sometimes writes more instructions (such as loop unrolling) to make a program run faster.
-- **Speed Bars**:
-  - Lazily compiles and caches all five optimization levels (`-O0`, `-O1`, `-O2`, `-O3`, `-Os`) to chart real CPU instruction counts side by side.
-- **Six Real Pipeline Stages (Next to the Editor)**:
-  - **(01) Source** — Monaco editor (`C` / `C++` toggle, `Ctrl/Cmd+Enter` compile, inline error markers).
+  - Safe bounded C-subset interpreter (`5,000`-step limit) running right in the browser with Play, Pause, Step, Back, Reset, `0.5x`–`4x` speed presets, interactive scrub slider, clickable source lines, animated variable boxes with change deltas, live call stack, and an **Array Visualizer** (bar heights with dark-green comparisons, lime swaps, and `Comparisons` / `Swaps` counters).
+  - **Instruction Count Panel**: compares the instructions GCC wrote at `-O0` vs the active optimization level, with a clear note that GCC sometimes writes more instructions (such as loop unrolling) to make a program run faster.
+- **Instructions by Level (`Speed Bars`)**:
+  - Lazily compiles and caches all five optimization levels (`-O0`, `-O1`, `-O2`, `-O3`, `-Os`) inside one hairline 5-level strip.
+- **Six Real Pipeline Stages**:
+  - **(01) Source** — Locally bundled Monaco editor (`C` / `C++` toggle, `Ctrl/Cmd+Enter` compile, inline error markers, bidirectional line hover sync with Assembly).
   - **(02) Preprocess** — `gcc -E` output after macros and includes are resolved.
   - **(03) GIMPLE** — Cleaned three-address steps (`-fdump-tree-gimple`).
   - **(04) RTL** — Cleaned Register Transfer Language (`-fdump-rtl-expand`).
-  - **(05) Assembly** — **Three-column translation** pairing each C line, a plain-English summary, and its CPU instructions + plain meanings.
-  - **(06) Object** — Beginner summary card showing `.text` program size (excluding debug info) and instruction count, plus clean `objdump -d -r -C` disassembly (with `Show machine bytes` toggle).
+  - **(05) Assembly** — **Three-column translation** pairing each C line, a context-aware plain-English summary, and its CPU instructions + plain meanings.
+  - **(06) Object** — Summary card showing `.text` program size (excluding debug info) and instruction count, plus clean `objdump -d -r -C` disassembly (with `Show machine bytes` toggle).
 - **Flow Map (`Flow map` tab)**:
-  - Flat 2D SVG flowchart laid out with `dagre` (`START`, `CHECK`, `LOOP BODY`, `STEP`, `END`), animated road-traveler dot, `-O0` vs active optimization side-by-side comparison, loop/decision counts, and click-to-inspect box panel (capped at 40 boxes).
+  - Flat 2D SVG flowchart laid out with `dagre` (`START`, `CHECK`, `LOOP BODY`, `STEP`, `RETURN`, `END`), animated road-traveler dot (`Play` / `Pause` / `Step dot`), `-O0` vs `-O3` side-by-side comparison toggle, loop/decision counts, and a click-to-inspect box panel with `Simple view / Raw GIMPLE` toggle (capped at 40 boxes).
 - **What Changed? (`What changed?` tab)**:
-  - 3 big-number story cards (instructions before -> after, loop removal, and `"Solved in advance?"` — strictly verified against zero loops, immediate constant `%eax` return in `main`, and the Watch-it-run result, saying `"Not sure for this program"` whenever helper loops remain or it cannot be proven) above a collapsible soft-tinted diff.
+  - 3 interactive big-number story cards (instructions before -> after, loop removal, and `"Solved in advance?"` — strictly verified against zero loops, immediate constant `%eax` return in `main`, and the Watch-it-run result, saying `"Not sure for this program"` whenever helper loops remain or it cannot be proven) that open the matching diff or jump to `Flow map`.
 - **Optimizer Step by Step (`Optimizer step by step` tab)**:
-  - Groups GCC's GIMPLE passes into 5 friendly phases (`1 Read your code`, `2 Break it into tiny steps`, `3 Clean up and simplify`, `4 Speed tricks (loops, inlining)`, `5 Turn it into CPU instructions`), hides internal compiler plumbing in Beginner mode, deduplicates lines, renames internal `<D.*>` labels cleanly, and filters to passes that changed code (`Show everything` toggle available).
+  - Groups GCC's GIMPLE passes into 5 friendly phases (`1 Read your code`, `2 Break it into tiny steps`, `3 Clean up and simplify`, `4 Speed tricks (loops, inlining)`, `5 Turn it into CPU instructions`), cleans SSA/function dump noise by default (`Show everything` toggle available), and marks passes that changed code with clickable lime timeline ticks.
 - **Seven Built-in Examples**: *Loop sum*, *Recursive factorial*, *Bubble sort*, *Matrix multiply*, *Inlining demo*, *Constant folding demo*, and *Hello with a typo*.
 
 ---

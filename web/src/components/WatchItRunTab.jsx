@@ -154,7 +154,7 @@ export function WatchItRunTab({ code, lang, optLevel, compileResult }) {
       <div className="tile-sage flex flex-wrap items-center justify-between gap-4 px-6 py-5">
         <div>
           <span className="mono-label text-[#55635A]">
-            (Watch It Run) Step {stepIdx + 1} of {sim.steps.length} — steps this program takes when it runs (from the player)
+            Live Trace · Step {stepIdx + 1} / {sim.steps.length} (Player)
           </span>
           <h2 className="mt-1 font-serif text-2xl text-[#111A14]">
             {currentStep?.description || 'Ready to run'}
@@ -430,8 +430,8 @@ export function WatchItRunTab({ code, lang, optLevel, compileResult }) {
         <div className="tile-cream space-y-4 p-6">
           <div className="max-w-3xl">
             <span className="mono-label text-[#55635A]">
-              (Code Size Race) Instructions GCC wrote for the program: -O0 vs -{raceData.compareOpt}
-              {optLevel === 'O0' ? ' (preview)' : ''}
+              Instruction Count · -O0 vs -{raceData.compareOpt}
+              {optLevel === 'O0' ? ' (Preview)' : ''}
             </span>
             <h3 className="mt-1 font-serif text-2xl text-[#111A14]">
               {raceData.solved.status === 'yes' ? (

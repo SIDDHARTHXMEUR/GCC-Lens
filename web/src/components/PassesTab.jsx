@@ -125,7 +125,7 @@ export function PassesTab({ passes, loading, optLevel, compileResult }) {
       <div className="tile-sage space-y-4 px-6 py-5">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
-            <span className="mono-label text-[#55635A]">(Optimizer Step by Step) 5 Phases at -{optLevel}</span>
+            <span className="mono-label text-[#55635A]">Optimization Passes · -{optLevel}</span>
             <p className="mt-1 font-sans text-base text-[#111A14]">
               <JargonText
                 text={`Showing ${visiblePasses.length} meaningful steps out of ${passes.length} total GCC passes.`}
@@ -147,8 +147,8 @@ export function PassesTab({ passes, loading, optLevel, compileResult }) {
           </label>
         </div>
 
-        {/* 5 Friendly Phase Chips */}
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-5">
+        {/* Unified hairline 5-phase strip */}
+        <div className="grid grid-cols-1 divide-y divide-[#C5CCB6] overflow-hidden rounded-[12px] border border-[#C5CCB6] sm:grid-cols-5 sm:divide-x sm:divide-y-0">
           {FRIENDLY_PHASES.map((phase) => {
             const isCurr = phase.id === activePhase.id;
             const firstMatchIdx = visiblePasses.findIndex((p) => p.phaseId === phase.id);
@@ -160,16 +160,16 @@ export function PassesTab({ passes, loading, optLevel, compileResult }) {
                 onClick={() => {
                   if (firstMatchIdx >= 0) setSelectedIdx(firstMatchIdx);
                 }}
-                className={`rounded-[10px] border p-2.5 text-left transition-colors disabled:opacity-45 ${
+                className={`p-3 text-left transition-colors disabled:opacity-45 ${
                   isCurr
-                    ? 'border-[#0F2B21] bg-[#0F2B21] text-[#F1EDE0]'
-                    : 'border-[#C5CCB6] bg-[#F7F4EA] text-[#111A14] hover:bg-[#F1EDE0]'
+                    ? 'bg-[#0F2B21] text-[#F1EDE0]'
+                    : 'bg-[#F7F4EA] text-[#111A14] hover:bg-[#F1EDE0]'
                 }`}
               >
                 <div className={`font-sans text-xs font-medium ${isCurr ? 'text-[#CDF25A]' : 'text-[#111A14]'}`}>
                   {phase.title}
                 </div>
-                <div className={`mt-0.5 font-sans text-[11px] leading-snug ${isCurr ? 'text-[#F1EDE0]/80' : 'text-[#55635A]'}`}>
+                <div className={`mt-1 font-sans text-[11px] leading-snug ${isCurr ? 'text-[#F1EDE0]/80' : 'text-[#55635A]'}`}>
                   {phase.summary}
                 </div>
               </button>

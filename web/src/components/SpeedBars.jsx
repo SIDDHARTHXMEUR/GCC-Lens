@@ -97,11 +97,11 @@ export function SpeedBars({
   return (
     <section
       aria-label="Instruction count comparison across optimization levels"
-      className="tile-cream px-5 py-4"
+      className="tile-cream px-6 py-5"
     >
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <div className="flex flex-wrap items-baseline gap-3">
-          <span className="mono-label text-[#55635A]">(Speed Bars) CPU Instructions by Level</span>
+          <span className="mono-label text-[#55635A]">Instructions by Level</span>
           <span className="font-sans text-sm text-[#55635A]">
             Fewer instructions usually means the computer finishes sooner.
           </span>
@@ -111,8 +111,8 @@ export function SpeedBars({
         )}
       </div>
 
-      {/* Compact 5-column horizontal grid so Speed Bars takes minimal vertical height */}
-      <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-5">
+      {/* Unified hairline 5-level strip */}
+      <div className="mt-3.5 grid grid-cols-1 divide-y divide-[#CFCABA] overflow-hidden rounded-[12px] border border-[#CFCABA] sm:grid-cols-5 sm:divide-x sm:divide-y-0">
         {OPT_LEVELS.map((opt) => {
           const count = activeCounts[opt.id];
           const isSelected = opt.id === optLevel;
@@ -123,10 +123,10 @@ export function SpeedBars({
               key={opt.id}
               type="button"
               onClick={() => onSelectOpt(opt.id)}
-              className={`group flex flex-col justify-between rounded-[10px] border p-2.5 text-left transition-colors ${
+              className={`group flex flex-col justify-between p-3 text-left transition-colors ${
                 isSelected
-                  ? 'border-[#0F2B21] bg-[#0F2B21] text-[#F1EDE0]'
-                  : 'border-[#CFCABA] bg-[#F1EDE0]/65 text-[#111A14] hover:bg-[#DDE3D0]/70'
+                  ? 'bg-[#0F2B21] text-[#F1EDE0]'
+                  : 'bg-[#F7F4EA] text-[#111A14] hover:bg-[#DDE3D0]/65'
               }`}
               aria-label={`Select -${opt.label}: ${Number.isFinite(count) ? `${count} instructions` : 'updating'}`}
             >
@@ -139,7 +139,7 @@ export function SpeedBars({
                 </span>
               </div>
 
-              <div className={`mt-2 h-2 w-full overflow-hidden rounded-full ${isSelected ? 'bg-[#1D4234]' : 'bg-[#E3DEC9]'}`}>
+              <div className={`mt-2 h-1.5 w-full overflow-hidden rounded-full ${isSelected ? 'bg-[#1D4234]' : 'bg-[#E3DEC9]'}`}>
                 {Number.isFinite(count) ? (
                   <motion.div
                     initial={{ width: 0 }}

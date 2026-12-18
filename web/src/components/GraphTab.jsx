@@ -358,7 +358,7 @@ export function GraphTab({ code, lang, optLevel, compileResult, loading }) {
       {/* Plain-English Legend Sage Tile */}
       <div className="tile-sage flex flex-wrap items-center justify-between gap-4 px-6 py-5">
         <div className="max-w-3xl">
-          <span className="mono-label text-[#55635A]">(Flow Map) Road Map</span>
+          <span className="mono-label text-[#55635A]">Control Flow Map</span>
           <p className="mt-1 font-serif text-2xl text-[#111A14]">
             <JargonText text="Each box is a step. Arrows show where the program can go next. An arrow pointing back up means a loop." />
           </p>

@@ -20,14 +20,14 @@ function CodeToAsmMapper({ sourceLines, groups, highlightedLine, onHoverSourceLi
   const visibleGroups = isTruncated ? groups.slice(0, MAX_GROUPS) : groups;
 
   return (
-    <div className="p-5">
-      <div className="mb-3 border-b hairline-cream pb-2.5">
+    <div className="px-6 py-4">
+      <div className="border-b hairline-cream pb-3">
         <p className="font-sans text-sm text-[#55635A]">
-          <JargonText text="Three columns: your C line, what it means in plain English, and the CPU instructions GCC built for it. Hover any row or editor line to highlight the match." />
+          Your source line, what it means in plain English, and the CPU instructions GCC emitted. Hover any row or editor line to highlight the match.
         </p>
       </div>
 
-      <div className="space-y-2">
+      <div className="divide-y hairline-cream">
         {visibleGroups.map((group, idx) => {
           const color = PAIR_COLORS[idx % PAIR_COLORS.length];
           const srcIdx = group.sourceLine > 0 ? group.sourceLine - 1 : -1;
@@ -52,33 +52,31 @@ function CodeToAsmMapper({ sourceLines, groups, highlightedLine, onHoverSourceLi
                 setHoveredKey(null);
                 onHoverSourceLine?.(null);
               }}
-              className={`grid grid-cols-1 gap-3 rounded-[10px] border px-3.5 py-2.5 transition-colors lg:grid-cols-12 ${
-                isHighlighted
-                  ? 'border-[#0F2B21] bg-[#DDE3D0]/85'
-                  : 'border-[#CFCABA] bg-[#F1EDE0]/55'
+              className={`grid grid-cols-1 gap-3 px-2 py-3.5 transition-colors lg:grid-cols-12 ${
+                isHighlighted ? 'bg-[#DDE3D0]/70' : 'hover:bg-[#F1EDE0]/70'
               }`}
             >
               {/* Column 1: C Source line */}
               <div
-                className="flex items-start gap-2.5 border-l-4 pl-2.5 lg:col-span-4"
+                className="flex items-start gap-2.5 border-l-2 pl-3 lg:col-span-4"
                 style={{ borderLeftColor: color }}
               >
                 <span className="mono-label mt-0.5 shrink-0 text-[#55635A]">
                   {group.sourceLine > 0 ? `L${group.sourceLine}` : 'SETUP'}
                 </span>
-                <code className="break-all font-mono text-[12.5px] leading-relaxed text-[#111A14]">
+                <code className="break-words font-mono text-[12.5px] leading-relaxed text-[#111A14]">
                   {srcText}
                 </code>
               </div>
 
               {/* Column 2: Plain-English sentence */}
-              <div className="border-l border-[#CFCABA] pl-3 font-sans text-sm leading-relaxed text-[#111A14] lg:col-span-3">
+              <div className="font-sans text-sm leading-relaxed text-[#111A14] lg:border-l lg:border-[#CFCABA] lg:pl-4 lg:col-span-3">
                 {englishSummary}
               </div>
 
               {/* Column 3: Assembly instructions + meanings */}
               <div
-                className="space-y-1 border-l-4 pl-2.5 lg:col-span-5"
+                className="space-y-1.5 border-l-2 pl-3 lg:col-span-5"
                 style={{ borderLeftColor: color }}
               >
                 {group.instructions.map((instr, iIdx) => {
@@ -124,13 +122,13 @@ export function StageSimpleWordsBox({ stage }) {
   const [showTechNote, setShowTechNote] = useState(false);
 
   return (
-    <div className="tile-sage px-5 py-4">
+    <div className="tile-sage px-6 py-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="max-w-2xl">
           <span className="mono-label text-[#55635A]">
-            ({stage.num}) In simple words
+            Stage {stage.num} · Plain English
           </span>
-          <p className="mt-1 font-serif text-xl leading-snug text-[#111A14]">
+          <p className="mt-1.5 font-serif text-xl leading-snug text-[#111A14] sm:text-2xl">
             <JargonText text={stage.inSimpleWords} />
           </p>
         </div>
@@ -230,7 +228,7 @@ export function StageOutputTile({
       <div className="flex flex-wrap items-center justify-between gap-3 border-b hairline-cream px-5 py-3">
         <div className="flex flex-wrap items-center gap-2.5">
           <span className="mono-label text-[#55635A]">
-            ({stage.num}) {stage.title} Output
+            {stage.num} · {stage.title} Output
           </span>
           {displayedCount > 0 && !isObjectCard && (
             <span className="tag-chip border hairline-cream text-[#55635A]">

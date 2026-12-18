@@ -2,12 +2,12 @@ import { useMemo } from 'react';
 import { motion } from 'framer-motion';
 
 const STATIONS = [
-  { id: 'source', plain: 'Your Recipe', tech: 'Source', apiField: null },
-  { id: 'preprocessed', plain: 'Tidy Up', tech: 'Preprocess', apiField: 'preprocessed' },
-  { id: 'gimple', plain: 'Tiny Steps', tech: 'GIMPLE', apiField: 'gimple' },
-  { id: 'rtl', plain: 'Kitchen Boxes', tech: 'RTL', apiField: 'rtl' },
-  { id: 'assembly', plain: 'CPU Words', tech: 'Assembly', apiField: 'assembly' },
-  { id: 'disassembly', plain: '1s and 0s', tech: 'Object', apiField: 'disassembly' }
+  { id: 'source', plain: 'Your code', tech: 'Source', apiField: null },
+  { id: 'preprocessed', plain: 'Macros & headers', tech: 'Preprocess', apiField: 'preprocessed' },
+  { id: 'gimple', plain: 'Simplified steps', tech: 'GIMPLE', apiField: 'gimple' },
+  { id: 'rtl', plain: 'Hardware registers', tech: 'RTL', apiField: 'rtl' },
+  { id: 'assembly', plain: 'CPU instructions', tech: 'Assembly', apiField: 'assembly' },
+  { id: 'disassembly', plain: 'Machine bytes', tech: 'Object', apiField: 'disassembly' }
 ];
 
 function firstMeaningfulLine(text) {
@@ -87,15 +87,15 @@ export function FactoryConveyor({
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="mono-label text-[#55635A]">
-          (The Factory) Watch how your code transforms at each station
+          Pipeline · 6 Stages
         </span>
-        <span className="font-mono text-xs text-[#55635A]">
-          Station {activeIdx + 1} of 6: {STATIONS[activeIdx].plain}
+        <span className="font-mono text-[11px] tracking-wider uppercase text-[#55635A]">
+          Station {activeIdx + 1} / 6 · {STATIONS[activeIdx].tech}
         </span>
       </div>
 
-      {/* 6 horizontal stations */}
-      <div className="relative mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6">
+      {/* Unified hairline 6-station strip */}
+      <div className="relative mt-3.5 grid grid-cols-2 divide-y divide-[#CFCABA] overflow-hidden rounded-[12px] border border-[#CFCABA] sm:grid-cols-3 lg:grid-cols-6 lg:divide-x lg:divide-y-0">
         {STATIONS.map((station, idx) => {
           const isCurrent = idx === activeIdx;
           const passed = idx <= activeIdx;
@@ -109,27 +109,27 @@ export function FactoryConveyor({
               type="button"
               onClick={() => onSelectStage(station.id)}
               aria-current={isCurrent ? 'step' : undefined}
-              className={`relative flex flex-col justify-between rounded-[10px] border p-3 text-left transition-colors ${
+              className={`relative flex flex-col justify-between px-4 py-3.5 text-left transition-colors ${
                 isCurrent
-                  ? 'border-[#0F2B21] border-l-4 border-l-[#CDF25A] bg-[#0F2B21] text-[#F1EDE0]'
+                  ? 'bg-[#0F2B21] text-[#F1EDE0]'
                   : passed
-                    ? 'border-[#C5CCB6] bg-[#DDE3D0]/70 text-[#111A14] hover:bg-[#DDE3D0]'
-                    : 'border-[#CFCABA] bg-[#F1EDE0]/70 text-[#55635A] hover:bg-[#F1EDE0]'
+                    ? 'bg-[#DDE3D0]/55 text-[#111A14] hover:bg-[#DDE3D0]/85'
+                    : 'bg-[#F7F4EA] text-[#55635A] hover:bg-[#F1EDE0]'
               }`}
             >
               <div className="flex items-center justify-between">
                 <span
-                  className={`font-mono text-xs ${
+                  className={`font-mono text-[11px] ${
                     isCurrent ? 'text-[#CDF25A]' : 'text-[#55635A]'
                   }`}
                 >
-                  0{idx + 1}
+                  {`0${idx + 1}`}
                 </span>
                 <div className="flex items-center gap-1.5">
                   {hasFreshOutput && !isCurrent && (
                     <span
                       title="Fresh compiler output ready"
-                      className="h-2 w-2 rounded-full bg-[#C9573B]"
+                      className="h-1.5 w-1.5 rounded-full bg-[#C9573B]"
                     />
                   )}
                   {isCurrent && (
@@ -141,11 +141,11 @@ export function FactoryConveyor({
                   )}
                 </div>
               </div>
-              <div className="mt-2 font-serif text-lg leading-tight">
+              <div className="mt-2 font-serif text-[19px] leading-tight tracking-tight">
                 {station.plain}
               </div>
               <div
-                className={`mt-0.5 font-mono text-[11px] ${
+                className={`mt-1 font-mono text-[11px] ${
                   isCurrent ? 'text-[#F1EDE0]/70' : 'text-[#55635A]'
                 }`}
               >
@@ -156,21 +156,21 @@ export function FactoryConveyor({
         })}
       </div>
 
-      {/* Moving Code Card transformation preview */}
+      {/* Quiet transformation line */}
       <motion.div
         key={STATIONS[activeIdx].id}
-        initial={{ opacity: 0.5, y: 4 }}
+        initial={{ opacity: 0.5, y: 3 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.22, ease: 'easeOut' }}
-        className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-[10px] border hairline-sage bg-[#DDE3D0]/75 px-4 py-2.5"
+        className="mt-3.5 flex flex-wrap items-center justify-between gap-3 pt-0.5"
       >
         <div className="flex flex-wrap items-center gap-2 font-mono text-xs text-[#111A14]">
-          <span className="text-[#55635A]">In:</span>
-          <span className="rounded bg-[#F7F4EA] px-2 py-0.5">{snippet.before}</span>
+          <span className="text-[#55635A]">In</span>
+          <span className="border-b border-[#CFCABA] px-1 text-[#111A14]">{snippet.before}</span>
           <span aria-hidden="true" className="text-[#55635A]">-&gt;</span>
-          <span className="text-[#55635A]">Out:</span>
+          <span className="text-[#55635A]">Out</span>
           <span
-            className={`rounded px-2.5 py-0.5 ${
+            className={`rounded-[6px] px-2 py-0.5 ${
               snippet.isError
                 ? 'bg-[#C9573B] text-[#F1EDE0]'
                 : 'bg-[#0F2B21] text-[#CDF25A]'
@@ -180,7 +180,7 @@ export function FactoryConveyor({
           </span>
         </div>
         <span className="font-sans text-xs text-[#55635A]">
-          Click any station to inspect its output below
+          Click any stage to inspect its output
         </span>
       </motion.div>
     </section>

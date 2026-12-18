@@ -5,16 +5,18 @@ import { STAGES } from './data/stages';
 import { compileSource, fetchHealth, parseGccErrorLocation } from './lib/api';
 import { decodeShareHash, encodeShareHash } from './lib/shareLink';
 import { CodeEditorTile } from './components/CodeEditorTile';
-import { StageOutputTile, StageSimpleWordsBox } from './components/StageOutputTile';
+import { StageOutputTile } from './components/StageOutputTile';
 import { CompareTab } from './components/CompareTab';
 import { GraphTab } from './components/GraphTab';
 import { PassesTab } from './components/PassesTab';
 import { WatchItRunTab } from './components/WatchItRunTab';
 import { FactoryConveyor } from './components/FactoryConveyor';
 import { OptimizationBar } from './components/OptimizationBar';
+import { InsightHeadline } from './components/InsightHeadline';
 import { GlossaryModal, ShortcutsModal } from './components/JargonText';
 import { TourPanel } from './components/TourPanel';
 import { DebugPanel } from './components/DebugPanel';
+import { COPY } from './copy';
 
 class TabErrorBoundary extends Component {
   constructor(props) {
@@ -412,46 +414,71 @@ export default function App() {
     <MotionConfig reducedMotion="user">
       <div className="min-h-screen bg-[#F1EDE0] text-[#111A14]">
         <div className="mx-auto max-w-[1440px] space-y-6 px-4 py-5 sm:px-6 lg:px-8">
-          {/* 1. HEADER TILE ROW */}
+          {/* 1. HEADER BAR (slim 64px) */}
           <motion.header
             initial={{ opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
             transition={tileTransition(0)}
-            className="tile-cream flex flex-wrap items-center justify-between gap-4 px-6 py-3.5"
+            className="tile-paper flex min-h-[64px] flex-wrap items-center justify-between gap-4 px-5 py-2.5"
           >
             <div className="flex flex-wrap items-baseline gap-3">
               <span className="font-serif text-h2 tracking-tight text-[#111A14]">
-                GCC Lens
+                {COPY.app.wordmark}
               </span>
-              <span className="tag-chip border hairline-cream text-[#55635A]">
-                (v1)
+              <span className="hidden font-mono text-label text-[#4A5A50] md:inline">
+                {COPY.app.tagline}
               </span>
             </div>
 
-            <nav aria-label="Primary actions" className="flex flex-wrap items-center gap-2.5">
+            <nav aria-label="Primary actions" className="flex flex-wrap items-center gap-2">
+              <div
+                role="group"
+                aria-label="Language"
+                className="inline-flex h-9 items-center rounded-[10px] border hairline-cream bg-[#F1EDE0] p-0.5"
+              >
+                {['c', 'cpp'].map((item) => {
+                  const isActive = lang === item;
+                  return (
+                    <button
+                      key={item}
+                      type="button"
+                      aria-pressed={isActive}
+                      onClick={() => handleChangeLanguage(item)}
+                      className={`h-7 rounded-[8px] px-2.5 font-mono text-label font-medium uppercase transition-colors ${
+                        isActive
+                          ? 'border-b-2 border-b-[#CDF25A] bg-[#0F2B21] text-[#EFEBDD]'
+                          : 'text-[#4A5A50] hover:text-[#111A14]'
+                      }`}
+                    >
+                      {item === 'cpp' ? 'C++' : 'C'}
+                    </button>
+                  );
+                })}
+              </div>
+
               <button
                 type="button"
                 onClick={() => goToTourStep(0)}
-                className="min-h-[44px] rounded-[10px] border border-[#0F2B21] bg-[#E7ECDD] px-3.5 py-2 font-sans text-small font-medium text-[#111A14] transition-colors hover:bg-[#0F2B21] hover:text-[#EFEBDD]"
+                className="h-9 rounded-[10px] border border-[#0F2B21] bg-[#E7ECDD] px-3.5 font-sans text-small font-medium text-[#111A14] transition-colors hover:bg-[#0F2B21] hover:text-[#EFEBDD]"
               >
-                Tour
+                {COPY.nav.tour}
               </button>
 
               <button
                 type="button"
                 onClick={handleCopyShareLink}
                 aria-label="Share link"
-                className="min-h-[44px] rounded-[10px] border hairline-cream px-3 py-2 font-mono text-label uppercase text-[#111A14] hover:bg-[#F1EDE0]"
+                className="h-9 rounded-[10px] border hairline-cream px-3 font-mono text-label uppercase text-[#111A14] hover:bg-[#F1EDE0]"
               >
-                {shareCopied ? 'Copied' : 'Share'}
+                {shareCopied ? COPY.nav.copied : COPY.nav.share}
               </button>
 
               <button
                 type="button"
                 onClick={() => setGlossaryOpen(true)}
-                className="min-h-[44px] rounded-[10px] border hairline-cream px-3 py-2 font-mono text-label uppercase text-[#111A14] hover:bg-[#F1EDE0]"
+                className="h-9 rounded-[10px] border hairline-cream px-3 font-mono text-label uppercase text-[#111A14] hover:bg-[#F1EDE0]"
               >
-                Glossary
+                {COPY.nav.glossary}
               </button>
 
               <button
@@ -459,7 +486,7 @@ export default function App() {
                 aria-label="Keyboard shortcuts"
                 title="Keyboard shortcuts (?)"
                 onClick={() => setShortcutsOpen(true)}
-                className="flex h-11 w-11 items-center justify-center rounded-[10px] border hairline-cream font-mono text-label text-[#55635A] hover:bg-[#F1EDE0] hover:text-[#111A14]"
+                className="flex h-9 w-9 items-center justify-center rounded-[10px] border hairline-cream font-mono text-label text-[#4A5A50] hover:bg-[#F1EDE0] hover:text-[#111A14]"
               >
                 ?
               </button>
@@ -512,22 +539,19 @@ export default function App() {
             compileResult={compileResult}
           />
 
-          {/* 3. EDITORIAL TAGLINE HERO */}
-          <motion.section
-            initial={{ opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={tileTransition(1)}
-            className="tile-cream px-7 py-6"
-          >
-            <h1 className="font-serif text-h1 tracking-[-0.02em] text-[#111A14] sm:text-display">
-              See what the compiler <span className="italic">actually</span> sees.
-            </h1>
-            <p className="mt-2 font-sans text-body text-[#55635A]">
-              Paste C or C++ below and follow real GCC stage by stage, from raw source down to machine instructions.
-            </p>
-          </motion.section>
+          {/* 3. FULL-WIDTH INSIGHT HEADLINE + EXAMPLES POPOVER (no tile) */}
+          <InsightHeadline
+            examples={EXAMPLES}
+            selectedExampleId={selectedExampleId}
+            onSelectExample={handleSelectExample}
+            code={code}
+            optLevel={shownOpt}
+            compileResult={compileResult}
+            o0Baseline={o0Baseline}
+            hasO0ForScope={hasO0ForScope}
+          />
 
-          {/* UNIFIED 6-STATION FACTORY CONVEYOR */}
+          {/* 4. PIPELINE STEPPER */}
           <FactoryConveyor
             activeStageId={activeStageId}
             onSelectStage={(id) => setActiveStageId(id)}
@@ -537,9 +561,9 @@ export default function App() {
             tourStep={tourStep}
           />
 
-          {/* 4. WORKSPACE: Code Editor + Plain-English Stage Guide */}
-          <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
-            <div className="lg:col-span-6">
+          {/* 5. WORKBENCH: 5/12 Ink Editor + 7/12 Selected Stage Output */}
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-stretch">
+            <div className="lg:col-span-5">
               <CodeEditorTile
                 code={code}
                 lang={lang}
@@ -556,72 +580,55 @@ export default function App() {
                 onHoverLine={setHighlightedLine}
                 canReset={!selectedExampleId}
                 onResetExample={handleResetExample}
-                examples={EXAMPLES}
-                selectedExampleId={selectedExampleId}
-                onSelectExample={handleSelectExample}
-                onChangeLanguage={handleChangeLanguage}
               />
             </div>
 
-            <div className="lg:col-span-6">
-              {(() => {
-                const activeStageIdx = STAGES.findIndex((s) => s.id === activeStage.id);
-                return (
-                  <StageSimpleWordsBox
+            <div className="lg:col-span-7">
+              <AnimatePresence mode="wait">
+                <motion.div
+                  key={activeStage.id}
+                  initial={{ opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -6 }}
+                  transition={{ duration: 0.16, ease: [0.2, 0.8, 0.2, 1] }}
+                  className="h-full"
+                >
+                  <StageOutputTile
                     stage={activeStage}
-                    hasPrev={activeStageIdx > 0}
-                    hasNext={activeStageIdx >= 0 && activeStageIdx < STAGES.length - 1}
-                    onPrevStage={() => {
-                      if (activeStageIdx > 0) setActiveStageId(STAGES[activeStageIdx - 1].id);
-                    }}
-                    onNextStage={() => {
-                      if (activeStageIdx >= 0 && activeStageIdx < STAGES.length - 1) {
-                        setActiveStageId(STAGES[activeStageIdx + 1].id);
-                      }
-                    }}
+                    code={code}
+                    lang={lang}
+                    compileResult={compileResult}
+                    loading={compiling}
+                    slowLoading={slowLoading}
+                    errorText={errorText}
+                    highlightedLine={highlightedLine}
+                    highlightedLines={flowHighlightLines}
+                    onHoverSourceLine={setHighlightedLine}
+                    optLevel={shownOpt}
+                    o0AssemblyClean={hasO0ForScope ? o0Baseline.assemblyClean : ''}
+                    justCompiled={justCompiled}
+                    onCopyShareLink={handleCopyShareLink}
                   />
-                );
-              })()}
+                </motion.div>
+              </AnimatePresence>
             </div>
           </div>
 
-          {/* FULL-WIDTH SELECTED STAGE OUTPUT (zero blank left space) */}
-          <AnimatePresence mode="wait">
-            <motion.div
-              key={activeStage.id}
-              initial={{ opacity: 0, y: 4 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -4 }}
-              transition={{ duration: 0.16, ease: 'easeOut' }}
-            >
-              <StageOutputTile
-                stage={activeStage}
-                code={code}
-                lang={lang}
-                compileResult={compileResult}
-                loading={compiling}
-                slowLoading={slowLoading}
-                errorText={errorText}
-                highlightedLine={highlightedLine}
-                highlightedLines={flowHighlightLines}
-                onHoverSourceLine={setHighlightedLine}
-                optLevel={shownOpt}
-                o0AssemblyClean={hasO0ForScope ? o0Baseline.assemblyClean : ''}
-                justCompiled={justCompiled}
-                onCopyShareLink={handleCopyShareLink}
-              />
-            </motion.div>
-          </AnimatePresence>
-
-          {/* 5. LOWER VISUAL EXPLAINER EDITORIAL TABS */}
+          {/* 6. EXPLORE TABS (underline style + fresh lime indicator dot) */}
           <div id="lower-explainers" className="border-b hairline-cream pt-2">
             <div
               role="tablist"
-              aria-label="Visual explainers"
+              aria-label="Explore compiled views"
               className="flex flex-wrap items-center gap-6 sm:gap-8"
             >
               {LOWER_TABS.map((tab) => {
                 const selected = activeTab === tab.id;
+                const hasFresh =
+                  compileResult?.ok &&
+                  ((tab.id === 'graph' && Boolean(compileResult.cfg)) ||
+                    (tab.id === 'passes' && Boolean(compileResult.passes?.length)) ||
+                    (tab.id === 'compare' && Boolean(compileResult.assembly)) ||
+                    tab.id === 'watch');
                 return (
                   <button
                     key={tab.id}
@@ -629,13 +636,19 @@ export default function App() {
                     type="button"
                     aria-selected={selected}
                     onClick={() => setActiveTab(tab.id)}
-                    className={`relative pb-3.5 font-serif text-h3 tracking-tight transition-colors sm:text-h2 ${
+                    className={`relative flex items-center gap-2 pb-3 font-sans text-small font-medium transition-colors ${
                       selected
                         ? 'text-[#111A14]'
                         : 'text-[#55635A] hover:text-[#111A14]'
                     }`}
                   >
                     <span>{tab.label}</span>
+                    {hasFresh && (
+                      <span
+                        title="Fresh compiler data ready"
+                        className="h-1.5 w-1.5 rounded-full bg-[#CDF25A] ring-1 ring-[#0F2B21]/40"
+                      />
+                    )}
                     {selected && (
                       <motion.span
                         layoutId="lower-tab-underline"

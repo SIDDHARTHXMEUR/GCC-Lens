@@ -34,11 +34,7 @@ export function CodeEditorTile({
   highlightedLines,
   onHoverLine,
   canReset,
-  onResetExample,
-  examples = [],
-  selectedExampleId = '',
-  onSelectExample,
-  onChangeLanguage
+  onResetExample
 }) {
   const editorRef = useRef(null);
   const monacoRef = useRef(null);
@@ -150,81 +146,33 @@ export function CodeEditorTile({
   }, [errorLocation, code]);
 
   const lineCount = (code || '').split('\n').length;
-  const editorHeight = Math.min(440, Math.max(210, lineCount * 22 + 36));
+  const editorHeight = Math.min(540, Math.max(360, lineCount * 22 + 36));
 
   return (
     <section
       aria-label="Source code editor"
-      className="tile-pine flex h-full flex-col overflow-hidden"
+      className="tile-ink editor-ink-surface flex h-full min-h-[360px] flex-col overflow-hidden"
     >
       <div className="flex flex-wrap items-center justify-between gap-2.5 border-b hairline-pine px-5 py-3">
         <div className="flex flex-wrap items-center gap-2.5">
-          <span className="mono-label text-[#F1EDE0]/75">(01) Source · Your Code</span>
-          {onChangeLanguage ? (
-            <div className="flex items-center gap-2">
-              <span className="mono-label text-[#EFEBDD]/80">Language</span>
-              <div
-                role="group"
-                aria-label="Language"
-                className="inline-flex items-center gap-1 rounded-[10px] border border-[#CFCABA] bg-[#F7F4EA] p-0.5"
-              >
-                {['c', 'cpp'].map((item) => {
-                  const isActive = lang === item;
-                  return (
-                    <button
-                      key={item}
-                      type="button"
-                      aria-pressed={isActive}
-                      onClick={() => onChangeLanguage(item)}
-                      className={`min-h-[28px] rounded-[8px] px-2.5 py-0.5 font-mono text-label font-medium uppercase transition-colors ${
-                        isActive
-                          ? 'border-b-2 border-b-[#CDF25A] bg-[#0F2B21] text-[#F1EDE0]'
-                          : 'border border-[#CFCABA] bg-transparent text-[#111A14] hover:bg-[#DDE3D0]/60'
-                      }`}
-                    >
-                      {item === 'cpp' ? 'C++' : 'C'}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          ) : (
-            <span className="tag-chip border hairline-pine text-[#F1EDE0]">
-              {lang === 'cpp' ? 'C++' : 'C'}
-            </span>
-          )}
+          <span className="mono-label text-[#EFEBDD]/85">(01) Your recipe</span>
+          <span className="font-mono text-label text-[#EFEBDD]/80">
+            Source · {lang === 'cpp' ? 'C++' : 'C'}
+          </span>
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
-          {examples.length > 0 && onSelectExample && (
-            <label className="flex items-center gap-1.5">
-              <span className="mono-label text-[#EFEBDD]/80 hidden sm:inline">Example</span>
-              <select
-                aria-label="Choose example program"
-                value={selectedExampleId}
-                onChange={(e) => onSelectExample(e.target.value)}
-                className="max-w-[190px] rounded-[8px] border hairline-pine bg-[#0A1F17] px-2.5 py-1 font-sans text-label text-[#F1EDE0] focus:border-[#CDF25A] focus:outline-none"
-              >
-                {examples.map((ex) => (
-                  <option key={ex.id} value={ex.id} className="bg-[#0F2B21] text-[#F1EDE0]">
-                    {ex.title}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-
           {canReset && onResetExample && (
             <button
               type="button"
               onClick={onResetExample}
-              className="rounded-[8px] border hairline-pine px-2.5 py-1 font-mono text-label text-[#F1EDE0]/80 transition-colors hover:border-[#CDF25A] hover:text-[#CDF25A]"
+              className="rounded-[8px] border hairline-pine px-2.5 py-1 font-mono text-label text-[#EFEBDD]/80 transition-colors hover:border-[#CDF25A] hover:text-[#CDF25A]"
             >
               Reset
             </button>
           )}
           {errorLocation?.line && (
-            <span className="mono-label flex items-center gap-1.5 text-[#F1EDE0]">
+            <span className="mono-label flex items-center gap-1.5 text-[#EFEBDD]">
               <span className="inline-block h-2 w-2 rounded-full bg-[#C9573B]" aria-hidden="true" />
               Line {errorLocation.line}
             </span>

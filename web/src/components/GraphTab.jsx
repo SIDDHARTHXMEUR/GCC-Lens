@@ -323,13 +323,19 @@ export function GraphTab({ code, lang, optLevel, compileResult, loading, onHighl
   const [selectedFn, setSelectedFn] = useState('');
   const [o0Result, setO0Result] = useState(null);
   const [o3PreviewResult, setO3PreviewResult] = useState(null);
-  const [compareO3InO0, setCompareO3InO0] = useState(false);
+  const [viewMode, setViewMode] = useState(optLevel === 'O0' ? 'before' : 'both');
   const [loadingO0, setLoadingO0] = useState(false);
   const [loadingO3Preview, setLoadingO3Preview] = useState(false);
   const [selectedBlock, setSelectedBlock] = useState(null);
   const [showRawInspector, setShowRawInspector] = useState(false);
   const [roadPlaying, setRoadPlaying] = useState(true);
   const [travelIdx, setTravelIdx] = useState(0);
+
+  useEffect(() => {
+    setViewMode(optLevel === 'O0' ? 'before' : 'both');
+  }, [optLevel]);
+
+  const compareO3InO0 = optLevel === 'O0' && viewMode !== 'before';
 
   const prefersReduced =
     typeof window !== 'undefined' &&
@@ -524,19 +530,34 @@ export function GraphTab({ code, lang, optLevel, compileResult, loading, onHighl
         <span className="mono-label text-[#4A5A50]">Control flow</span>
 
         <div className="flex flex-wrap items-center gap-2">
-          {optLevel === 'O0' && (
-            <button
-              type="button"
-              onClick={() => setCompareO3InO0((v) => !v)}
-              className={`rounded-[10px] border px-3.5 py-2 font-mono text-label transition-colors ${
-                compareO3InO0
-                  ? 'border-[#0F2B21] bg-[#0F2B21] text-[#CDF25A]'
-                  : 'border-[#C5CCB6] bg-[#F7F4EA] text-[#111A14] hover:bg-[#F1EDE0]'
-              }`}
-            >
-              {compareO3InO0 ? 'Hide -O3 compare' : 'Compare -O0 vs -O3'}
-            </button>
-          )}
+          <div
+            role="group"
+            aria-label="Flow map comparison mode"
+            className="inline-flex rounded-[10px] border hairline-cream bg-[#F1EDE0] p-0.5 font-mono text-label"
+          >
+            {[
+              { id: 'before', label: 'Before' },
+              { id: 'after', label: 'After' },
+              { id: 'both', label: 'Both' }
+            ].map((m) => {
+              const selected = viewMode === m.id;
+              return (
+                <button
+                  key={m.id}
+                  type="button"
+                  aria-pressed={selected}
+                  onClick={() => setViewMode(m.id)}
+                  className={`rounded-[8px] px-3 py-1 transition-colors ${
+                    selected
+                      ? 'bg-[#0F2B21] text-[#CDF25A]'
+                      : 'text-[#4A5A50] hover:text-[#111A14]'
+                  }`}
+                >
+                  {m.label}
+                </button>
+              );
+            })}
+          </div>
 
           {!prefersReduced && (
             <>
@@ -594,18 +615,6 @@ export function GraphTab({ code, lang, optLevel, compileResult, loading, onHighl
         </div>
       </div>
 
-      {/* Caption comparing O0 vs selected optimization level */}
-      {(optLevel !== 'O0' || compareO3InO0) && (
-        <div className="tile-cream flex flex-wrap items-center justify-between gap-2 px-6 py-3.5">
-          <span className="font-sans text-body font-medium text-[#111A14]">
-            {loadingO0 && optLevel !== 'O0'
-              ? 'Loading the -O0 baseline map for comparison...'
-              : twoLevelCaption}
-          </span>
-          <span className="mono-label text-[#55635A]">Click any box to inspect it</span>
-        </div>
-      )}
-
       <p className="sr-only">
         {`Flow map for ${effectiveFn}: ${twoLevelCaption}`}
       </p>
@@ -618,12 +627,12 @@ export function GraphTab({ code, lang, optLevel, compileResult, loading, onHighl
             const sharedW = Math.max(leftCmp?.width || 0, rightCmp?.width || 0, activeGraph.width || 440);
             const sharedH = Math.max(leftCmp?.height || 0, rightCmp?.height || 0, activeGraph.height || 380);
 
-            if (optLevel === 'O0' && !compareO3InO0) {
+            if (viewMode === 'before') {
               return (
                 <div className="tile-cream p-4">
                   <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                     <span className="mono-label text-[#55635A]">
-                      {effectiveFn}() at -O0 ({activeGraph.nodes.length} steps)
+                      {effectiveFn}() at -O0 ({(optLevel === 'O0' ? activeGraph : o0Graph)?.nodes.length ?? 0} steps)
                     </span>
                     <div className="flex items-center gap-3">
                       {currentDotNode && (
@@ -634,19 +643,54 @@ export function GraphTab({ code, lang, optLevel, compileResult, loading, onHighl
                       <span className="mono-label text-[#55635A]">Dashed lime arrow = loop</span>
                     </div>
                   </div>
-                  <FlowMapSvg
-                    graph={activeGraph}
-                    layerTag="O0"
-                    selectedBlockKey={selectedBlock?.key || null}
-                    onSelectBlock={setSelectedBlock}
-                    markerSuffix="single"
-                    travelDotPos={activeDot}
-                  />
+                  {optLevel !== 'O0' && loadingO0 ? (
+                    <div className="h-64 animate-pulse rounded-[12px] bg-[#E6E0CE]" />
+                  ) : (
+                    <FlowMapSvg
+                      graph={optLevel === 'O0' ? activeGraph : o0Graph}
+                      layerTag="O0"
+                      selectedBlockKey={selectedBlock?.key || null}
+                      onSelectBlock={setSelectedBlock}
+                      markerSuffix="single-o0"
+                      travelDotPos={optLevel === 'O0' ? activeDot : o0Dot}
+                    />
+                  )}
                 </div>
               );
             }
 
-            if (optLevel === 'O0' && compareO3InO0) {
+            if (viewMode === 'after') {
+              const afterGraph = optLevel === 'O0' ? o3PreviewGraph : activeGraph;
+              const afterTag = optLevel === 'O0' ? 'O3' : optLevel;
+              return (
+                <div className="tile-cream p-4">
+                  <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                    <span className="mono-label text-[#111A14]">
+                      {effectiveFn}() at -{afterTag} ({afterGraph?.nodes.length ?? '...'} steps)
+                    </span>
+                    {currentDotNode && (
+                      <span className="tag-chip border hairline-cream bg-[#F1EDE0] text-[#111A14]">
+                        Dot at: {currentDotNode.plainTitle}
+                      </span>
+                    )}
+                  </div>
+                  {optLevel === 'O0' && loadingO3Preview ? (
+                    <div className="h-64 animate-pulse rounded-[12px] bg-[#E6E0CE]" />
+                  ) : (
+                    <FlowMapSvg
+                      graph={afterGraph}
+                      layerTag={afterTag}
+                      selectedBlockKey={selectedBlock?.key || null}
+                      onSelectBlock={setSelectedBlock}
+                      markerSuffix="single-after"
+                      travelDotPos={optLevel === 'O0' ? o3PreviewDot : activeDot}
+                    />
+                  )}
+                </div>
+              );
+            }
+
+            if (optLevel === 'O0') {
               return (
                 <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                   <div className="tile-cream flex flex-col p-4">

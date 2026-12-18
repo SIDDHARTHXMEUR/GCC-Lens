@@ -454,23 +454,24 @@ export function StageOutputTile({
       ref={sectionRef}
       id="stage-results"
       aria-label={`${stageLabel} output`}
-      className={`tile-cream scroll-mt-24 overflow-hidden transition-all duration-300 ${
+      className={`tile-paper flex h-full scroll-mt-24 flex-col justify-between overflow-hidden transition-all duration-300 ${
         justCompiled ? 'ring-2 ring-[#CDF25A]' : ''
       }`}
     >
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b hairline-cream px-5 py-3">
-        <div className="flex flex-wrap items-baseline gap-2.5">
-          <span className="mono-label text-[#4A5A50]">
-            ({stage.num})
-          </span>
-          <span className="font-serif text-h3 text-[#111A14]">{stage.plain}</span>
-          <span className="font-mono text-label text-[#4A5A50]">{stage.tech}</span>
-          {displayedCount > 0 && !isObjectCard && (
-            <span className="tag-chip border hairline-cream text-[#55635A]">
-              {displayedCount} {displayedCount === 1 ? 'line' : 'lines'}
+      <div className="border-b hairline-cream px-5 py-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-baseline gap-2.5">
+            <span className="mono-label text-[#4A5A50]">
+              ({stage.num})
             </span>
-          )}
-        </div>
+            <span className="font-serif text-h3 text-[#111A14]">{stage.plain}</span>
+            <span className="font-mono text-label text-[#4A5A50]">{stage.tech}</span>
+            {displayedCount > 0 && !isObjectCard && (
+              <span className="tag-chip border hairline-cream text-[#55635A]">
+                {displayedCount} {displayedCount === 1 ? 'line' : 'lines'}
+              </span>
+            )}
+          </div>
 
         <div className="flex flex-wrap items-center gap-2">
           {stage.id === 'assembly' && !showRaw && asmGroups.length > 0 && (
@@ -648,6 +649,10 @@ export function StageOutputTile({
             )}
           </div>
         </div>
+        </div>
+        <p className="mt-1.5 font-sans text-small text-[#55635A]">
+          <TwoVoiceText text={stage.sentence} />
+        </p>
       </div>
 
       {loading && (

@@ -359,150 +359,153 @@ export function WatchItRunTab({ code, onUpdateCode }) {
         )}
       </div>
 
-      {/* Player Grid: Source Trace + Variable Boxes + Array Visualizer */}
+      {/* Player Grid: Source Trace + Array Visualizer (left 7/12) + Variables & Result (right 5/12) */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        {/* Source code with active line highlight */}
-        <div className="tile-pine overflow-x-auto lg:col-span-5">
-          <div className="flex items-center justify-between border-b hairline-pine px-5 py-3">
-            <span className="mono-label text-[#EFEBDD]/80">Live Trace · Line {currentStep?.line}</span>
-            <span className="font-mono text-label text-[#CDF25A]">
-              {currentStep?.callStack?.join(' -> ')}
-            </span>
+        {/* Source code with active line highlight + inline array visualizer */}
+        <div className="space-y-4 lg:col-span-7">
+          <div className="tile-ink overflow-x-auto">
+            <div className="flex items-center justify-between border-b hairline-pine px-5 py-3">
+              <span className="mono-label text-[#EFEBDD]/80">Live Trace · Line {currentStep?.line}</span>
+              <span className="font-mono text-label text-[#CDF25A]">
+                {currentStep?.callStack?.join(' → ')}
+              </span>
+            </div>
+            <div className="px-3 py-3 font-mono text-code leading-[1.7]">
+              {sourceLines.map((line, idx) => {
+                const lineNum = idx + 1;
+                const isActive = currentStep?.line === lineNum;
+                const hasStep = sim.steps.some((s) => s.line === lineNum);
+                return (
+                  <button
+                    key={lineNum}
+                    type="button"
+                    disabled={!hasStep}
+                    onClick={() => {
+                      const nextIdx = sim.steps.findIndex((s, sIdx) => sIdx > stepIdx && s.line === lineNum);
+                      const targetIdx =
+                        nextIdx !== -1 ? nextIdx : sim.steps.findIndex((s) => s.line === lineNum);
+                      if (targetIdx !== -1) {
+                        setPlaying(false);
+                        setStepIdx(targetIdx);
+                      }
+                    }}
+                    title={hasStep ? `Jump to execution step on line ${lineNum}` : undefined}
+                    className={`flex w-full items-start gap-3 rounded px-2 py-0.5 text-left transition-colors ${
+                      isActive
+                        ? 'border-l-4 border-l-[#CDF25A] bg-[#1A4334] text-[#F1EDE0]'
+                        : hasStep
+                          ? 'text-[#EFEBDD]/80 hover:bg-[#16382B] hover:text-[#F1EDE0]'
+                          : 'cursor-default text-[#EFEBDD]/80'
+                    }`}
+                  >
+                    <span className="w-6 shrink-0 select-none text-right text-[#EFEBDD]/80">
+                      {lineNum}
+                    </span>
+                    <span className="whitespace-pre">{line || ' '}</span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
-          <div className="px-3 py-3 font-mono text-code leading-[1.7]">
-            {sourceLines.map((line, idx) => {
-              const lineNum = idx + 1;
-              const isActive = currentStep?.line === lineNum;
-              const hasStep = sim.steps.some((s) => s.line === lineNum);
+
+          {arrayEntries.map(([name, data]) => {
+            if (Array.isArray(data[0])) {
+              const prevGrid = prevStep?.arrays?.[name];
               return (
-                <button
-                  key={lineNum}
-                  type="button"
-                  disabled={!hasStep}
-                  onClick={() => {
-                    const nextIdx = sim.steps.findIndex((s, sIdx) => sIdx > stepIdx && s.line === lineNum);
-                    const targetIdx =
-                      nextIdx !== -1 ? nextIdx : sim.steps.findIndex((s) => s.line === lineNum);
-                    if (targetIdx !== -1) {
-                      setPlaying(false);
-                      setStepIdx(targetIdx);
-                    }
-                  }}
-                  title={hasStep ? `Jump to execution step on line ${lineNum}` : undefined}
-                  className={`flex w-full items-start gap-3 rounded px-2 py-0.5 text-left transition-colors ${
-                    isActive
-                      ? 'border-l-4 border-l-[#CDF25A] bg-[#1A4334] text-[#F1EDE0]'
-                      : hasStep
-                        ? 'text-[#F1EDE0]/75 hover:bg-[#16382B] hover:text-[#F1EDE0]'
-                        : 'cursor-default text-[#EFEBDD]/80'
-                  }`}
-                >
-                  <span className="w-6 shrink-0 select-none text-right text-[#F1EDE0]/45">
-                    {lineNum}
-                  </span>
-                  <span className="whitespace-pre">{line || ' '}</span>
-                </button>
+                <div key={name} className="tile-paper p-4">
+                  <div className="mb-2 flex items-center justify-between">
+                    <span className="font-mono text-label font-medium text-[#111A14]">{name}[][]</span>
+                    <span className="font-mono text-label text-[#55635A]">Lime = updated cell</span>
+                  </div>
+                  <div className="space-y-1 font-mono text-label">
+                    {data.map((row, r) => (
+                      <div key={r} className="flex flex-wrap gap-1">
+                        {row.map((cellVal, c) => {
+                          const cellChanged =
+                            Array.isArray(prevGrid?.[r]) && prevGrid[r][c] !== cellVal;
+                          return (
+                            <span
+                              key={c}
+                              className={`inline-block min-w-[2.2rem] rounded border px-1.5 py-1 text-center transition-colors ${
+                                cellChanged
+                                  ? 'border-[#0F2B21] bg-[#CDF25A] font-semibold text-[#111A14]'
+                                  : 'border-[#CFCABA] bg-[#F1EDE0] text-[#111A14]'
+                              }`}
+                            >
+                              {cellVal}
+                            </span>
+                          );
+                        })}
+                      </div>
+                    ))}
+                  </div>
+                </div>
               );
-            })}
-          </div>
+            }
+
+            const comparedIndices =
+              currentStep?.compared?.name === name ? currentStep.compared.indices : [];
+            const swappedIndices =
+              currentStep?.swapped?.name === name ? currentStep.swapped.indices : [];
+
+            return (
+              <div key={name} className="tile-paper p-1">
+                <ArrayBarsVisualizer
+                  name={name}
+                  values={data}
+                  barIds={currentStep?.arrayBarIds?.[name]}
+                  comparedIndices={comparedIndices}
+                  swappedIndices={swappedIndices}
+                />
+              </div>
+            );
+          })}
         </div>
 
-        {/* Variable boxes + Array Bar Visualizer + Final Result */}
-        <div className="space-y-4 lg:col-span-7">
+        {/* Variable boxes + Call Stack + Final Result */}
+        <div className="space-y-4 lg:col-span-5">
           <div className="tile-cream p-5">
             <span className="mono-label text-[#55635A]">Variables · Live Memory</span>
             {!hasAnyDeclared ? (
               <p className="mt-3 font-sans text-body text-[#55635A]">
                 Waiting for the first variable...
               </p>
-            ) : (
-              <div className="mt-3 space-y-4">
-                {scalarEntries.length > 0 && (
-                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                    {scalarEntries.map(([name, val]) => {
-                      const prevVal = prevStep?.scalars?.[name];
-                      const changed = prevVal !== undefined && prevVal !== val;
-                      return (
-                        <motion.div
-                          key={`${name}-${val}`}
-                          initial={changed ? { scale: 0.96 } : false}
-                          animate={{ scale: 1 }}
-                          transition={{ duration: 0.2 }}
-                          className={`rounded-[10px] border p-3 ${
-                            changed
-                              ? 'border-[#0F2B21] bg-[#CDF25A]'
-                              : 'border-[#CFCABA] bg-[#F1EDE0]'
-                          }`}
-                        >
-                          <div className="flex items-center justify-between gap-1 font-mono text-label text-[#55635A]">
-                            <span>{name}</span>
-                            {changed && (
-                              <span className="rounded bg-[#0F2B21] px-1.5 py-0.5 text-label text-[#CDF25A]">
-                                {prevVal} -&gt; {val}
-                              </span>
-                            )}
-                          </div>
-                          <div className="mt-1 font-serif text-h2 italic text-[#111A14]">
-                            {val}
-                          </div>
-                        </motion.div>
-                      );
-                    })}
-                  </div>
-                )}
-
-                {arrayEntries.map(([name, data]) => {
-                  if (Array.isArray(data[0])) {
-                    const prevGrid = prevStep?.arrays?.[name];
-                    return (
-                      <div key={name} className="rounded-[10px] border hairline-cream bg-[#F1EDE0] p-3">
-                        <div className="mb-2 flex items-center justify-between">
-                          <span className="font-mono text-label font-medium text-[#111A14]">{name}[][]</span>
-                          <span className="font-mono text-label text-[#55635A]">Lime = updated cell</span>
-                        </div>
-                        <div className="space-y-1 font-mono text-label">
-                          {data.map((row, r) => (
-                            <div key={r} className="flex flex-wrap gap-1">
-                              {row.map((cellVal, c) => {
-                                const cellChanged =
-                                  Array.isArray(prevGrid?.[r]) && prevGrid[r][c] !== cellVal;
-                                return (
-                                  <span
-                                    key={c}
-                                    className={`inline-block min-w-[2.2rem] rounded border px-1.5 py-1 text-center transition-colors ${
-                                      cellChanged
-                                        ? 'border-[#0F2B21] bg-[#CDF25A] font-semibold text-[#111A14]'
-                                        : 'border-[#CFCABA] bg-[#F7F4EA] text-[#111A14]'
-                                    }`}
-                                  >
-                                    {cellVal}
-                                  </span>
-                                );
-                              })}
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                    );
-                  }
-
-                  const comparedIndices =
-                    currentStep?.compared?.name === name ? currentStep.compared.indices : [];
-                  const swappedIndices =
-                    currentStep?.swapped?.name === name ? currentStep.swapped.indices : [];
-
+            ) : scalarEntries.length > 0 ? (
+              <div className="mt-3 grid grid-cols-2 gap-3">
+                {scalarEntries.map(([name, val]) => {
+                  const prevVal = prevStep?.scalars?.[name];
+                  const changed = prevVal !== undefined && prevVal !== val;
                   return (
-                    <ArrayBarsVisualizer
-                      key={name}
-                      name={name}
-                      values={data}
-                      barIds={currentStep?.arrayBarIds?.[name]}
-                      comparedIndices={comparedIndices}
-                      swappedIndices={swappedIndices}
-                    />
+                    <motion.div
+                      key={`${name}-${val}`}
+                      initial={changed ? { scale: 0.96 } : false}
+                      animate={{ scale: 1 }}
+                      transition={{ duration: 0.2 }}
+                      className={`rounded-[10px] border p-3 ${
+                        changed
+                          ? 'border-[#0F2B21] bg-[#CDF25A]'
+                          : 'border-[#CFCABA] bg-[#F1EDE0]'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-1 font-mono text-label text-[#55635A]">
+                        <span>{name}</span>
+                        {changed && (
+                          <span className="rounded bg-[#0F2B21] px-1.5 py-0.5 text-label text-[#CDF25A]">
+                            {prevVal} → {val}
+                          </span>
+                        )}
+                      </div>
+                      <div className="mt-1 font-serif text-h2 italic text-[#111A14]">
+                        {val}
+                      </div>
+                    </motion.div>
                   );
                 })}
               </div>
+            ) : (
+              <p className="mt-3 font-sans text-small text-[#55635A]">
+                Array values are tracked beside the code on the left.
+              </p>
             )}
           </div>
 

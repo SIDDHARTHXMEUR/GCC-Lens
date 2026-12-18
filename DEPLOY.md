@@ -70,4 +70,4 @@ git push -u origin main
 
 1. Open your Vercel URL in a browser.
 2. Select **Loop sum** and click **Compile** (the first request on Render's free tier may show `"Waking the compiler..."` for ~30–50 seconds while the container wakes up).
-3. Switch between **O0** and **O3**, then check the **Graph** (2D and 3D), **Compare**, and **Passes** tabs.
+3. Switch between **O0** and **O3**, then check the **Flow map**, **What changed?**, and **Optimizer step by step** tabs.

@@ -4,13 +4,14 @@ export default {
   theme: {
     extend: {
       colors: {
-        canvas: '#EFEBDD',
-        cream: '#F6F3E8',
-        forest: '#14301F',
-        lime: '#C6F24E',
-        marker: '#F0552D',
+        canvas: '#F1EDE0',
+        cream: '#F7F4EA',
+        sage: '#DDE3D0',
+        pine: '#0F2B21',
+        lime: '#CDF25A',
+        terracotta: '#C9573B',
         ink: '#111A14',
-        muted: '#5E6A60',
+        muted: '#55635A',
         hairline: '#CFCABA'
       },
       fontFamily: {

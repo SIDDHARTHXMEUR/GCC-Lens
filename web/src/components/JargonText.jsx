@@ -1,0 +1,135 @@
+import { useMemo, useState } from 'react';
+import { GLOSSARY_TERMS } from '../data/glossary';
+
+const ALIAS_MAP = new Map();
+const ALL_ALIASES = [];
+for (const entry of GLOSSARY_TERMS) {
+  for (const alias of entry.aliases) {
+    ALIAS_MAP.set(alias.toLowerCase(), entry);
+    ALL_ALIASES.push(alias);
+  }
+}
+ALL_ALIASES.sort((a, b) => b.length - a.length);
+const JARGON_REGEX = new RegExp(
+  `\\b(${ALL_ALIASES.map((a) => a.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})\\b`,
+  'gi'
+);
+
+function JargonWord({ word, entry }) {
+  const [open, setOpen] = useState(false);
+
+  return (
+    <span
+      className="relative inline-block"
+      onMouseEnter={() => setOpen(true)}
+      onMouseLeave={() => setOpen(false)}
+    >
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        onFocus={() => setOpen(true)}
+        onBlur={() => setOpen(false)}
+        aria-label={`${entry.term}: ${entry.definition}`}
+        className="border-b border-dotted border-[#55635A] font-inherit text-inherit hover:border-[#111A14]"
+      >
+        {word}
+      </button>
+      {open && (
+        <span
+          role="tooltip"
+          className="absolute bottom-full left-1/2 z-40 mb-2 w-64 -translate-x-1/2 rounded-[10px] border border-[#CFCABA] bg-[#0F2B21] p-3 text-left font-sans text-xs leading-relaxed text-[#F1EDE0]"
+        >
+          <span className="mono-label block text-[#CDF25A]">{entry.term}</span>
+          <span className="mt-1 block">{entry.definition}</span>
+        </span>
+      )}
+    </span>
+  );
+}
+
+export function JargonText({ text }) {
+  const parts = useMemo(() => {
+    if (!text) return [];
+    const tokens = [];
+    let lastIndex = 0;
+    const seenTerms = new Set();
+    JARGON_REGEX.lastIndex = 0;
+    let match;
+    while ((match = JARGON_REGEX.exec(text)) !== null) {
+      if (match.index > lastIndex) {
+        tokens.push({ type: 'text', value: text.slice(lastIndex, match.index) });
+      }
+      const word = match[0];
+      const entry = ALIAS_MAP.get(word.toLowerCase());
+      if (entry && !seenTerms.has(entry.term)) {
+        seenTerms.add(entry.term);
+        tokens.push({ type: 'jargon', value: word, entry });
+      } else {
+        tokens.push({ type: 'text', value: word });
+      }
+      lastIndex = match.index + word.length;
+    }
+    if (lastIndex < text.length) {
+      tokens.push({ type: 'text', value: text.slice(lastIndex) });
+    }
+    return tokens;
+  }, [text]);
+
+  return (
+    <>
+      {parts.map((part, idx) =>
+        part.type === 'jargon' ? (
+          <JargonWord key={idx} word={part.value} entry={part.entry} />
+        ) : (
+          <span key={idx}>{part.value}</span>
+        )
+      )}
+    </>
+  );
+}
+
+export function GlossaryModal({ open, onClose }) {
+  if (!open) return null;
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Compiler glossary"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F2B21]/70 p-4"
+      onClick={onClose}
+    >
+      <div
+        className="tile-cream max-h-[85vh] w-full max-w-2xl overflow-hidden"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-center justify-between border-b hairline-cream px-6 py-4">
+          <div>
+            <span className="mono-label text-[#55635A]">(Glossary) Plain English</span>
+            <h2 className="mt-0.5 font-serif text-3xl text-[#111A14]">
+              Words you will see here
+            </h2>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-[10px] border hairline-cream px-3.5 py-2 font-mono text-xs uppercase text-[#111A14] hover:bg-[#F1EDE0]"
+          >
+            Close
+          </button>
+        </div>
+
+        <div className="code-scroll max-h-[65vh] divide-y hairline-cream overflow-y-auto px-6 py-2">
+          {GLOSSARY_TERMS.map((item) => (
+            <div key={item.term} className="py-3.5">
+              <div className="font-serif text-xl text-[#111A14]">{item.term}</div>
+              <p className="mt-1 font-sans text-base leading-relaxed text-[#55635A]">
+                {item.definition}
+              </p>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}

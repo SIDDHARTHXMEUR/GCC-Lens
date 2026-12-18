@@ -1,38 +1,52 @@
 const PASS_RULES = [
-  [/^original$/, 'Initial AST/GENERIC representation right after parsing C or C++.'],
-  [/^gimple$/, 'Lowers nested expressions into flat three-address GIMPLE statements.'],
-  [/^omplower$|^ompexp$/, 'Expands OpenMP directives if present; otherwise passes code through unchanged.'],
-  [/^lower$/, 'Flattens lexical scopes and variable declarations into a single function body.'],
-  [/^eh$/, 'Structures exception handling regions and cleanup paths.'],
-  [/^cfg$/, 'Builds the Control Flow Graph: splits code into basic blocks linked by jumps.'],
-  [/^ssa$/, 'Converts variables to Static Single Assignment (every variable assigned once).'],
-  [/^einline$|^inline/, 'Inlining: replaces small function calls with the callee body directly.'],
-  [/^ccp/, 'Constant Propagation: replaces variables known to hold constants with their values.'],
-  [/^forwprop/, 'Forward Propagation: substitutes simple expressions forward into their uses.'],
-  [/^esra$|^sra/, 'Scalar Replacement of Aggregates: splits small structs or arrays into scalar variables.'],
-  [/^fre/, 'Full Redundancy Elimination: removes duplicate computations of the same value.'],
-  [/^pre$/, 'Partial Redundancy Elimination: hoists repeated calculations out of conditional branches or loops.'],
-  [/^dce|^cddce/, 'Dead Code Elimination: deletes statements whose results are never used.'],
-  [/^dse/, 'Dead Store Elimination: removes writes to memory that are overwritten before being read.'],
-  [/^copyprop/, 'Copy Propagation: replaces copied variables directly with the original variable.'],
-  [/^vrp/, 'Value Range Propagation: tracks min/max bounds of integers to eliminate impossible branches.'],
-  [/^dom/, 'Dominator optimization: simplifies redundant checks using control-flow dominance.'],
-  [/^phiopt/, 'PHI Optimization: simplifies simple if-else assignments into branchless moves.'],
-  [/^tailr$|^tailc/, 'Tail Recursion / Tail Call: converts recursive calls at the end of a function into jumps or loops.'],
-  [/^cunroll|^unroll|^ivopts|^ch\d*|^loop/, 'Loop Optimization: unrolls small loops, adjusts headers, or simplifies loop counters.'],
-  [/^vect|^slp|^veclower/, 'Vectorization: packs scalar operations into SIMD instructions to process multiple values at once.'],
-  [/^reassoc/, 'Reassociation: reorders arithmetic operations to expose constants and parallelism.'],
-  [/^sink/, 'Code Sinking: moves computations closer to where they are actually used, skipping unused branches.'],
-  [/^switchconv/, 'Switch Conversion: turns simple switch statements into fast lookup tables.'],
-  [/^nrv$/, 'Named Return Value Optimization: constructs returned structs directly in the caller slot.'],
-  [/^optimized$/, 'Final GIMPLE output after all tree optimizations finish, ready to lower to RTL.']
+  [/^original$/, 'Initial parse', 'First structured view of your code right after GCC reads it.'],
+  [/^gimple$/, 'Tiny single steps', 'Breaks nested math and statements into one tiny step per line.'],
+  [/^omplower$|^ompexp$/, 'Parallel directives check', 'Handles OpenMP parallel hints if any exist; otherwise leaves code alone.'],
+  [/^lower$/, 'Flatten blocks', 'Combines nested curly-brace scopes into one clean function list.'],
+  [/^eh$/, 'Error path setup', 'Organizes cleanup paths if C++ exceptions can happen.'],
+  [/^cfg$/, 'Build flow map', 'Splits the function into boxes and arrows showing every jump and loop.'],
+  [/^ssa$/, 'Single-assignment names', 'Gives every variable update a unique version number so GCC can track values.'],
+  [/^einline$|^inline/, 'Inlining', 'Copy a small function’s code in place of calling it.'],
+  [/^ccp/, 'Constant propagation', 'Replace a variable with the number it always holds.'],
+  [/^forwprop/, 'Forward propagation', 'Substitutes simple expressions forward into where they are used.'],
+  [/^esra$|^sra/, 'Split small structs', 'Turns small structs or fixed arrays into simple separate variables.'],
+  [/^fre/, 'Remove duplicate math', 'Deletes repeated calculations when the answer was already computed.'],
+  [/^pre$/, 'Hoist repeated work', 'Moves repeated calculations out of loops or branches.'],
+  [/^dce|^cddce/, 'Dead code elimination', 'Delete code that never affects the result.'],
+  [/^dse/, 'Dead store elimination', 'Removes writes to variables that are overwritten before anyone reads them.'],
+  [/^copyprop/, 'Copy cleanup', 'Replaces copied variables directly with the original variable.'],
+  [/^vrp/, 'Value range tracking', 'Tracks min/max bounds of numbers to remove impossible if-checks.'],
+  [/^dom/, 'Dominator cleanup', 'Removes checks that are guaranteed true or false from earlier checks.'],
+  [/^phiopt/, 'Simplify if-else picks', 'Replaces small if-else value picks with a single conditional move.'],
+  [/^tailr$|^tailc/, 'Tail recursion cleanup', 'Turns a recursive call at the end of a function into a fast loop.'],
+  [/^cunroll|^unroll|^ivopts|^ch\d*|^loop/, 'Loop optimizations', 'Make or remove repetition (for example, unrolling or flattening loops).'],
+  [/^vect|^slp|^veclower/, 'Vectorization', 'Do several calculations at once using wider CPU vector instructions.'],
+  [/^reassoc/, 'Reorder arithmetic', 'Reorders + and * operations so constants can combine cleanly.'],
+  [/^sink/, 'Move work later', 'Pushes calculations closer to where they are used so unused paths skip them.'],
+  [/^switchconv/, 'Switch table', 'Turns a switch statement into a quick lookup table.'],
+  [/^nrv$/, 'Return slot optimization', 'Constructs returned objects directly where the caller expects them.'],
+  [/^optimized$/, 'Final GIMPLE', 'The finished, cleaned-up steps ready to translate toward CPU registers.']
 ];
 
-export function describePass(passName) {
-  if (!passName) return 'Internal GCC tree optimization pass.';
-  const lower = passName.toLowerCase();
-  for (const [pattern, description] of PASS_RULES) {
-    if (pattern.test(lower)) return description;
+export function describePassMeta(passName) {
+  if (!passName) {
+    return {
+      plainTitle: 'Optimization pass',
+      description: 'An internal GCC step that inspects or simplifies your code.'
+    };
   }
-  return `GCC internal tree pass (${passName}) — analyzes or refines GIMPLE IR before RTL lowering.`;
+  const lower = passName.toLowerCase();
+  for (const [pattern, plainTitle, description] of PASS_RULES) {
+    if (pattern.test(lower)) {
+      return { plainTitle, description };
+    }
+  }
+  return {
+    plainTitle: `Pass: ${passName}`,
+    description: `Internal GCC cleanup step (${passName}) before translating to hardware instructions.`
+  };
+}
+
+export function describePass(passName) {
+  return describePassMeta(passName).description;
 }

@@ -1,9 +1,7 @@
 import dagre from 'dagre';
 
 function unescapeDotLabel(raw) {
-  // Join line continuations (`\` followed by newline)
   const joined = raw.replace(/\\\n/g, '');
-  // Strip outer braces { ... } used by record shapes
   const trimmed = joined.replace(/^\{|\}$/g, '');
   const parts = trimmed
     .split('|')
@@ -38,14 +36,13 @@ function unescapeDotLabel(raw) {
 
 export function parseDotCfg(dotText) {
   if (!dotText || typeof dotText !== 'string') {
-    return { nodes: [], edges: [], tooLarge: false };
+    return { nodes: [], edges: [], loopCount: 0, decisionCount: 0, tooLarge: false };
   }
 
   const normalized = dotText.replace(/\r\n/g, '\n').replace(/\\\n/g, '');
   const nodesMap = new Map();
   const edges = [];
 
-  // Match nodes: fn_X_basic_block_Y [attrs...];
   const nodeRe = /(fn_\d+_basic_block_(\d+))\s*\[([\s\S]*?)\];/g;
   let nMatch;
   while ((nMatch = nodeRe.exec(normalized)) !== null) {
@@ -62,15 +59,15 @@ export function parseDotCfg(dotText) {
     if (rawLabel === 'ENTRY') {
       shortLabel = 'ENTRY';
       kind = 'entry';
-      lines = ['Function entry'];
+      lines = ['Function starts here'];
     } else if (rawLabel === 'EXIT') {
       shortLabel = 'EXIT';
       kind = 'exit';
-      lines = ['Function exit'];
+      lines = ['Function ends here'];
     } else {
       const parsed = unescapeDotLabel(rawLabel);
       if (parsed.bbHeader) shortLabel = parsed.bbHeader;
-      lines = parsed.lines.length > 0 ? parsed.lines : ['(empty block)'];
+      lines = parsed.lines.length > 0 ? parsed.lines : ['(empty step)'];
     }
 
     const instructionCount = kind === 'block' ? Math.max(1, lines.length) : 1;
@@ -84,7 +81,6 @@ export function parseDotCfg(dotText) {
     });
   }
 
-  // Match edges: src(:port)? -> dst(:port)? [attrs...];
   const edgeRe = /(fn_\d+_basic_block_\d+)(?::[nswe]+)?\s*->\s*(fn_\d+_basic_block_\d+)(?::[nswe]+)?\s*\[([\s\S]*?)\];/g;
   let eMatch;
   while ((eMatch = edgeRe.exec(normalized)) !== null) {
@@ -95,39 +91,36 @@ export function parseDotCfg(dotText) {
     if (!nodesMap.has(source) || !nodesMap.has(target)) continue;
 
     const isDotted = /dotted/i.test(attrs) || /constraint\s*=\s*false/i.test(attrs);
-    const labelMatch = attrs.match(/label="([^"]*)"/);
-
     edges.push({
       id: `${source}->${target}-${edges.length}`,
       source,
       target,
-      isBackEdgeHint: isDotted,
-      weightLabel: labelMatch ? labelMatch[1] : ''
+      isBackEdgeHint: isDotted
     });
   }
 
   const nodes = Array.from(nodesMap.values());
-  if (nodes.length > 60) {
-    return { nodes, edges, tooLarge: true };
+  if (nodes.length > 40) {
+    return { nodes, edges, loopCount: 0, decisionCount: 0, tooLarge: true };
   }
 
   if (nodes.length === 0) {
-    return { nodes: [], edges: [], tooLarge: false };
+    return { nodes: [], edges: [], loopCount: 0, decisionCount: 0, tooLarge: false };
   }
 
   const g = new dagre.graphlib.Graph();
   g.setGraph({
     rankdir: 'TB',
-    nodesep: 42,
+    nodesep: 48,
     ranksep: 64,
-    marginx: 28,
-    marginy: 28
+    marginx: 32,
+    marginy: 32
   });
   g.setDefaultEdgeLabel(() => ({}));
 
   for (const node of nodes) {
-    const height = node.kind === 'block' ? Math.min(110, 44 + node.instructionCount * 9) : 40;
-    const width = node.kind === 'block' ? 128 : 96;
+    const width = node.kind === 'block' ? 182 : 136;
+    const height = node.kind === 'block' ? 64 : 48;
     g.setNode(node.id, { width, height });
   }
 
@@ -137,7 +130,7 @@ export function parseDotCfg(dotText) {
 
   dagre.layout(g);
 
-  const layoutNodes = nodes.map((node) => {
+  const posNodes = nodes.map((node) => {
     const pos = g.node(node.id);
     return {
       ...node,
@@ -148,7 +141,7 @@ export function parseDotCfg(dotText) {
     };
   });
 
-  const posById = new Map(layoutNodes.map((n) => [n.id, n]));
+  const posById = new Map(posNodes.map((n) => [n.id, n]));
   const layoutEdges = edges.map((edge) => {
     const src = posById.get(edge.source);
     const dst = posById.get(edge.target);
@@ -164,12 +157,61 @@ export function parseDotCfg(dotText) {
     };
   });
 
+  const loopNodeIds = new Set();
+  const outCount = new Map();
+  let loopCount = 0;
+
+  for (const e of layoutEdges) {
+    outCount.set(e.source, (outCount.get(e.source) || 0) + 1);
+    if (e.isBackEdge) {
+      loopCount += 1;
+      loopNodeIds.add(e.source);
+      loopNodeIds.add(e.target);
+    }
+  }
+
+  let decisionCount = 0;
+  const enrichedNodes = posNodes.map((node) => {
+    const hasIf = node.lines.some((l) => /\bif\s*\(/.test(l));
+    const hasReturn = node.lines.some((l) => /\breturn\b/.test(l));
+    const branchesOut = (outCount.get(node.id) || 0) > 1;
+
+    let plainTitle = 'STEP';
+    let plainSummary = 'Runs these operations straight through from top to bottom.';
+
+    if (node.kind === 'entry') {
+      plainTitle = 'START';
+      plainSummary = 'Where this function begins running.';
+    } else if (node.kind === 'exit') {
+      plainTitle = 'END';
+      plainSummary = 'Where this function finishes and exits.';
+    } else if (hasIf || branchesOut) {
+      plainTitle = 'CHECK';
+      plainSummary = 'Checks a condition and chooses which arrow to follow next.';
+      decisionCount += 1;
+    } else if (loopNodeIds.has(node.id)) {
+      plainTitle = 'LOOP BODY';
+      plainSummary = 'Part of a repeating loop; runs again while the check stays true.';
+    } else if (hasReturn) {
+      plainTitle = 'END';
+      plainSummary = 'Computes or hands back the final return value.';
+    }
+
+    return {
+      ...node,
+      plainTitle,
+      plainSummary
+    };
+  });
+
   const graphInfo = g.graph();
   return {
-    nodes: layoutNodes,
+    nodes: enrichedNodes,
     edges: layoutEdges,
-    width: Math.max(320, graphInfo.width || 400),
-    height: Math.max(280, graphInfo.height || 360),
+    loopCount,
+    decisionCount,
+    width: Math.max(360, graphInfo.width || 440),
+    height: Math.max(300, graphInfo.height || 380),
     tooLarge: false
   };
 }

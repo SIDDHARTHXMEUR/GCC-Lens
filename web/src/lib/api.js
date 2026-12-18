@@ -17,7 +17,7 @@ function setCache(key, value) {
   responseCache.set(key, value);
 }
 
-async function fetchWithTimeout(url, options, timeoutMs = 20000) {
+async function fetchWithTimeout(url, options = {}, timeoutMs = 20000) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
@@ -25,6 +25,12 @@ async function fetchWithTimeout(url, options, timeoutMs = 20000) {
   } finally {
     clearTimeout(timer);
   }
+}
+
+export async function fetchHealth() {
+  const res = await fetchWithTimeout(`${API_BASE}/health`, {}, 8000);
+  if (!res.ok) throw new Error(`Health check failed (${res.status})`);
+  return res.json();
 }
 
 export async function compileSource({ code, lang, optLevel }) {

@@ -5,54 +5,65 @@
 @layer base {
   html {
     font-family: 'Inter Tight', system-ui, -apple-system, sans-serif;
-    background-color: #EFEBDD;
+    font-size: 16px;
+    background-color: #F1EDE0;
     color: #111A14;
   }
 
   *:focus-visible {
-    outline: 2px solid #C6F24E;
+    outline: 2px solid #CDF25A;
     outline-offset: 2px;
   }
 }
 
 .tile-cream {
-  background-color: #F6F3E8;
+  background-color: #F7F4EA;
   border: 1px solid #CFCABA;
   border-radius: 14px;
 }
 
-.tile-forest {
-  background-color: #14301F;
-  border: 1px solid rgba(239, 235, 221, 0.18);
+.tile-sage {
+  background-color: #DDE3D0;
+  border: 1px solid #C5CCB6;
   border-radius: 14px;
-  color: #EFEBDD;
+  color: #111A14;
+}
+
+.tile-pine {
+  background-color: #0F2B21;
+  border: 1px solid rgba(241, 237, 224, 0.16);
+  border-radius: 14px;
+  color: #F1EDE0;
 }
 
 .hairline-cream {
   border-color: #CFCABA;
 }
 
-.hairline-forest {
-  border-color: rgba(239, 235, 221, 0.18);
+.hairline-sage {
+  border-color: #C5CCB6;
+}
+
+.hairline-pine {
+  border-color: rgba(241, 237, 224, 0.16);
 }
 
 .mono-label {
   font-family: 'IBM Plex Mono', ui-monospace, monospace;
-  font-size: 11px;
-  letter-spacing: 0.11em;
+  font-size: 12px;
+  letter-spacing: 0.08em;
   text-transform: uppercase;
 }
 
 .tag-chip {
   font-family: 'IBM Plex Mono', ui-monospace, monospace;
-  font-size: 11px;
-  letter-spacing: 0.08em;
+  font-size: 12px;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
   border-radius: 8px;
-  padding: 4px 10px;
+  padding: 5px 11px;
 }
 
-/* Custom subtle scrollbars for code panes */
 .code-scroll::-webkit-scrollbar {
   width: 8px;
   height: 8px;
@@ -63,36 +74,36 @@
 }
 
 .code-scroll::-webkit-scrollbar-thumb {
-  background: rgba(94, 106, 96, 0.35);
+  background: rgba(85, 99, 90, 0.35);
   border-radius: 4px;
 }
 
-/* Custom lime-on-forest range scrubber */
+/* Custom lime-on-pine range scrubber */
 .lens-slider {
   -webkit-appearance: none;
   appearance: none;
-  height: 4px;
-  background: #294F37;
+  height: 5px;
+  background: #214538;
   border-radius: 999px;
 }
 
 .lens-slider::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
-  width: 16px;
-  height: 16px;
+  width: 18px;
+  height: 18px;
   border-radius: 4px;
-  background: #C6F24E;
-  border: 2px solid #14301F;
+  background: #CDF25A;
+  border: 2px solid #0F2B21;
   cursor: pointer;
 }
 
 .lens-slider::-moz-range-thumb {
-  width: 16px;
-  height: 16px;
+  width: 18px;
+  height: 18px;
   border-radius: 4px;
-  background: #C6F24E;
-  border: 2px solid #14301F;
+  background: #CDF25A;
+  border: 2px solid #0F2B21;
   cursor: pointer;
 }
 

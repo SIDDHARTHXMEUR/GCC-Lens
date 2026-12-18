@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { parseDotCfg } from '../src/lib/dotParser.js';
-import { describePass } from '../src/data/passDescriptions.js';
+import { describePass, describePassMeta } from '../src/data/passDescriptions.js';
+import { describeInstruction } from '../src/data/glossary.js';
 
 const SAMPLE_DOT = `digraph "main" {
 overlap=false;
@@ -59,8 +60,17 @@ const backEdge = parsed.edges.find(
   (e) => e.source === 'fn_0_basic_block_3' && e.target === 'fn_0_basic_block_4'
 );
 assert.ok(backEdge?.isBackEdge, 'Back-edge detected');
+assert.equal(parsed.loopCount, 1);
+assert.equal(parsed.decisionCount, 1);
 
-assert.match(describePass('einline'), /Inlining/);
-assert.match(describePass('unknown_custom_pass'), /GCC internal tree pass/);
+const bb4 = parsed.nodes.find((n) => n.shortLabel === 'BB 4');
+assert.equal(bb4?.plainTitle, 'CHECK');
+assert.equal(bb3.plainTitle, 'LOOP BODY');
 
-console.log('PASS dotParser & passDescriptions');
+assert.match(describePass('einline'), /Copy a small function/);
+assert.equal(describePassMeta('ccp1').plainTitle, 'Constant propagation');
+assert.match(describePass('unknown_custom_pass'), /Internal GCC cleanup step/);
+assert.equal(describeInstruction('movl $55, %eax'), 'copy a value');
+assert.equal(describeInstruction('ret'), 'finish and go back');
+
+console.log('PASS dotParser, passDescriptions & glossary');

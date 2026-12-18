@@ -568,7 +568,11 @@ export default function App() {
             >
               <div className="flex items-start justify-between gap-2">
                 <span className="mono-label text-[#F1EDE0]/65">
-                  Active Stage · {activeStage.num} / 06
+                  {hasStatsForScope
+                    ? shownOpt !== 'O0' && hasO0ForScope
+                      ? `Optimization Delta · -O0 vs -${shownOpt}`
+                      : 'Baseline Snapshot'
+                    : `Stage · ${activeStage.num} / 06`}
                 </span>
                 <span className="mono-label text-[#CDF25A]">
                   -{optLevel}
@@ -576,16 +580,52 @@ export default function App() {
               </div>
 
               <div className="my-4 flex items-baseline gap-4">
-                <span className="font-serif text-6xl italic leading-none tracking-tight text-[#CDF25A] sm:text-7xl">
-                  ({activeStage.num})
-                </span>
-                <span className="font-serif text-2xl text-[#F1EDE0] sm:text-3xl">
-                  {activeStage.title}
-                </span>
+                {hasStatsForScope ? (
+                  shownOpt !== 'O0' &&
+                  hasO0ForScope &&
+                  o0Baseline.stats.asmInstructions > 0 ? (
+                    (() => {
+                      const base = o0Baseline.stats.asmInstructions;
+                      const pct = Math.round(((base - asmCount) / base) * 100);
+                      const label =
+                        pct > 0 ? `−${pct}%` : pct < 0 ? `+${Math.abs(pct)}%` : '0%';
+                      return (
+                        <>
+                          <span className="font-serif text-6xl italic leading-none tracking-tight text-[#CDF25A] sm:text-7xl">
+                            {label}
+                          </span>
+                          <span className="font-serif text-2xl text-[#F1EDE0] sm:text-3xl">
+                            {pct >= 0 ? 'shorter' : 'unrolled'}
+                          </span>
+                        </>
+                      );
+                    })()
+                  ) : (
+                    <>
+                      <span className="font-serif text-6xl italic leading-none tracking-tight text-[#CDF25A] sm:text-7xl">
+                        <CountUpNumber value={asmCount} />
+                      </span>
+                      <span className="font-serif text-2xl text-[#F1EDE0] sm:text-3xl">
+                        instructions
+                      </span>
+                    </>
+                  )
+                ) : (
+                  <>
+                    <span className="font-serif text-6xl italic leading-none tracking-tight text-[#CDF25A] sm:text-7xl">
+                      ({activeStage.num})
+                    </span>
+                    <span className="font-serif text-2xl text-[#F1EDE0] sm:text-3xl">
+                      {activeStage.title}
+                    </span>
+                  </>
+                )}
               </div>
 
               <div className="border-t hairline-pine pt-3 font-sans text-xs leading-relaxed text-[#F1EDE0]/75">
-                1. Simplify steps · 2. Optimize work · 3. Emit CPU binary
+                {hasStatsForScope && shownOpt !== 'O0' && hasO0ForScope
+                  ? `${o0Baseline.stats.asmInstructions} -> ${asmCount} instructions · ${textBytes} B code size`
+                  : '1. Simplify steps · 2. Optimize work · 3. Emit CPU binary'}
               </div>
             </motion.section>
           </div>

@@ -143,6 +143,35 @@ export function describeInstruction(line) {
   return '';
 }
 
+const JUMP_PHRASES = {
+  jle: 'less than or equal',
+  jl: 'less than',
+  jge: 'greater than or equal',
+  jg: 'greater than',
+  je: 'equal',
+  jz: 'equal',
+  jne: 'not equal',
+  jnz: 'not equal',
+  jmp: 'always'
+};
+
+/**
+ * Combines consecutive cmp + conditional jump instructions into one clear sentence.
+ */
+export function describeInstructionPair(prevLine, currLine) {
+  const prev = (prevLine || '').trim();
+  const curr = (currLine || '').trim();
+  const cmpMatch = prev.match(/^cmp[bwlq]?\s+\$(-?\d+)\s*,\s*(.+)$/i);
+  const jmpMatch = curr.match(/^(j[a-z]+)\s+([.\w$]+)/i);
+  if (!cmpMatch || !jmpMatch) return '';
+  const op = jmpMatch[1].toLowerCase();
+  const target = jmpMatch[2];
+  const cond = JUMP_PHRASES[op];
+  if (!cond) return '';
+  if (op === 'jmp') return `jump directly to ${target}`;
+  return `jump to ${target} if value is ${cond} (${cmpMatch[1]})`;
+}
+
 export function describeSourceLine(lineText, sourceLineNumber, instructions = []) {
   if (sourceLineNumber === 0) {
     return 'Prepare memory space on the stack before the function starts.';

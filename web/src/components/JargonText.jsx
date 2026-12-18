@@ -139,3 +139,55 @@ export function GlossaryModal({ open, onClose }) {
     </div>
   );
 }
+
+const SHORTCUTS = [
+  { keys: 'Ctrl / Cmd + Enter', action: 'Compile your code immediately with GCC' },
+  { keys: '1 – 6', action: 'Switch between stages (Source through Object)' },
+  { keys: 'Left / Right', action: 'Step backward or forward in Passes & Watch It Run' },
+  { keys: '?', action: 'Open or close this keyboard shortcuts guide' },
+  { keys: 'Esc', action: 'Close open dialogs or the guided tour' }
+];
+
+export function ShortcutsModal({ open, onClose }) {
+  if (!open) return null;
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Keyboard shortcuts"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F2B21]/70 p-4"
+      onClick={onClose}
+    >
+      <div
+        className="tile-cream w-full max-w-lg overflow-hidden"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-center justify-between border-b hairline-cream px-6 py-4">
+          <div>
+            <span className="mono-label text-[#55635A]">Keyboard Navigation</span>
+            <h2 className="mt-0.5 font-serif text-3xl text-[#111A14]">Shortcuts</h2>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-[10px] border hairline-cream px-3.5 py-2 font-mono text-xs uppercase text-[#111A14] hover:bg-[#F1EDE0]"
+          >
+            Close
+          </button>
+        </div>
+
+        <div className="divide-y hairline-cream px-6 py-2">
+          {SHORTCUTS.map((item) => (
+            <div key={item.keys} className="flex flex-wrap items-center justify-between gap-3 py-3.5">
+              <span className="rounded-[6px] border hairline-cream bg-[#F1EDE0] px-2.5 py-1 font-mono text-xs font-medium text-[#0F2B21]">
+                {item.keys}
+              </span>
+              <span className="font-sans text-sm text-[#55635A]">{item.action}</span>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}

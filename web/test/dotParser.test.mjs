@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { parseDotCfg } from '../src/lib/dotParser.js';
 import { describePass, describePassMeta } from '../src/data/passDescriptions.js';
-import { describeInstruction, describeSourceLine } from '../src/data/glossary.js';
+import { describeInstruction, describeInstructionPair, describeSourceLine } from '../src/data/glossary.js';
 import { runCInterpreter } from '../src/lib/cInterpreter.js';
 import { analyzeSolvedInAdvance, buildOptimizationCallouts, cleanGimpleText, countLoopsInCfg } from '../src/lib/analysis.js';
 import { EXAMPLES } from '../src/data/examples.js';
@@ -70,6 +70,10 @@ assert.equal(describeInstruction('leaq (%rcx,%rdx,4), %rax'), 'calculate an addr
 assert.equal(describeInstruction('xorl %eax, %eax'), 'set it to zero');
 assert.equal(describeInstruction('movl $55, %eax'), 'copy a value');
 assert.equal(describeInstruction('ret'), 'finish and go back');
+assert.equal(
+  describeInstructionPair('cmpl $10, -8(%rbp)', 'jle .L3'),
+  'jump to .L3 if value is less than or equal (10)'
+);
 
 // Solved in advance tests
 const loopSumSim = runCInterpreter(EXAMPLES[0].code);

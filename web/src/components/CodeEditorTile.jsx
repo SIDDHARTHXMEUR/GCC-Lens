@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import Editor, { loader } from '@monaco-editor/react';
-import * as monaco from 'monaco-editor';
+import * as monaco from 'monaco-editor/editor/editor.api';
+import { conf as cppConf, language as cppLanguage } from 'monaco-editor/languages/definitions/cpp/cpp';
 import editorWorker from 'monaco-editor/editor/editor.worker?worker';
 
 if (typeof self !== 'undefined' && !self.MonacoEnvironment) {
@@ -9,6 +10,14 @@ if (typeof self !== 'undefined' && !self.MonacoEnvironment) {
       return new editorWorker();
     }
   };
+}
+
+for (const langId of ['c', 'cpp']) {
+  if (!monaco.languages.getLanguages().some((l) => l.id === langId)) {
+    monaco.languages.register({ id: langId });
+  }
+  monaco.languages.setLanguageConfiguration(langId, cppConf);
+  monaco.languages.setMonarchTokensProvider(langId, cppLanguage);
 }
 
 loader.config({ monaco });
@@ -21,6 +30,7 @@ export function CodeEditorTile({
   errorLocation,
   compiling,
   highlightedLine,
+  highlightedLines,
   onHoverLine,
   canReset,
   onResetExample
@@ -86,25 +96,28 @@ export function CodeEditorTile({
     if (!model) return;
 
     const lineCount = model.getLineCount();
-    const validHighlight =
-      highlightedLine && highlightedLine >= 1 && highlightedLine <= lineCount;
+    const linesSet = new Set();
+    if (highlightedLine && highlightedLine >= 1 && highlightedLine <= lineCount) {
+      linesSet.add(highlightedLine);
+    }
+    if (Array.isArray(highlightedLines)) {
+      for (const ln of highlightedLines) {
+        if (ln >= 1 && ln <= lineCount) linesSet.add(ln);
+      }
+    }
 
     decorationsRef.current = editor.deltaDecorations(
       decorationsRef.current,
-      validHighlight
-        ? [
-            {
-              range: new monaco.Range(highlightedLine, 1, highlightedLine, 1),
-              options: {
-                isWholeLine: true,
-                className: 'editor-sync-highlight',
-                linesDecorationsClassName: 'editor-sync-glyph'
-              }
-            }
-          ]
-        : []
+      Array.from(linesSet).map((ln) => ({
+        range: new monaco.Range(ln, 1, ln, 1),
+        options: {
+          isWholeLine: true,
+          className: 'editor-sync-highlight',
+          linesDecorationsClassName: 'editor-sync-glyph'
+        }
+      }))
     );
-  }, [highlightedLine, code]);
+  }, [highlightedLine, highlightedLines, code]);
 
   useEffect(() => {
     const editor = editorRef.current;

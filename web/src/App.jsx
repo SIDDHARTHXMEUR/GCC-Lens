@@ -14,7 +14,7 @@ import { WatchItRunTab } from './components/WatchItRunTab';
 import { FactoryConveyor } from './components/FactoryConveyor';
 import { SpeedBars } from './components/SpeedBars';
 import { CountUpNumber } from './components/CountUpNumber';
-import { GlossaryModal, JargonText } from './components/JargonText';
+import { GlossaryModal, JargonText, ShortcutsModal } from './components/JargonText';
 import { TourPanel } from './components/TourPanel';
 
 class TabErrorBoundary extends Component {
@@ -73,7 +73,9 @@ export default function App() {
   const [activeStageId, setActiveStageId] = useState('assembly');
   const [activeTab, setActiveTab] = useState('watch');
   const [highlightedLine, setHighlightedLine] = useState(null);
+  const [flowHighlightLines, setFlowHighlightLines] = useState([]);
   const [glossaryOpen, setGlossaryOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [sizeInfoOpen, setSizeInfoOpen] = useState(false);
 
   // Tour + Quiz state
@@ -103,6 +105,46 @@ export default function App() {
       .then((info) => setHealth(info))
       .catch(() => {});
   }, []);
+
+  useEffect(() => {
+    function handleKeyDown(e) {
+      const target = e.target;
+      const inEditable =
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.closest?.('.monaco-editor'));
+
+      if (e.key === 'Escape') {
+        if (shortcutsOpen) setShortcutsOpen(false);
+        else if (glossaryOpen) setGlossaryOpen(false);
+        else if (tourStep >= 0 || quizActive) {
+          setTourStep(-1);
+          setQuizActive(false);
+        }
+        return;
+      }
+
+      if (inEditable || e.metaKey || e.ctrlKey || e.altKey) return;
+
+      if (e.key === '?') {
+        e.preventDefault();
+        setShortcutsOpen((v) => !v);
+        return;
+      }
+
+      if (e.key >= '1' && e.key <= '6') {
+        const idx = Number(e.key) - 1;
+        if (STAGES[idx]) {
+          setActiveStageId(STAGES[idx].id);
+        }
+      }
+    }
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [glossaryOpen, shortcutsOpen, tourStep, quizActive]);
 
   useEffect(() => {
     if (!compiling) {
@@ -149,11 +191,23 @@ export default function App() {
       if (data.ok && data.stats) {
         setStatsState({ scopeKey: reqScope, optLevel: targetOpt, stats: data.stats });
         if (targetOpt === 'O0') {
-          setO0Baseline({ scopeKey: reqScope, stats: data.stats, cfg: data.cfg || null });
+          setO0Baseline({
+            scopeKey: reqScope,
+            stats: data.stats,
+            cfg: data.cfg || null,
+            assemblyClean: data.assemblyClean || ''
+          });
         } else {
           compileSource({ code: targetCode, lang: targetLang, optLevel: 'O0' })
             .then((base) => {
-              if (base.ok) setO0Baseline({ scopeKey: reqScope, stats: base.stats, cfg: base.cfg || null });
+              if (base.ok) {
+                setO0Baseline({
+                  scopeKey: reqScope,
+                  stats: base.stats,
+                  cfg: base.cfg || null,
+                  assemblyClean: base.assemblyClean || ''
+                });
+              }
             })
             .catch(() => {});
         }
@@ -188,7 +242,8 @@ export default function App() {
 
   function clearStatsForCodeChange() {
     setStatsState({ scopeKey: '', optLevel, stats: null });
-    setO0Baseline({ scopeKey: '', stats: null, cfg: null });
+    setO0Baseline({ scopeKey: '', stats: null, cfg: null, assemblyClean: '' });
+    setFlowHighlightLines([]);
     setCompileResult(null);
   }
 
@@ -298,6 +353,16 @@ export default function App() {
                 className="rounded-[10px] border hairline-cream px-3 py-2 font-mono text-xs uppercase text-[#111A14] hover:bg-[#F1EDE0]"
               >
                 Glossary
+              </button>
+
+              <button
+                type="button"
+                aria-label="Keyboard shortcuts"
+                title="Keyboard shortcuts (?)"
+                onClick={() => setShortcutsOpen(true)}
+                className="flex h-9 w-9 items-center justify-center rounded-[10px] border hairline-cream font-mono text-xs text-[#55635A] hover:bg-[#F1EDE0] hover:text-[#111A14]"
+              >
+                ?
               </button>
 
               <label className="flex items-center gap-2">
@@ -590,6 +655,7 @@ export default function App() {
                 errorLocation={errorLocation}
                 compiling={compiling}
                 highlightedLine={highlightedLine}
+                highlightedLines={flowHighlightLines}
                 onHoverLine={setHighlightedLine}
                 canReset={!selectedExampleId}
                 onResetExample={handleResetExample}
@@ -673,7 +739,10 @@ export default function App() {
             slowLoading={slowLoading}
             errorText={errorText}
             highlightedLine={highlightedLine}
+            highlightedLines={flowHighlightLines}
             onHoverSourceLine={setHighlightedLine}
+            optLevel={shownOpt}
+            o0AssemblyClean={hasO0ForScope ? o0Baseline.assemblyClean : ''}
           />
 
           {/* COMPACT SPEED BARS */}
@@ -729,6 +798,12 @@ export default function App() {
                   lang={lang}
                   optLevel={optLevel}
                   compileResult={compileResult}
+                  onUpdateCode={(nextCode) => {
+                    setCode(nextCode);
+                    setSelectedExampleId('');
+                    clearStatsForCodeChange();
+                    runCompile(nextCode, lang, optLevel);
+                  }}
                 />
               )}
 
@@ -739,6 +814,7 @@ export default function App() {
                   optLevel={optLevel}
                   compileResult={compileResult}
                   loading={compiling}
+                  onHighlightSourceLines={setFlowHighlightLines}
                 />
               )}
 
@@ -790,6 +866,7 @@ export default function App() {
         </div>
 
         <GlossaryModal open={glossaryOpen} onClose={() => setGlossaryOpen(false)} />
+        <ShortcutsModal open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
       </div>
     </MotionConfig>
   );

@@ -110,6 +110,8 @@ export function CompareTab({ code, lang, currentOpt, currentResult, onJumpToFlow
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [showDiff, setShowDiff] = useState(false);
+  const [predictOpen, setPredictOpen] = useState(false);
+  const [prediction, setPrediction] = useState(null);
 
   const interpreterResult = useMemo(() => runCInterpreter(code), [code]);
 
@@ -169,7 +171,21 @@ export function CompareTab({ code, lang, currentOpt, currentResult, onJumpToFlow
           <span className="mono-label text-[#55635A]">
             Optimization Story · -{leftOpt} to -{rightOpt}
           </span>
-          <div className="flex items-center gap-2 font-mono text-xs text-[#55635A]">
+          <div className="flex flex-wrap items-center gap-2 font-mono text-xs text-[#55635A]">
+            <button
+              type="button"
+              onClick={() => {
+                setPredictOpen((v) => !v);
+                setPrediction(null);
+              }}
+              className={`rounded-[8px] border px-2.5 py-1 transition-colors ${
+                predictOpen
+                  ? 'border-[#0F2B21] bg-[#0F2B21] text-[#CDF25A]'
+                  : 'hairline-sage bg-[#F7F4EA] text-[#111A14] hover:bg-[#F1EDE0]'
+              }`}
+            >
+              {predictOpen ? 'Hide challenge' : 'Predict first?'}
+            </button>
             <span>Compare:</span>
             <select
               aria-label="Story left optimization level"
@@ -211,6 +227,49 @@ export function CompareTab({ code, lang, currentOpt, currentResult, onJumpToFlow
           <p className="mt-3 font-sans text-base text-[#111A14]">
             Fix the compile error in your code to see what GCC changed between optimization levels.
           </p>
+        )}
+
+        {!loading && !error && story && predictOpen && (
+          <div className="mt-4 rounded-[12px] border hairline-sage bg-[#F7F4EA] p-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <span className="mono-label text-[#55635A]">Quick Prediction</span>
+                <p className="mt-0.5 font-sans text-sm font-medium text-[#111A14]">
+                  At -{rightOpt}, did GCC eliminate loops and solve the final answer before running?
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {[
+                  { id: 'yes', label: 'Yes — solved at compile time' },
+                  { id: 'partial', label: 'Kept a loop, reduced code' }
+                ].map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setPrediction(opt.id)}
+                    className={`rounded-[8px] border px-3 py-1.5 font-mono text-xs transition-colors ${
+                      prediction === opt.id
+                        ? 'border-[#0F2B21] bg-[#0F2B21] text-[#CDF25A]'
+                        : 'border-[#CFCABA] bg-[#F1EDE0] text-[#111A14] hover:bg-[#DDE3D0]'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            {prediction && (
+              <p className="mt-2.5 border-t hairline-cream pt-2 font-sans text-xs text-[#55635A]">
+                <strong className="text-[#111A14]">
+                  {(prediction === 'yes') === story.solvedLabel.startsWith('Yes')
+                    ? 'Correct:'
+                    : 'Actual GCC result:'}
+                </strong>{' '}
+                Solved in advance = <strong>{story.solvedLabel}</strong> · Loop removed ={' '}
+                <strong>{story.loopValue}</strong>.
+              </p>
+            )}
+          </div>
         )}
 
         {!loading && !error && story && (

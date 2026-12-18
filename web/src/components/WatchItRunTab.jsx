@@ -57,7 +57,126 @@ function ArrayBarsVisualizer({ name, values, barIds, comparedIndices, swappedInd
   );
 }
 
-export function WatchItRunTab({ code, lang, optLevel, compileResult }) {
+function RegistersVsStack3D({ scalars, optLevel, solved, returnedVal, isFinished, prefersReduced }) {
+  const [tiltEnabled, setTiltEnabled] = useState(true);
+  const stackVars = Object.entries(scalars || {});
+  const stackEliminated = optLevel !== 'O0' && solved?.status === 'yes';
+
+  // Approximate %eax register readout from return value or last modified scalar
+  const lastScalar = stackVars.length > 0 ? stackVars[0] : null;
+  const eaxDisplay = stackEliminated
+    ? `${solved.value}`
+    : isFinished && returnedVal !== undefined
+      ? `${returnedVal}`
+      : lastScalar
+        ? `${lastScalar[1]} (${lastScalar[0]})`
+        : 'ready';
+
+  return (
+    <div className="tile-cream p-5">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <span className="mono-label text-[#55635A]">Hardware View · Registers vs Stack</span>
+          <p className="mt-0.5 font-sans text-xs text-[#55635A]">
+            {stackEliminated
+              ? `At -${optLevel}, GCC skipped stack variables and placed the answer directly in %eax.`
+              : `At -${optLevel}, values move between stack memory below and CPU registers on top.`}
+          </p>
+        </div>
+
+        {!prefersReduced && (
+          <button
+            type="button"
+            onClick={() => setTiltEnabled((v) => !v)}
+            className="rounded-[8px] border hairline-cream bg-[#F1EDE0] px-2.5 py-1 font-mono text-[11px] text-[#111A14] hover:bg-[#DDE3D0]"
+          >
+            {tiltEnabled ? '2D Flat' : '3D Shelf'}
+          </button>
+        )}
+      </div>
+
+      <div
+        style={{
+          perspective: '900px'
+        }}
+        className="py-1"
+      >
+        <div
+          style={{
+            transformStyle: 'preserve-3d',
+            transform:
+              tiltEnabled && !prefersReduced
+                ? 'rotateX(12deg) rotateY(-5deg)'
+                : 'none',
+            transition: 'transform 320ms cubic-bezier(0.22, 1, 0.36, 1)'
+          }}
+          className="space-y-3"
+        >
+          {/* Upper Tier: CPU Registers */}
+          <div
+            style={{
+              transform: tiltEnabled && !prefersReduced ? 'translateZ(20px)' : 'none'
+            }}
+            className="flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-[#0F2B21] bg-[#0F2B21] px-4 py-3 text-[#F1EDE0]"
+          >
+            <div>
+              <span className="mono-label text-[#CDF25A]">Upper Tier · CPU Register (%eax)</span>
+              <div className="mt-0.5 font-sans text-xs text-[#F1EDE0]/75">
+                Fastest storage built right inside the processor
+              </div>
+            </div>
+            <div className="font-serif text-2xl italic text-[#CDF25A]">
+              {eaxDisplay}
+            </div>
+          </div>
+
+          {/* Connecting pins */}
+          <div className="flex justify-around px-8" aria-hidden="true">
+            <span className="h-3 w-[1px] bg-[#CFCABA]" />
+            <span className="h-3 w-[1px] bg-[#CFCABA]" />
+            <span className="h-3 w-[1px] bg-[#CFCABA]" />
+          </div>
+
+          {/* Lower Tier: Stack Memory */}
+          <div
+            className={`rounded-[10px] border border-[#CFCABA] px-4 py-3 transition-opacity ${
+              stackEliminated ? 'bg-[#F1EDE0]/40 opacity-55' : 'bg-[#F1EDE0]'
+            }`}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="mono-label text-[#55635A]">Lower Tier · Stack Memory ([rbp])</span>
+              <span className="font-mono text-[11px] text-[#55635A]">
+                {stackEliminated ? 'Bypassed at compile time' : `${stackVars.length} active slots`}
+              </span>
+            </div>
+            {stackEliminated ? (
+              <p className="mt-1.5 font-sans text-xs text-[#55635A]">
+                No stack slots needed — loop folded directly into %eax = {solved.value}.
+              </p>
+            ) : stackVars.length === 0 ? (
+              <p className="mt-1.5 font-sans text-xs text-[#55635A]">
+                Waiting for variables to allocate on the stack...
+              </p>
+            ) : (
+              <div className="mt-2 flex flex-wrap gap-2">
+                {stackVars.map(([vName, vVal]) => (
+                  <span
+                    key={vName}
+                    className="rounded-[6px] border hairline-cream bg-[#F7F4EA] px-2.5 py-1 font-mono text-xs text-[#111A14]"
+                  >
+                    {vName}: <strong>{vVal}</strong>
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function WatchItRunTab({ code, lang, optLevel, compileResult, onUpdateCode }) {
   const sim = useMemo(() => runCInterpreter(code), [code]);
   const [stepIdx, setStepIdx] = useState(0);
   const [playing, setPlaying] = useState(false);
@@ -148,6 +267,48 @@ export function WatchItRunTab({ code, lang, optLevel, compileResult }) {
   const isFinished = stepIdx >= sim.steps.length - 1;
   const hasArrays = arrayEntries.some(([, data]) => !Array.isArray(data[0]));
 
+  // Detect playable inputs inside code (Loop sum N or Bubble sort nums[5])
+  const loopBoundMatch = useMemo(
+    () => (code || '').match(/for\s*\(\s*int\s+i\s*=\s*1\s*;\s*i\s*<=\s*(\d+)\s*;\s*i\+\+\s*\)/),
+    [code]
+  );
+  const currentLoopN = loopBoundMatch ? Number(loopBoundMatch[1]) : null;
+  const arrayInitMatch = useMemo(
+    () => (code || '').match(/int\s+nums\[5\]\s*=\s*\{([^}]+)\}\s*;/),
+    [code]
+  );
+
+  function handleSetLoopN(nextN) {
+    if (!onUpdateCode || !loopBoundMatch) return;
+    const nextCode = code.replace(
+      loopBoundMatch[0],
+      `for (int i = 1; i <= ${nextN}; i++)`
+    );
+    onUpdateCode(nextCode);
+  }
+
+  function handleShuffleArray() {
+    if (!onUpdateCode || !arrayInitMatch) return;
+    const nums = arrayInitMatch[1]
+      .split(',')
+      .map((s) => Number(s.trim()))
+      .filter((n) => Number.isFinite(n));
+    if (nums.length !== 5) return;
+    const next = [...nums];
+    for (let i = next.length - 1; i > 0; i -= 1) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [next[i], next[j]] = [next[j], next[i]];
+    }
+    if (next.every((v, idx) => v === nums[idx])) {
+      [next[0], next[next.length - 1]] = [next[next.length - 1], next[0]];
+    }
+    const nextCode = code.replace(
+      arrayInitMatch[0],
+      `int nums[5] = {${next.join(', ')}};`
+    );
+    onUpdateCode(nextCode);
+  }
+
   return (
     <section aria-label="Watch it run interactive player" className="space-y-6">
       {/* Intro + Controls Tile */}
@@ -172,6 +333,36 @@ export function WatchItRunTab({ code, lang, optLevel, compileResult }) {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {onUpdateCode && currentLoopN !== null && (
+            <div className="mr-1 flex items-center gap-1 rounded-[10px] border hairline-sage bg-[#F7F4EA] p-0.5 font-mono text-xs">
+              <span className="px-2 text-[11px] text-[#55635A]">N=</span>
+              {[5, 10, 20].map((val) => (
+                <button
+                  key={val}
+                  type="button"
+                  onClick={() => handleSetLoopN(val)}
+                  className={`rounded-[8px] px-2 py-1 transition-colors ${
+                    currentLoopN === val
+                      ? 'bg-[#0F2B21] text-[#CDF25A]'
+                      : 'text-[#55635A] hover:text-[#111A14]'
+                  }`}
+                >
+                  {val}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {onUpdateCode && arrayInitMatch && (
+            <button
+              type="button"
+              onClick={handleShuffleArray}
+              className="mr-1 rounded-[10px] border hairline-sage bg-[#F7F4EA] px-3 py-2 font-mono text-xs text-[#111A14] hover:bg-[#F1EDE0]"
+            >
+              Shuffle array
+            </button>
+          )}
+
           {!prefersReduced && (
             <button
               type="button"
@@ -396,6 +587,15 @@ export function WatchItRunTab({ code, lang, optLevel, compileResult }) {
               </div>
             )}
           </div>
+
+          <RegistersVsStack3D
+            scalars={currentStep?.scalars}
+            optLevel={optLevel}
+            solved={raceData?.solved}
+            returnedVal={currentStep?.returned ?? sim.returnValue}
+            isFinished={isFinished}
+            prefersReduced={prefersReduced}
+          />
 
           {isFinished ? (
             <motion.div

@@ -1,5 +1,9 @@
 import { useMemo, useState } from 'react';
-import { describeInstruction, describeSourceLine } from '../data/glossary';
+import {
+  describeInstruction,
+  describeInstructionPair,
+  describeSourceLine
+} from '../data/glossary';
 import { JargonText } from './JargonText';
 
 const PAIR_COLORS = [
@@ -11,13 +15,20 @@ const PAIR_COLORS = [
   '#6E5744'
 ];
 
-function CodeToAsmMapper({ sourceLines, groups, highlightedLine, onHoverSourceLine }) {
+function CodeToAsmMapper({
+  sourceLines,
+  groups,
+  highlightedLine,
+  highlightedLines,
+  onHoverSourceLine
+}) {
   const [hoveredKey, setHoveredKey] = useState(null);
   const [showAllGroups, setShowAllGroups] = useState(false);
 
   const MAX_GROUPS = 16;
   const isTruncated = groups.length > MAX_GROUPS && !showAllGroups;
   const visibleGroups = isTruncated ? groups.slice(0, MAX_GROUPS) : groups;
+  const hlSet = useMemo(() => new Set(highlightedLines || []), [highlightedLines]);
 
   return (
     <div className="px-6 py-4">
@@ -39,7 +50,8 @@ function CodeToAsmMapper({ sourceLines, groups, highlightedLine, onHoverSourceLi
           const matchKey = `${idx}-${group.sourceLine}`;
           const isHighlighted =
             hoveredKey === matchKey ||
-            (highlightedLine && group.sourceLine === highlightedLine);
+            (highlightedLine && group.sourceLine === highlightedLine) ||
+            (group.sourceLine > 0 && hlSet.has(group.sourceLine));
 
           return (
             <div
@@ -80,7 +92,11 @@ function CodeToAsmMapper({ sourceLines, groups, highlightedLine, onHoverSourceLi
                 style={{ borderLeftColor: color }}
               >
                 {group.instructions.map((instr, iIdx) => {
-                  const meaning = describeInstruction(instr);
+                  const pairMeaning =
+                    iIdx > 0
+                      ? describeInstructionPair(group.instructions[iIdx - 1], instr)
+                      : '';
+                  const meaning = pairMeaning || describeInstruction(instr);
                   return (
                     <div
                       key={iIdx}
@@ -160,11 +176,15 @@ export function StageOutputTile({
   slowLoading,
   errorText,
   highlightedLine,
-  onHoverSourceLine
+  highlightedLines,
+  onHoverSourceLine,
+  optLevel,
+  o0AssemblyClean
 }) {
   const [showRaw, setShowRaw] = useState(false);
   const [showMachineBytes, setShowMachineBytes] = useState(false);
   const [showObjectTech, setShowObjectTech] = useState(false);
+  const [showO0Ghost, setShowO0Ghost] = useState(false);
   const [asmViewMode, setAsmViewMode] = useState('mapped');
   const [showAllLines, setShowAllLines] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -269,6 +289,21 @@ export function StageOutputTile({
                 List
               </button>
             </div>
+          )}
+
+          {stage.id === 'assembly' && !showRaw && optLevel && optLevel !== 'O0' && o0AssemblyClean && (
+            <button
+              type="button"
+              onClick={() => setShowO0Ghost((v) => !v)}
+              aria-pressed={showO0Ghost}
+              className={`rounded-[10px] border px-3 py-1.5 font-mono text-xs transition-colors ${
+                showO0Ghost
+                  ? 'border-[#0F2B21] bg-[#0F2B21] text-[#CDF25A]'
+                  : 'border-[#CFCABA] bg-[#F7F4EA] text-[#111A14] hover:bg-[#F1EDE0]'
+              }`}
+            >
+              {showO0Ghost ? 'Hide -O0 overlay' : 'Compare -O0'}
+            </button>
           )}
 
           {stage.id === 'disassembly' && showObjectTech && !showRaw && (
@@ -423,6 +458,57 @@ export function StageOutputTile({
       {!loading &&
         stage.id === 'assembly' &&
         !showRaw &&
+        showO0Ghost &&
+        optLevel !== 'O0' &&
+        o0AssemblyClean &&
+        !errorText && (
+          <div className="grid grid-cols-1 divide-y divide-[#CFCABA] border-b hairline-cream bg-[#F1EDE0]/45 md:grid-cols-2 md:divide-x md:divide-y-0">
+            <div className="p-4">
+              <div className="mb-2 flex items-center justify-between">
+                <span className="mono-label text-[#55635A]">Without optimization (-O0)</span>
+                <span className="font-mono text-[11px] text-[#9E3F27]">red = removed</span>
+              </div>
+              <pre className="whitespace-pre-wrap font-mono text-[12px] leading-relaxed">
+                {o0AssemblyClean.split('\n').map((line, i) => {
+                  const activeSet = new Set(lines.map((l) => l.trim()));
+                  const removed = line.trim() && !line.trim().endsWith(':') && !activeSet.has(line.trim());
+                  return (
+                    <div
+                      key={i}
+                      className={removed ? 'bg-[#F3DFD9] px-2 text-[#111A14]' : 'px-2 text-[#55635A]'}
+                    >
+                      {removed ? `- ${line}` : `  ${line}`}
+                    </div>
+                  );
+                })}
+              </pre>
+            </div>
+            <div className="p-4">
+              <div className="mb-2 flex items-center justify-between">
+                <span className="mono-label text-[#111A14]">Current (-{optLevel})</span>
+                <span className="font-mono text-[11px] text-[#0F2B21]">green = kept / new</span>
+              </div>
+              <pre className="whitespace-pre-wrap font-mono text-[12px] leading-relaxed">
+                {lines.map((line, i) => {
+                  const o0Set = new Set(o0AssemblyClean.split('\n').map((l) => l.trim()));
+                  const added = line.trim() && !line.trim().endsWith(':') && !o0Set.has(line.trim());
+                  return (
+                    <div
+                      key={i}
+                      className={added ? 'bg-[#E4EBD6] px-2 text-[#111A14]' : 'px-2 text-[#111A14]'}
+                    >
+                      {added ? `+ ${line}` : `  ${line}`}
+                    </div>
+                  );
+                })}
+              </pre>
+            </div>
+          </div>
+        )}
+
+      {!loading &&
+        stage.id === 'assembly' &&
+        !showRaw &&
         asmViewMode === 'mapped' &&
         !errorText &&
         asmGroups.length > 0 && (
@@ -430,6 +516,7 @@ export function StageOutputTile({
             sourceLines={sourceLines}
             groups={asmGroups}
             highlightedLine={highlightedLine}
+            highlightedLines={highlightedLines}
             onHoverSourceLine={onHoverSourceLine}
           />
         )}

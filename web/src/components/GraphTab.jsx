@@ -1,5 +1,6 @@
 import { TOKENS, getLineIdentity } from '../styles/tokens';
 import { useEffect, useMemo, useState } from 'react';
+import { motion } from 'framer-motion';
 import { compileSource } from '../lib/api';
 import { cleanGimpleLine, countLoopsInCfg } from '../lib/analysis';
 import { parseDotCfg } from '../lib/dotParser';
@@ -122,7 +123,7 @@ function FlowMapSvg({
 
       {(() => {
         const nodeById = new Map(graph.nodes.map((n) => [n.id, n]));
-        return graph.edges.map((edge) => {
+        return graph.edges.map((edge, edgeIdx) => {
           const isHighlighted =
             selectedBlockKey === `${layerTag}::${edge.source}` ||
             selectedBlockKey === `${layerTag}::${edge.target}`;
@@ -172,13 +173,19 @@ function FlowMapSvg({
 
           return (
             <g key={edge.id}>
-              <path
+              <motion.path
                 d={d}
                 fill="none"
                 stroke={isHighlighted || edge.isBackEdge ? '#CDF25A' : '#F1EDE0'}
                 strokeWidth={isHighlighted ? 2.5 : edge.isBackEdge ? 2 : 1.5}
-                strokeOpacity={isHighlighted ? 1 : 0.78}
                 strokeDasharray={edge.isBackEdge ? '6 4' : undefined}
+                initial={{ pathLength: edge.isBackEdge ? 1 : 0, opacity: 0 }}
+                animate={{ pathLength: 1, opacity: isHighlighted || edge.isBackEdge ? 1 : 0.78 }}
+                transition={{
+                  delay: edgeIdx * 0.02,
+                  duration: TOKENS.motion.slow,
+                  ease: TOKENS.motion.ease
+                }}
                 markerEnd={
                   isHighlighted || edge.isBackEdge
                     ? `url(#flow-arrow-lime-${markerSuffix})`
@@ -215,7 +222,7 @@ function FlowMapSvg({
         });
       })()}
 
-      {graph.nodes.map((node) => {
+      {graph.nodes.map((node, nodeIdx) => {
         const key = `${layerTag}::${node.id}`;
         const isSelected = selectedBlockKey === key;
         const isDotHere = travelDotPos?.id === node.id;
@@ -223,8 +230,15 @@ function FlowMapSvg({
         const subText = node.friendlySubtitle || node.plainTitle;
 
         return (
-          <g
+          <motion.g
             key={key}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            transition={{
+              delay: nodeIdx * 0.03,
+              duration: TOKENS.motion.medium,
+              ease: TOKENS.motion.ease
+            }}
             transform={`translate(${node.x - node.width / 2}, ${node.y - node.height / 2})`}
             style={{ cursor: 'pointer' }}
             onClick={(e) => {
@@ -278,7 +292,7 @@ function FlowMapSvg({
             >
               {subText}
             </text>
-          </g>
+          </motion.g>
         );
       })}
 
@@ -291,7 +305,10 @@ function FlowMapSvg({
           fill="#CDF25A"
           stroke="#0F2B21"
           strokeWidth={2}
-          style={{ transition: 'cx 0.45s ease-out, cy 0.45s ease-out' }}
+          style={{
+            transition:
+              'cx 360ms cubic-bezier(0.2, 0.8, 0.2, 1), cy 360ms cubic-bezier(0.2, 0.8, 0.2, 1)'
+          }}
         />
       )}
       </g>

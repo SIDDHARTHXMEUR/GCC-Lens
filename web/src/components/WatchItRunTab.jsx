@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { runCInterpreter } from '../lib/cInterpreter';
-import { getLineIdentity } from '../styles/tokens';
+import { getLineIdentity, TOKENS } from '../styles/tokens';
 
 function ArrayBarsVisualizer({ name, values, barIds, comparedIndices, swappedIndices }) {
   const maxAbs = Math.max(1, ...values.map((v) => Math.abs(v)));
@@ -28,7 +28,7 @@ function ArrayBarsVisualizer({ name, values, barIds, comparedIndices, swappedInd
             <motion.div
               key={stableKey}
               layout
-              transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+              transition={{ duration: TOKENS.motion.medium, ease: TOKENS.motion.ease }}
               className="flex h-full flex-1 flex-col items-center justify-end gap-1"
             >
               <span className="font-mono text-label font-medium text-[#111A14]">
@@ -488,12 +488,12 @@ export function WatchItRunTab({ code, onUpdateCode }) {
                   return (
                     <motion.div
                       key={`${name}-${val}`}
-                      initial={changed ? { scale: 0.96 } : false}
-                      animate={{ scale: 1 }}
-                      transition={{ duration: 0.2 }}
-                      className={`rounded-[10px] border p-3 ${
+                      initial={changed ? { opacity: 0.8 } : false}
+                      animate={{ opacity: 1 }}
+                      transition={{ duration: TOKENS.motion.fast, ease: TOKENS.motion.ease }}
+                      className={`rounded-[10px] border p-3 transition-colors ${
                         changed
-                          ? 'border-[#0F2B21] bg-[#CDF25A]'
+                          ? 'border-[#0F2B21] bg-[#CDF25A] ring-2 ring-[#CDF25A]'
                           : 'border-[#CFCABA] bg-[#F1EDE0]'
                       }`}
                     >

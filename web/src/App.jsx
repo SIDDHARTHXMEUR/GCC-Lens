@@ -55,9 +55,9 @@ const LOWER_TABS = [
 ];
 
 const tileTransition = (index = 0) => ({
-  duration: 0.28,
+  duration: 0.24,
   delay: index * 0.04,
-  ease: [0.22, 1, 0.36, 1]
+  ease: [0.2, 0.8, 0.2, 1]
 });
 
 export default function App() {
@@ -633,7 +633,7 @@ export default function App() {
                   initial={{ opacity: 0, y: 6 }}
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, y: -4 }}
-                  transition={{ duration: 0.18, ease: 'easeOut' }}
+                  transition={{ duration: 0.16, ease: [0.2, 0.8, 0.2, 1] }}
                 >
                   {activeTab === 'watch' && (
                     <WatchItRunTab

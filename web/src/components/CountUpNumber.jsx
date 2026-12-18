@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 
-export function CountUpNumber({ value, duration = 320 }) {
+export function CountUpNumber({ value, duration = 360 }) {
   const [display, setDisplay] = useState(value ?? 0);
   const prevRef = useRef(value ?? 0);
 

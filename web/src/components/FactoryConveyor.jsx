@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import { STAGES } from '../data/stages';
+import { TOKENS } from '../styles/tokens';
 
 export function FactoryConveyor({
   activeStageId,
@@ -52,7 +53,7 @@ export function FactoryConveyor({
                 {isCurrent && (
                   <motion.div
                     layoutId="factory-active"
-                    transition={{ duration: 0.24, ease: [0.2, 0.8, 0.2, 1] }}
+                    transition={{ duration: TOKENS.motion.medium, ease: TOKENS.motion.ease }}
                     className="absolute inset-0 border-t-2 border-t-[#CDF25A] bg-[#0F2B21]"
                   />
                 )}
@@ -90,11 +91,16 @@ export function FactoryConveyor({
                     ({station.num})
                   </span>
                   <div className="flex items-center gap-1.5">
-                    {hasFreshOutput && !isCurrent && (
+                    {hasFreshOutput && !compiling && (
                       <span
-                        title="Fresh compiler output ready"
-                        className="h-1.5 w-1.5 rounded-full bg-[#C9573B]"
-                      />
+                        title="Stage complete"
+                        aria-hidden="true"
+                        className={`font-mono text-label ${
+                          isCurrent ? 'text-[#CDF25A]' : 'text-[#4A5A50]'
+                        }`}
+                      >
+                        ✓
+                      </span>
                     )}
                     {isCurrent && (
                       <span className="h-2 w-2 rounded-full bg-[#CDF25A]" />

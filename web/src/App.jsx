@@ -1,7 +1,7 @@
 import { Component, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, MotionConfig, motion } from 'framer-motion';
 import { EXAMPLES } from './data/examples';
-import { OPT_LEVELS, STAGES } from './data/stages';
+import { STAGES } from './data/stages';
 import { compileSource, fetchHealth, parseGccErrorLocation } from './lib/api';
 import { decodeShareHash, encodeShareHash } from './lib/shareLink';
 import { CodeEditorTile } from './components/CodeEditorTile';
@@ -11,8 +11,7 @@ import { GraphTab } from './components/GraphTab';
 import { PassesTab } from './components/PassesTab';
 import { WatchItRunTab } from './components/WatchItRunTab';
 import { FactoryConveyor } from './components/FactoryConveyor';
-import { SpeedBars } from './components/SpeedBars';
-import { CountUpNumber } from './components/CountUpNumber';
+import { OptimizationBar } from './components/OptimizationBar';
 import { GlossaryModal, ShortcutsModal } from './components/JargonText';
 import { TourPanel } from './components/TourPanel';
 import { DebugPanel } from './components/DebugPanel';
@@ -58,13 +57,6 @@ const tileTransition = (index = 0) => ({
   ease: [0.22, 1, 0.36, 1]
 });
 
-function formatDelta(current, baseline, unit = '') {
-  if (!Number.isFinite(current) || !Number.isFinite(baseline)) return null;
-  const diff = current - baseline;
-  if (diff === 0) return `0${unit} vs -O0`;
-  return `${diff > 0 ? '+' : ''}${diff}${unit} vs -O0`;
-}
-
 export default function App() {
   const [selectedExampleId, setSelectedExampleId] = useState(EXAMPLES[0].id);
   const [code, setCode] = useState(EXAMPLES[0].code);
@@ -76,7 +68,6 @@ export default function App() {
   const [flowHighlightLines, setFlowHighlightLines] = useState([]);
   const [glossaryOpen, setGlossaryOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
-  const [sizeInfoOpen, setSizeInfoOpen] = useState(false);
   const [shareCopied, setShareCopied] = useState(false);
   const [lastRequestMeta, setLastRequestMeta] = useState(null);
   const [recentTimings, setRecentTimings] = useState([]);
@@ -410,23 +401,10 @@ export default function App() {
     }
   }, [hasStatsForScope, statsState, compileResult, compiling, optLevel, summaryState, currentScopeKey]);
 
-  const asmCount = hasStatsForScope ? statsState.stats.asmInstructions ?? 0 : 0;
   const textBytes = hasStatsForScope
     ? statsState.stats.textBytes ?? statsState.stats.objectBytes ?? 0
     : 0;
   const hasO0ForScope = o0Baseline.scopeKey === currentScopeKey && Boolean(o0Baseline.stats);
-  const asmDelta =
-    hasStatsForScope && hasO0ForScope && shownOpt !== 'O0'
-      ? formatDelta(asmCount, o0Baseline.stats.asmInstructions)
-      : null;
-  const bytesDelta =
-    hasStatsForScope && hasO0ForScope && shownOpt !== 'O0'
-      ? formatDelta(
-          textBytes,
-          o0Baseline.stats.textBytes ?? o0Baseline.stats.objectBytes,
-          '\u00A0B'
-        )
-      : null;
 
   const isOldGcc = health && health.gccMajor > 0 && health.gccMajor < 11;
 
@@ -488,155 +466,23 @@ export default function App() {
             </nav>
           </motion.header>
 
-          {/* 2. SLIM STICKY BAR (~56px tall desktop, compact 2-row on phone): Opt Chips + Stat Chips + Compile */}
-          <div className="sticky top-2 z-30 tile-cream relative flex min-h-[56px] flex-col justify-between gap-2.5 px-4 py-2 lg:flex-row lg:items-center">
-            {compiling && (
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-x-3 bottom-0 h-[2px] overflow-hidden rounded-full"
-              >
-                <motion.div
-                  initial={{ x: '-45%' }}
-                  animate={{ x: '145%' }}
-                  transition={{ repeat: Infinity, duration: 1.15, ease: 'easeInOut' }}
-                  className="h-full w-1/3 bg-[#CDF25A]"
-                />
-              </div>
-            )}
-            <div className="flex flex-wrap items-center gap-3">
-              <span className="mono-label text-[#55635A] hidden sm:inline">Optimize</span>
-              <div
-                role="radiogroup"
-                aria-label="GCC optimization level"
-                className="inline-flex items-center gap-1 rounded-[10px] border hairline-cream bg-[#F1EDE0] p-0.5"
-              >
-                {OPT_LEVELS.map((opt) => {
-                  const selected = opt.id === optLevel;
-                  return (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      role="radio"
-                      aria-checked={selected}
-                      onClick={() => setOptLevel(opt.id)}
-                      className="relative rounded-[8px] px-3 py-1 font-mono text-label font-medium transition-colors"
-                    >
-                      {selected && (
-                        <motion.span
-                          layoutId="opt-pill"
-                          transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-                          className="absolute inset-0 rounded-[8px] bg-[#CDF25A]"
-                        />
-                      )}
-                      <span
-                        className={`relative z-10 ${
-                          selected ? 'text-[#111A14]' : 'text-[#55635A] hover:text-[#111A14]'
-                        }`}
-                      >
-                        -{opt.label}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-              <span className="font-sans text-label text-[#55635A] hidden xl:inline">
-                {OPT_LEVELS.find((o) => o.id === optLevel)?.summary}
-              </span>
-            </div>
-
-            <div className="relative flex flex-wrap items-center gap-2">
-              {!hasStatsForScope ? (
-                <span className="tag-chip border hairline-cream bg-[#F1EDE0] text-[#55635A]">
-                  {compiling ? 'Updating...' : 'Ready'}
-                </span>
-              ) : (
-                <div
-                  className={`flex flex-wrap items-center gap-2 transition-opacity ${
-                    compiling || statsAreFromPrevOpt ? 'opacity-60' : 'opacity-100'
-                  }`}
-                >
-                  <span className="rounded-[8px] bg-[#0F2B21] px-3 py-1 font-mono text-label text-[#F1EDE0]">
-                    <strong className="font-semibold text-[#CDF25A]">
-                      <CountUpNumber value={asmCount} />
-                    </strong>{' '}
-                    instructions
-                    {asmDelta ? (
-                      <span className="ml-1.5 text-label text-[#F1EDE0]/75">({asmDelta})</span>
-                    ) : null}
-                  </span>
-
-                  <span className="rounded-[8px] bg-[#0F2B21] px-3 py-1 font-mono text-label text-[#F1EDE0]">
-                    <strong className="font-semibold text-[#CDF25A]">
-                      <CountUpNumber value={textBytes} />
-                    </strong>{' '}
-                    B
-                    {bytesDelta ? (
-                      <span className="ml-1.5 text-label text-[#F1EDE0]/75">({bytesDelta})</span>
-                    ) : null}
-                  </span>
-
-                  <span className="font-mono text-label text-[#55635A]">
-                    {statsAreFromPrevOpt
-                      ? `at -${shownOpt} (updating to -${optLevel}...)`
-                      : compiling
-                        ? `updating -${optLevel}...`
-                        : `at -${shownOpt}`}
-                  </span>
-                </div>
-              )}
-
-              <div
-                className="relative"
-                onMouseEnter={() => setSizeInfoOpen(true)}
-                onMouseLeave={() => setSizeInfoOpen(false)}
-              >
-                <button
-                  type="button"
-                  aria-label="Program size info"
-                  onClick={() => setSizeInfoOpen((v) => !v)}
-                  onFocus={() => setSizeInfoOpen(true)}
-                  onBlur={() => setSizeInfoOpen(false)}
-                  className="flex h-6 w-6 items-center justify-center rounded-full border hairline-cream bg-[#F1EDE0] font-mono text-label text-[#55635A] hover:text-[#111A14]"
-                >
-                  i
-                </button>
-                {sizeInfoOpen && (
-                  <div
-                    role="tooltip"
-                    className="absolute right-0 top-full z-40 mt-2 w-64 rounded-[10px] border border-[#CFCABA] bg-[#0F2B21] p-3 font-sans text-label leading-relaxed text-[#F1EDE0]"
-                  >
-                    Debug info is excluded so the numbers show only your program.
-                  </div>
-                )}
-              </div>
-
-              {scrolledAway && (
-                <button
-                  type="button"
-                  onClick={() => scrollToResults({ highlight: true })}
-                  className="min-h-[38px] rounded-[10px] border border-[#0F2B21] bg-[#DDE3D0] px-3 py-1.5 font-mono text-label font-medium text-[#0F2B21] hover:bg-[#CDF25A]"
-                >
-                  Jump to results
-                </button>
-              )}
-
-              <button
-                type="button"
-                onClick={handleCompileClick}
-                disabled={compiling}
-                aria-label="Compile code with GCC"
-                className="group inline-flex min-h-[40px] items-center gap-2 rounded-[10px] bg-[#0F2B21] px-4 py-1.5 font-sans text-small font-medium text-[#F1EDE0] transition-colors hover:bg-[#CDF25A] hover:text-[#111A14] disabled:opacity-60"
-              >
-                <span>{compiling ? 'Compiling...' : 'Compile'}</span>
-                <span
-                  aria-hidden="true"
-                  className="font-mono text-[#CDF25A] transition-colors group-hover:text-[#111A14]"
-                >
-                  -&gt;
-                </span>
-              </button>
-            </div>
-          </div>
+          {/* 2. ONE STICKY OPTIMIZATION BAR */}
+          <OptimizationBar
+            code={code}
+            lang={lang}
+            optLevel={optLevel}
+            compileResult={compileResult}
+            compiling={compiling}
+            hasStatsForScope={hasStatsForScope}
+            statsAreFromPrevOpt={statsAreFromPrevOpt}
+            shownOpt={shownOpt}
+            textBytes={textBytes}
+            scrolledAway={scrolledAway}
+            onSelectOpt={(id) => setOptLevel(id)}
+            onCompile={handleCompileClick}
+            onJumpToResults={() => scrollToResults({ highlight: true })}
+            onSummaryLoaded={(scopeKey, counts) => setSummaryState({ scopeKey, counts })}
+          />
 
           {/* Old GCC Warning Banner if < 11 */}
           {isOldGcc && (
@@ -766,16 +612,6 @@ export default function App() {
               />
             </motion.div>
           </AnimatePresence>
-
-          {/* COMPACT SPEED BARS */}
-          <SpeedBars
-            code={code}
-            lang={lang}
-            optLevel={optLevel}
-            compileResult={compileResult}
-            onSelectOpt={(id) => setOptLevel(id)}
-            onSummaryLoaded={(scopeKey, counts) => setSummaryState({ scopeKey, counts })}
-          />
 
           {/* 5. LOWER VISUAL EXPLAINER EDITORIAL TABS */}
           <div id="lower-explainers" className="border-b hairline-cream pt-2">

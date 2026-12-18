@@ -1,36 +1,44 @@
 # GCC Lens
 
-An interactive web observatory that opens the black box of the **GCC** compiler for students and developers who know nothing about compilers. Paste C or C++ code, pick an optimization level (`-O0` through `-Os`), and see every real step GCC takes to turn your code into a running program — explained in plain English with everyday analogies and flat, clearly labeled visuals.
+An interactive web observatory that opens the black box of the **GCC** compiler for students and beginners who have never heard of a compiler. Paste C or C++ code, pick an optimization level (`-O0` through `-Os`), and watch how GCC transforms your code into a running program using **real `gcc`, `g++`, and `objdump` output** paired with animated 2D visual explainers.
 
 ---
 
 ## Why GCC Lens?
 
-Most beginners treat `gcc` as magic: source code goes in, a program comes out. Understanding *how* a compiler turns a loop or helper function into CPU instructions — and *why* `-O3` makes programs shorter or faster — becomes clear when you can see each stage, line-by-line mappings, and side-by-side flowcharts built from **real `gcc`, `g++`, and `objdump` output**.
+Most beginners treat `gcc` as magic: source code goes in, a program comes out. GCC Lens shows *what is happening and why it matters* in plain English — from live step-by-step execution (`Watch it run`) and the 6-station `Factory` conveyor to `Speed Bars`, a 3-column Assembly translator, flat 2D `Flow map` roadmaps, and `What changed?` story cards.
 
 ---
 
 ## Features
 
-- **Beginner-First Explanations**:
-  - **"In simple words"** sage cards on every stage using an everyday recipe/kitchen analogy.
-  - **Dotted-underline jargon tooltips** (`compiler`, `CPU`, `register`, `instruction`, `optimization`, `loop`, `inline`, `assembly`, `binary`, `macro`) plus a header **Glossary** dialog.
-  - **Beginner / Detailed** toggle (Beginner by default) and **Take the 60-second tour** guided walkthrough tailored to your active code.
-- **Six Real Pipeline Stages**:
-  - **(01) Source** — Monaco editor (`C` / `C++` toggle, `Ctrl/Cmd+Enter` compile, inline GCC error line markers).
-  - **(02) Preprocess** — `gcc -E` output after `#include` and `#define` macros are resolved.
-  - **(03) GIMPLE** — GCC's simplified single-step internal form (`-fdump-tree-gimple`), trimmed of compiler noise by default with a **Show raw output** toggle.
-  - **(04) RTL** — Register Transfer Language (`-fdump-rtl-expand`), trimmed of verbose `(note ...)` blocks by default.
-  - **(05) Assembly** — **Code-to-Assembly line mapping** pairing each source line on the left with its matching CPU instructions on the right and plain-English instruction meanings (`mov`, `add`, `cmp`, `jmp`/`jle`, `call`, `ret`, etc.), plus a plain list and raw output toggle.
-  - **(06) Object** — Disassembled machine code from the compiled `.o` file (`objdump -d -C`).
+- **Beginner Mode (Default) vs Detailed Mode**:
+  - **Beginner mode** keeps plain-English explanations front and center, hides raw internal compiler noise and hex bytes, and surfaces the Factory conveyor, Speed Bars, and story cards.
+  - **Detailed mode** unlocks raw GCC dump toggles, machine hex bytes, and the full unfiltered pass list.
+  - **Jargon Tooltips & Glossary**: Technical words (`compiler`, `CPU`, `register`, `instruction`, `optimization`, `basic block`, `loop`, `constant`, `inline`, `assembly`, `binary`, `macro`) have dotted-underline definitions plus a header **Glossary** dialog.
+- **60-Second Guided Tour + 3-Question Quiz**:
+  - Warm, plain-English walkthrough tailored to your active code across all 6 stages, followed by a 3-question check with instant feedback.
+- **The Factory Conveyor**:
+  - Flat 6-station horizontal pipeline (`Your Recipe` -> `Tidy Up` -> `Tiny Steps` -> `Kitchen Boxes` -> `CPU Words` -> `1s and 0s`) with a live before/after card.
+- **Watch It Run (`Watch it run` tab)**:
+  - Safe bounded C-subset interpreter (`5,000`-step limit) running right in the browser with Play, Pause, Step, Back, Reset, speed slider, animated variable boxes, live call stack, and final return value.
+  - **The Race Panel**: compares `-O0` against the selected optimization level using real GCC instruction counts, plus a shortcut animation when optimization eliminates a loop or pre-computes the answer.
+- **Speed Bars**:
+  - Lazily compiles and caches all five optimization levels (`-O0`, `-O1`, `-O2`, `-O3`, `-Os`) to chart real CPU instruction counts side by side.
+- **Six Real Pipeline Stages (Next to the Editor)**:
+  - **(01) Source** — Monaco editor (`C` / `C++` toggle, `Ctrl/Cmd+Enter` compile, inline error markers).
+  - **(02) Preprocess** — `gcc -E` output after macros and includes are resolved.
+  - **(03) GIMPLE** — Cleaned three-address steps (`-fdump-tree-gimple`).
+  - **(04) RTL** — Cleaned Register Transfer Language (`-fdump-rtl-expand`).
+  - **(05) Assembly** — **Three-column translation** pairing each C line, a plain-English summary, and its CPU instructions + plain meanings.
+  - **(06) Object** — Beginner summary card showing `.text` program size (excluding debug info) and instruction count, plus clean `objdump -d -r -C` disassembly (with `Show machine bytes` toggle).
 - **Flow Map (`Flow map` tab)**:
-  - Flat 2D SVG flowchart laid out top-to-bottom with `dagre`, using plain labels (`START`, `CHECK`, `LOOP BODY`, `STEP`, `END`) and a summary of loop and decision counts.
-  - Shows `-O0` and the active optimization level side by side with a step-count comparison, plus click-to-inspect details (capped at 40 boxes for readability).
+  - Flat 2D SVG flowchart laid out with `dagre` (`START`, `CHECK`, `LOOP BODY`, `STEP`, `END`), animated road-traveler dot, `-O0` vs active optimization side-by-side comparison, loop/decision counts, and click-to-inspect box panel (capped at 40 boxes).
 - **What Changed? (`What changed?` tab)**:
-  - Rule-based plain-English summary at the top (instruction percent change, byte size change, loop removal, inlining, compile-time constant folding) above a soft-tinted side-by-side diff (defaults to Assembly at `-O0` vs `-O3`).
-- **The Optimizer Step by Step (`Optimizer step by step` tab)**:
-  - Horizontal stepper across GCC's `-fdump-tree-all` passes with plain names, one-line explanations, changed-line highlights, and a **Show only passes that changed something** filter.
-- **Seven Built-in Examples**: *Loop sum*, *Recursive factorial*, *Bubble sort*, *Matrix multiply*, *Inlining demo*, *Constant folding demo*, and *Hello with a typo* (demonstrates friendly error reporting).
+  - 3 big-number story cards (instruction reduction, loop removal, compile-time constant folding / inlining) above a collapsible soft-tinted diff.
+- **Optimizer Step by Step (`Optimizer step by step` tab)**:
+  - Groups GCC's GIMPLE passes into 5 friendly phases (`1 Read your code`, `2 Break it into tiny steps`, `3 Clean up and simplify`, `4 Speed tricks (loops, inlining)`, `5 Turn it into CPU instructions`), hides internal compiler plumbing in Beginner mode, deduplicates lines, renames internal `<D.*>` labels cleanly, and filters to passes that changed code (`Show everything` toggle available).
+- **Seven Built-in Examples**: *Loop sum*, *Recursive factorial*, *Bubble sort*, *Matrix multiply*, *Inlining demo*, *Constant folding demo*, and *Hello with a typo*.
 
 ---
 
@@ -40,17 +48,12 @@ Most beginners treat `gcc` as magic: source code goes in, a program comes out. U
 +-----------------------------------+        POST /api/compile         +--------------------------------------+
 |  web/ (React + Vite + Tailwind)   |  ----------------------------->  |  api/ (Node.js + Express)            |
 |                                   |    { code, lang, optLevel }      |                                      |
-|  - Monaco Editor & 60s Tour       |                                  |  - GCC_BIN_DIR toolchain resolution  |
-|  - Code <-> Assembly Line Mapping |  <-----------------------------  |  - SHA-256 LRU Cache (100 entries)   |
-|  - Flat 2D SVG Flow Map (dagre)   |    JSON: clean & raw stages,     |  - Unique os.tmpdir() sandbox        |
-|  - What Changed? & Pass Stepper   |          asmLineGroups, passes,  |  - Parallel gcc/g++ & objdump calls  |
+|  - Watch It Run C Interpreter     |                                  |  - GCC_BIN_DIR toolchain resolution  |
+|  - Factory, Speed Bars, 3-Col Asm |  <-----------------------------  |  - .text size without -g debug info  |
+|  - Flat 2D Flow Map (dagre SVG)   |    JSON: clean & raw stages,     |  - SHA-256 LRU Cache (100 entries)   |
+|  - Story Cards & 5-Phase Stepper  |          asmLineGroups, passes,  |  - Unique os.tmpdir() sandbox        |
 +-----------------------------------+          cfg, stats, errors      +--------------------------------------+
 ```
-
-### Tech Stack
-
-- **Frontend (`web/`)**: React 18, Vite 6, Tailwind CSS, `@monaco-editor/react`, `framer-motion`, `dagre`, `react-diff-viewer-continued`, and self-hosted `@fontsource` fonts (`Newsreader`, `Inter Tight`, `IBM Plex Mono`).
-- **Backend (`api/`)**: Node.js (ESM), Express, `cors`, `express-rate-limit`, invoking native `gcc`, `g++`, and `objdump`.
 
 ---
 
@@ -63,38 +66,22 @@ Most beginners treat `gcc` as magic: source code goes in, a program comes out. U
   - **Windows (recommended: MSYS2 UCRT64)**:
     1. Install MSYS2 (`winget install --id MSYS2.MSYS2 -e`)
     2. In MSYS2 bash: `pacman -Syu --noconfirm` then `pacman -S --noconfirm --needed mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-binutils`
-    3. Put `C:\msys64\ucrt64\bin` at the front of your `PATH` and/or set `GCC_BIN_DIR=C:\msys64\ucrt64\bin` in `api/.env`.
+    3. Prepend `C:\msys64\ucrt64\bin` to your `PATH` and set `GCC_BIN_DIR=C:\msys64\ucrt64\bin` in `api/.env`.
   - **Linux (Debian/Ubuntu)**: `sudo apt-get update && sudo apt-get install -y gcc g++ binutils`
 
-### Configuration (`api/.env`)
-
-Copy `api/.env.example` to `api/.env`:
-
-```env
-PORT=8080
-ALLOWED_ORIGIN=http://localhost:5173
-GCC_BIN_DIR=C:\msys64\ucrt64\bin
-```
-
-`GCC_BIN_DIR` is optional on Linux if `gcc`, `g++`, and `objdump` are already on `PATH`. When set, the API always invokes the compiler binaries and passes `GCC_BIN_DIR` in child `PATH` so Windows terminals with an older `PATH` still pick up the modern toolchain. `GET /health` reports `gccVersion` and `gccMajor`, and the UI displays the active GCC version in the footer (warning if `< 11`).
-
-### Install & Run
+### Install, Run, and Test
 
 ```bash
 npm --prefix api install
 npm --prefix web install
+
+# Start both API (http://localhost:8080) and Web (http://localhost:5173)
 npm run dev
-```
 
-Open **http://localhost:5173** in your browser (API runs on **http://localhost:8080**).
-
-### Run Tests & Build
-
-```bash
-# Runs api/test-compile.js (all 7 examples at O0/O3) + api/test/compile.test.js
+# Backend tests across all 7 examples and all 5 opt levels (O0, O1, O2, O3, Os)
 npm run test:api
 
-# Frontend DOT Flow map, pass description, and instruction glossary unit tests
+# Frontend Flow map, passes, glossary, and C interpreter unit tests
 node web/test/dotParser.test.mjs
 
 # Production frontend bundle
@@ -105,25 +92,16 @@ npm run build
 
 ## Safety Measures (`api/`)
 
-- Compiles inside a unique `os.tmpdir()` directory per uncached request, always removed in a `finally` block.
-- Spawns `gcc`, `g++`, and `objdump` using `child_process.spawn` argument arrays (no shell interpolation).
-- Enforces a **10-second timeout** (`SIGKILL`), **50 KB** source limit, and **60 req/min** per-IP rate limiting.
-- Rejects `#include`, `#include_next`, and `#import` directives containing absolute paths or `..` segments.
-- Strips temporary directory paths from compiler stderr and dump outputs.
-- Production `api/Dockerfile` runs as non-root `appuser` on `node:20-bookworm-slim`.
-
----
-
-## Deployment
-
-See [DEPLOY.md](./DEPLOY.md) for instructions on deploying `api/` (Render/Railway Docker) and `web/` (Vercel).
+- Unique `os.tmpdir()` directory per uncached compile, deleted in `finally`.
+- `child_process.spawn` with argument arrays only (no shell interpolation).
+- 10-second `SIGKILL` timeout, 50 KB source cap, 60 req/min IP rate limit, blocked absolute/`..` `#include` paths, sanitized error paths, and non-root `appuser` in `api/Dockerfile`.
 
 ---
 
 ## Limitations
 
-- **Single-file translation units**: Compiles a single C/C++ file (`-c`) with standard headers only; multi-file linking and external libraries are not supported.
-- **Flow map cap**: Functions with more than 40 basic blocks display a message instead of drawing the flowchart so labels remain readable.
-- **Cold starts on free hosting**: Render/Railway free tiers may sleep when idle (`"Waking the compiler..."` indicator + single auto-retry built in).
+- **Watch it run C subset**: Supports `int` variables, arithmetic/logic, `if/else`, `for`/`while`, functions, recursion, and 1D/2D fixed `int` arrays (up to 5,000 steps). Programs using unsupported features (such as `printf` or pointers) show a friendly message while all GCC tabs continue working.
+- **Single-file translation units**: Compiles a single C/C++ file (`-c`) with standard headers only.
+- **Flow map cap**: Functions with more than 40 basic blocks display a message instead of drawing the flowchart.
 
 Built with real GCC.

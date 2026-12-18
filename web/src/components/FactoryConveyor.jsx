@@ -1,0 +1,167 @@
+import { useMemo } from 'react';
+import { motion } from 'framer-motion';
+
+const STATIONS = [
+  { id: 'source', plain: 'Your Recipe', tech: 'Source' },
+  { id: 'preprocessed', plain: 'Tidy Up', tech: 'Preprocess' },
+  { id: 'gimple', plain: 'Tiny Steps', tech: 'GIMPLE' },
+  { id: 'rtl', plain: 'Kitchen Boxes', tech: 'RTL' },
+  { id: 'assembly', plain: 'CPU Words', tech: 'Assembly' },
+  { id: 'disassembly', plain: '1s and 0s', tech: 'Object' }
+];
+
+function firstMeaningfulLine(text) {
+  if (!text) return '';
+  const lines = text
+    .split('\n')
+    .map((l) => l.trim())
+    .filter((l) => l && !l.startsWith('# 1') && !l.startsWith(';;') && l !== '{' && l !== '}');
+  return lines[0] || '';
+}
+
+function buildSnippetForStation(stationId, code, compileResult) {
+  const srcFirst = firstMeaningfulLine(code) || 'int main() ...';
+  if (stationId === 'source') {
+    return { before: 'Human code', after: srcFirst.slice(0, 46) };
+  }
+  if (!compileResult?.ok) {
+    return { before: srcFirst.slice(0, 32), after: 'Waiting for GCC...' };
+  }
+  switch (stationId) {
+    case 'preprocessed': {
+      const hasDefine = /#\s*define\b/.test(code);
+      return {
+        before: hasDefine ? '#define macro' : 'Clean # lines',
+        after: hasDefine ? 'Replaced nicknames with values' : (firstMeaningfulLine(compileResult.preprocessed) || 'Ready for GCC').slice(0, 44)
+      };
+    }
+    case 'gimple': {
+      const line = firstMeaningfulLine(compileResult.gimpleClean || compileResult.gimple);
+      return { before: 'Nested math', after: (line || 'One tiny step per line').slice(0, 44) };
+    }
+    case 'rtl': {
+      const line = firstMeaningfulLine(compileResult.rtlClean || compileResult.rtl);
+      return { before: 'Abstract vars', after: (line || 'Assigned to CPU registers').slice(0, 44) };
+    }
+    case 'assembly': {
+      const line = firstMeaningfulLine(compileResult.assemblyClean || compileResult.assembly);
+      return {
+        before: 'Register plan',
+        after: `${compileResult.stats?.asmInstructions ?? 0} instructions (${(line || 'mov ...').slice(0, 26)})`
+      };
+    }
+    case 'disassembly': {
+      return {
+        before: 'Text words',
+        after: `${compileResult.stats?.textBytes ?? compileResult.stats?.objectBytes ?? 0} bytes of machine code`
+      };
+    }
+    default:
+      return { before: '', after: '' };
+  }
+}
+
+export function FactoryConveyor({
+  activeStageId,
+  onSelectStage,
+  code,
+  compileResult
+}) {
+  const activeIdx = Math.max(
+    0,
+    STATIONS.findIndex((s) => s.id === activeStageId)
+  );
+
+  const snippet = useMemo(
+    () => buildSnippetForStation(STATIONS[activeIdx].id, code, compileResult),
+    [activeIdx, code, compileResult]
+  );
+
+  return (
+    <section
+      aria-label="Compiler factory conveyor"
+      className="tile-cream px-6 py-5"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="mono-label text-[#55635A]">
+          (The Factory) Watch how your code transforms at each station
+        </span>
+        <span className="font-mono text-xs text-[#55635A]">
+          Station {activeIdx + 1} of 6: {STATIONS[activeIdx].plain}
+        </span>
+      </div>
+
+      {/* 6 horizontal stations */}
+      <div className="relative mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6">
+        {STATIONS.map((station, idx) => {
+          const isCurrent = idx === activeIdx;
+          const passed = idx <= activeIdx;
+          return (
+            <button
+              key={station.id}
+              type="button"
+              onClick={() => onSelectStage(station.id)}
+              aria-current={isCurrent ? 'step' : undefined}
+              className={`relative flex flex-col justify-between rounded-[10px] border p-3 text-left transition-colors ${
+                isCurrent
+                  ? 'border-[#0F2B21] bg-[#0F2B21] text-[#F1EDE0]'
+                  : passed
+                    ? 'border-[#C5CCB6] bg-[#DDE3D0]/70 text-[#111A14] hover:bg-[#DDE3D0]'
+                    : 'border-[#CFCABA] bg-[#F1EDE0]/70 text-[#55635A] hover:bg-[#F1EDE0]'
+              }`}
+            >
+              <div className="flex items-center justify-between">
+                <span
+                  className={`font-mono text-xs ${
+                    isCurrent ? 'text-[#CDF25A]' : 'text-[#55635A]'
+                  }`}
+                >
+                  0{idx + 1}
+                </span>
+                {isCurrent && (
+                  <motion.span
+                    layoutId="factory-dot"
+                    transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+                    className="h-2 w-2 rounded-full bg-[#CDF25A]"
+                  />
+                )}
+              </div>
+              <div className="mt-2 font-serif text-lg leading-tight">
+                {station.plain}
+              </div>
+              <div
+                className={`mt-0.5 font-mono text-[11px] ${
+                  isCurrent ? 'text-[#F1EDE0]/70' : 'text-[#55635A]'
+                }`}
+              >
+                {station.tech}
+              </div>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Moving Code Card transformation preview */}
+      <motion.div
+        key={STATIONS[activeIdx].id}
+        initial={{ opacity: 0.5, y: 4 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.22, ease: 'easeOut' }}
+        className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-[10px] border hairline-sage bg-[#DDE3D0]/75 px-4 py-2.5"
+      >
+        <div className="flex flex-wrap items-center gap-2 font-mono text-xs text-[#111A14]">
+          <span className="text-[#55635A]">In:</span>
+          <span className="rounded bg-[#F7F4EA] px-2 py-0.5">{snippet.before}</span>
+          <span aria-hidden="true" className="text-[#55635A]">-&gt;</span>
+          <span className="text-[#55635A]">Out:</span>
+          <span className="rounded bg-[#0F2B21] px-2.5 py-0.5 text-[#CDF25A]">
+            {snippet.after}
+          </span>
+        </div>
+        <span className="font-sans text-xs text-[#55635A]">
+          Click any station to inspect its output below
+        </span>
+      </motion.div>
+    </section>
+  );
+}

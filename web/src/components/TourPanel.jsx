@@ -1,35 +1,68 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { STAGES } from '../data/stages';
 import { JargonText } from './JargonText';
 
-function buildTourStory(stageId, code, compileResult) {
-  const lines = (code || '').split('\n').filter((l) => l.trim().length > 0);
-  const firstCodeLine = lines.find((l) => !l.trim().startsWith('#'))?.trim() || lines[0] || '';
-  const hasLoop = /\b(for|while)\b/.test(code || '');
+const QUIZ_QUESTIONS = [
+  {
+    prompt: 'What does a compiler like GCC do?',
+    options: [
+      'Translate your code into instructions the CPU understands',
+      'Run your code on the internet',
+      'Automatically delete logic bugs from your homework'
+    ],
+    correctIdx: 0,
+    explanation: 'GCC translates human-friendly C or C++ code step by step into CPU instructions.'
+  },
+  {
+    prompt: 'Why does GCC rewrite code into tiny single steps (GIMPLE) first?',
+    options: [
+      'To make the file bigger on purpose',
+      'So it can spot shortcuts, constants, and unused work easily',
+      'Because C does not allow loops'
+    ],
+    correctIdx: 1,
+    explanation: 'Breaking code into tiny steps makes it easy for optimization passes to simplify math and loops.'
+  },
+  {
+    prompt: 'What happens when you pick -O3 instead of -O0?',
+    options: [
+      'GCC turns off error checking',
+      'GCC takes clever shortcuts (like solving loops ahead of time) so the CPU does less work',
+      'The code runs in reverse order'
+    ],
+    correctIdx: 1,
+    explanation: 'Higher optimization levels spend a moment finding shortcuts so the finished program runs faster.'
+  }
+];
+
+function buildFriendlyStory(stageId, code, lang, compileResult) {
+  const nonEmptyLines = (code || '').split('\n').filter((l) => l.trim().length > 0);
+  const langLabel = lang === 'cpp' ? 'C++' : 'C';
   const hasMacro = /^\s*#\s*define\b/m.test(code || '');
   const hasInclude = /^\s*#\s*include\b/m.test(code || '');
   const instrCount = compileResult?.ok ? compileResult.stats?.asmInstructions : null;
+  const textBytes = compileResult?.ok ? compileResult.stats?.textBytes : null;
 
   switch (stageId) {
     case 'source':
-      return `You wrote ${lines.length} non-empty lines of code starting with "${firstCodeLine}". Computers cannot read C or C++ directly, so GCC has to translate this recipe step by step.`;
+      return `This is the recipe you wrote: ${nonEmptyLines.length} lines of ${langLabel}. Your computer can't read it yet.`;
     case 'preprocessed':
       if (hasMacro || hasInclude) {
-        return 'First, GCC cleans up every # line in your code—pasting in any header files and replacing #define nicknames with their real numbers.';
+        return 'First, GCC tidies your recipe—copying in any #include files and swapping #define nicknames for their real values.';
       }
-      return 'First, GCC checks for # lines (like #include or #define). Your code has none right now, so it passes through ready for the next step.';
+      return 'First, GCC checks for any # lines at the top of your code. Yours are all tidy, so it moves straight ahead.';
     case 'gimple':
-      return hasLoop
-        ? 'Next, GCC rewrites your loops and expressions into tiny, single-operation lines (GIMPLE) so it can spot patterns and shortcuts.'
-        : 'Next, GCC breaks your expressions into tiny one-step statements (GIMPLE) so it can inspect every calculation clearly.';
+      return 'Next, GCC breaks any tricky lines down into tiny single steps, one small calculation per line, so it can think clearly.';
     case 'rtl':
-      return 'Now GCC leaves abstract variables behind and plans the steps around the CPU’s tiny internal storage boxes called registers.';
+      return 'Now GCC gets the steps ready for the real kitchen: assigning values to the CPU’s tiny fast storage boxes called registers.';
     case 'assembly':
       return instrCount
-        ? `Here are the ${instrCount} real CPU instructions written in human-readable text—each line on the left maps to instructions on the right.`
-        : 'Here are the exact CPU instructions written in readable text, ready to turn into machine numbers.';
+        ? `Here are the ${instrCount} actual instructions your processor understands, written out as text.`
+        : 'Here are the exact instructions your processor understands, written out as text.';
     case 'disassembly':
-      return 'Finally, GCC encodes those instructions into raw 1s and 0s (shown as hex bytes) inside an object file. That is how your code becomes a program.';
+      return textBytes
+        ? `Finally, GCC packs those instructions into ${textBytes} bytes of 1s and 0s inside a binary file. That is how your code becomes a program.`
+        : 'Finally, GCC packs those instructions into 1s and 0s. That is how your code becomes a program.';
     default:
       return '';
   }
@@ -37,29 +70,132 @@ function buildTourStory(stageId, code, compileResult) {
 
 export function TourPanel({
   tourStep,
+  quizActive,
   onStartTour,
   onNext,
   onBack,
+  onFinishTour,
   onClose,
   showWelcome,
   onDismissWelcome,
   code,
+  lang,
   compileResult
 }) {
+  const [answers, setAnswers] = useState({});
+
   const activeStage = useMemo(
     () => (tourStep >= 0 ? STAGES[tourStep] || STAGES[0] : null),
     [tourStep]
   );
 
-  if (tourStep >= 0 && activeStage) {
-    const isLast = tourStep === STAGES.length - 1;
-    const story = buildTourStory(activeStage.id, code, compileResult);
+  if (quizActive) {
+    const answeredCount = Object.keys(answers).length;
+    const score = QUIZ_QUESTIONS.filter((q, idx) => answers[idx] === q.correctIdx).length;
+    const allAnswered = answeredCount === QUIZ_QUESTIONS.length;
 
     return (
-      <section
-        aria-label="Guided 60-second compiler tour"
-        className="tile-pine px-6 py-5"
-      >
+      <section aria-label="Tour comprehension check" className="tile-sage space-y-4 px-6 py-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <span className="mono-label text-[#55635A]">(Quick Check) 3 Questions</span>
+            <h2 className="mt-1 font-serif text-3xl text-[#111A14]">
+              {allAnswered
+                ? `You finished! (${score} / ${QUIZ_QUESTIONS.length} right)`
+                : 'See what stuck from the 60-second tour'}
+            </h2>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setAnswers({});
+              onClose();
+            }}
+            className="rounded-[10px] border hairline-sage bg-[#F7F4EA] px-3.5 py-2 font-mono text-xs text-[#111A14] hover:bg-[#F1EDE0]"
+          >
+            Close
+          </button>
+        </div>
+
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+          {QUIZ_QUESTIONS.map((q, qIdx) => {
+            const picked = answers[qIdx];
+            const isAnswered = picked !== undefined;
+            const isCorrect = picked === q.correctIdx;
+
+            return (
+              <div key={qIdx} className="tile-cream flex flex-col justify-between p-4">
+                <div>
+                  <div className="mono-label text-[#55635A]">Question {qIdx + 1}</div>
+                  <p className="mt-1 font-sans text-base font-medium text-[#111A14]">
+                    {q.prompt}
+                  </p>
+                  <div className="mt-3 space-y-2">
+                    {q.options.map((opt, oIdx) => {
+                      const chosen = picked === oIdx;
+                      const rightChoice = oIdx === q.correctIdx;
+                      let cls = 'border-[#CFCABA] bg-[#F1EDE0]/60 text-[#111A14] hover:bg-[#DDE3D0]';
+                      if (isAnswered && chosen && rightChoice) {
+                        cls = 'border-[#0F2B21] bg-[#CDF25A] text-[#111A14]';
+                      } else if (isAnswered && chosen && !rightChoice) {
+                        cls = 'border-[#C9573B] bg-[#F3DFD9] text-[#111A14]';
+                      } else if (isAnswered && rightChoice) {
+                        cls = 'border-[#0F2B21] bg-[#DDE3D0] text-[#111A14]';
+                      }
+                      return (
+                        <button
+                          key={oIdx}
+                          type="button"
+                          onClick={() => setAnswers((prev) => ({ ...prev, [qIdx]: oIdx }))}
+                          className={`w-full rounded-[8px] border px-3 py-2 text-left font-sans text-sm transition-colors ${cls}`}
+                        >
+                          {opt}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {isAnswered && (
+                  <p className="mt-3 border-t hairline-cream pt-2 font-sans text-xs leading-relaxed text-[#55635A]">
+                    <strong className="text-[#111A14]">
+                      {isCorrect ? 'Spot on!' : 'Not quite:'}
+                    </strong>{' '}
+                    {q.explanation}
+                  </p>
+                )}
+              </div>
+            );
+          })}
+        </div>
+
+        {allAnswered && (
+          <div className="tile-pine flex flex-wrap items-center justify-between gap-3 px-5 py-4">
+            <p className="font-serif text-xl text-[#F1EDE0]">
+              You finished! Try the &ldquo;Watch it run&rdquo; tab below to see variables change live.
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                setAnswers({});
+                onClose();
+              }}
+              className="rounded-[10px] bg-[#CDF25A] px-4 py-2 font-mono text-xs font-medium text-[#111A14] hover:bg-[#F1EDE0]"
+            >
+              Back to exploring
+            </button>
+          </div>
+        )}
+      </section>
+    );
+  }
+
+  if (tourStep >= 0 && activeStage) {
+    const isLast = tourStep === STAGES.length - 1;
+    const story = buildFriendlyStory(activeStage.id, code, lang, compileResult);
+
+    return (
+      <section aria-label="Guided 60-second compiler tour" className="tile-pine px-6 py-5">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="max-w-3xl">
             <span className="mono-label text-[#CDF25A]">
@@ -67,9 +203,6 @@ export function TourPanel({
             </span>
             <p className="mt-2 font-serif text-2xl leading-snug text-[#F1EDE0]">
               {story}
-            </p>
-            <p className="mt-2 font-sans text-base text-[#F1EDE0]/75">
-              In simple words: {activeStage.inSimpleWords}
             </p>
           </div>
 
@@ -93,10 +226,13 @@ export function TourPanel({
             ) : (
               <button
                 type="button"
-                onClick={onClose}
+                onClick={() => {
+                  setAnswers({});
+                  onFinishTour();
+                }}
                 className="rounded-[10px] bg-[#CDF25A] px-4 py-2 font-mono text-xs font-medium text-[#111A14] hover:bg-[#F1EDE0]"
               >
-                Finish tour
+                Take quick 3-question check -&gt;
               </button>
             )}
             <button

@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { parseDotCfg } from '../src/lib/dotParser.js';
 import { describePass, describePassMeta } from '../src/data/passDescriptions.js';
 import { describeInstruction } from '../src/data/glossary.js';
+import { runCInterpreter } from '../src/lib/cInterpreter.js';
+import { EXAMPLES } from '../src/data/examples.js';
 
 const SAMPLE_DOT = `digraph "main" {
 overlap=false;
@@ -73,4 +75,24 @@ assert.match(describePass('unknown_custom_pass'), /Internal GCC cleanup step/);
 assert.equal(describeInstruction('movl $55, %eax'), 'copy a value');
 assert.equal(describeInstruction('ret'), 'finish and go back');
 
-console.log('PASS dotParser, passDescriptions & glossary');
+// Verify C-subset interpreter on all 7 examples
+const expectedReturns = {
+  'loop-sum': 55,
+  'recursive-factorial': 720,
+  'bubble-sort': 1,
+  'matrix-multiply': 2,
+  'inlining-demo': 25,
+  'constant-folding': 100
+};
+for (const ex of EXAMPLES) {
+  const sim = runCInterpreter(ex.code);
+  if (ex.id === 'hello-typo') {
+    assert.equal(sim.supported, false);
+  } else {
+    assert.equal(sim.supported, true, `${ex.id} interpreter failed: ${sim.reason}`);
+    assert.equal(sim.returnValue, expectedReturns[ex.id], `${ex.id} return mismatch`);
+    assert.ok(sim.steps.length > 0, `${ex.id} steps empty`);
+  }
+}
+
+console.log('PASS dotParser, passDescriptions, glossary & cInterpreter');

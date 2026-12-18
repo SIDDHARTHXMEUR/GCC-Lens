@@ -1,5 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
-import { describePassMeta } from '../data/passDescriptions';
+import {
+  describePassMeta,
+  FRIENDLY_PHASES,
+  isInternalPass
+} from '../data/passDescriptions';
 import { JargonText } from './JargonText';
 
 function computeChangedLineSet(prevText, currText) {
@@ -14,32 +18,44 @@ function computeChangedLineSet(prevText, currText) {
   return changed;
 }
 
-export function PassesTab({ passes, loading, optLevel, compileResult }) {
+export function PassesTab({ passes, loading, optLevel, compileResult, beginnerMode }) {
   const [selectedIdx, setSelectedIdx] = useState(0);
-  const [onlyChanged, setOnlyChanged] = useState(false);
+  const [showEverything, setShowEverything] = useState(false);
 
-  const annotatedPasses = useMemo(() => {
+  const visibleBasePasses = useMemo(() => {
     if (!passes?.length) return [];
-    return passes.map((p, idx) => {
-      const text = p.cleanContent || p.content || '';
-      const prevText = idx > 0 ? passes[idx - 1].cleanContent || passes[idx - 1].content || '' : '';
+    const filtered = beginnerMode && !showEverything
+      ? passes.filter((p) => !isInternalPass(p.name))
+      : passes;
+
+    return filtered.map((p, idx) => {
+      const text = beginnerMode || !showEverything
+        ? p.cleanContent || p.content || ''
+        : p.content || p.cleanContent || '';
+      const prevText = idx > 0
+        ? (beginnerMode || !showEverything
+            ? filtered[idx - 1].cleanContent || filtered[idx - 1].content || ''
+            : filtered[idx - 1].content || filtered[idx - 1].cleanContent || '')
+        : '';
+      const changedLines = computeChangedLineSet(prevText, text);
       const changed = idx === 0 ? true : text.trim() !== prevText.trim();
       const meta = describePassMeta(p.name);
       return {
         ...p,
         displayContent: text,
-        prevContent: prevText,
+        changedLines,
         changed,
+        phaseId: meta.phaseId,
         plainTitle: meta.plainTitle,
         description: meta.description
       };
     });
-  }, [passes]);
+  }, [passes, beginnerMode, showEverything]);
 
   const visiblePasses = useMemo(() => {
-    if (!onlyChanged) return annotatedPasses;
-    return annotatedPasses.filter((p) => p.changed);
-  }, [annotatedPasses, onlyChanged]);
+    if (showEverything) return visibleBasePasses;
+    return visibleBasePasses.filter((p) => p.changed);
+  }, [visibleBasePasses, showEverything]);
 
   useEffect(() => {
     setSelectedIdx((prev) =>
@@ -48,12 +64,6 @@ export function PassesTab({ passes, loading, optLevel, compileResult }) {
   }, [visiblePasses]);
 
   const currentPass = visiblePasses[selectedIdx] || null;
-
-  const changedLines = useMemo(() => {
-    if (!currentPass) return new Set();
-    return computeChangedLineSet(currentPass.prevContent, currentPass.displayContent);
-  }, [currentPass]);
-
   const passLines = useMemo(() => {
     if (!currentPass?.displayContent) return [];
     return currentPass.displayContent.split('\n');
@@ -84,24 +94,24 @@ export function PassesTab({ passes, loading, optLevel, compileResult }) {
       <section className="tile-cream border-l-4 border-l-[#C9573B] p-6">
         <p className="mono-label text-[#111A14]">No passes to show</p>
         <p className="mt-2 font-sans text-base text-[#55635A]">
-          Your code has a syntax error, so GCC stopped before running its optimization passes.
+          Your code has a syntax error, so GCC stopped before running its optimization steps.
         </p>
       </section>
     );
   }
 
-  if (!annotatedPasses.length) {
+  if (!visiblePasses.length) {
     return (
       <section className="tile-cream p-10 text-center">
-        <p className="font-serif text-2xl text-[#111A14]">No optimization passes loaded yet.</p>
+        <p className="font-serif text-2xl text-[#111A14]">No optimization passes to show yet.</p>
         <p className="mt-2 font-sans text-base text-[#55635A]">
-          Click Compile first to capture GCC’s step-by-step tree passes. (At -O0 GCC runs very few cleanup passes; switch to -O2 or -O3 to see dozens of transformations.)
+          Click Compile above, or switch from -O0 to -O2 / -O3 to watch GCC optimize step by step.
         </p>
       </section>
     );
   }
 
-  const changedTotal = annotatedPasses.filter((p) => p.changed).length;
+  const activePhase = FRIENDLY_PHASES.find((ph) => ph.id === currentPass.phaseId) || FRIENDLY_PHASES[0];
 
   return (
     <section
@@ -109,29 +119,61 @@ export function PassesTab({ passes, loading, optLevel, compileResult }) {
       className="space-y-6"
       onKeyDown={handleKeyDown}
     >
-      {/* Sage Intro Tile */}
-      <div className="tile-sage flex flex-wrap items-center justify-between gap-4 px-6 py-4">
-        <div>
-          <span className="mono-label text-[#55635A]">(Optimizer Step by Step)</span>
-          <p className="mt-1 font-sans text-base text-[#111A14]">
-            <JargonText
-              text={`GCC ran ${annotatedPasses.length} small passes at -${optLevel}, and ${changedTotal} of them actually changed your code.`}
+      {/* 5 Friendly Phases + Filter Toggle */}
+      <div className="tile-sage space-y-4 px-6 py-5">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <span className="mono-label text-[#55635A]">(Optimizer Step by Step) 5 Phases at -{optLevel}</span>
+            <p className="mt-1 font-sans text-base text-[#111A14]">
+              <JargonText
+                text={`Showing ${visiblePasses.length} meaningful steps out of ${passes.length} total GCC passes.`}
+              />
+            </p>
+          </div>
+
+          <label className="flex cursor-pointer items-center gap-2.5 rounded-[10px] border hairline-sage bg-[#F7F4EA] px-3.5 py-2 font-sans text-sm text-[#111A14]">
+            <input
+              type="checkbox"
+              checked={showEverything}
+              onChange={(e) => {
+                setShowEverything(e.target.checked);
+                setSelectedIdx(0);
+              }}
+              className="h-4 w-4 accent-[#0F2B21]"
             />
-          </p>
+            <span>Show everything</span>
+          </label>
         </div>
 
-        <label className="flex cursor-pointer items-center gap-2.5 rounded-[10px] border hairline-sage bg-[#F7F4EA] px-3.5 py-2 font-sans text-sm text-[#111A14]">
-          <input
-            type="checkbox"
-            checked={onlyChanged}
-            onChange={(e) => {
-              setOnlyChanged(e.target.checked);
-              setSelectedIdx(0);
-            }}
-            className="h-4 w-4 accent-[#0F2B21]"
-          />
-          <span>Show only passes that changed something</span>
-        </label>
+        {/* 5 Friendly Phase Chips */}
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-5">
+          {FRIENDLY_PHASES.map((phase) => {
+            const isCurr = phase.id === activePhase.id;
+            const firstMatchIdx = visiblePasses.findIndex((p) => p.phaseId === phase.id);
+            return (
+              <button
+                key={phase.id}
+                type="button"
+                disabled={firstMatchIdx === -1}
+                onClick={() => {
+                  if (firstMatchIdx >= 0) setSelectedIdx(firstMatchIdx);
+                }}
+                className={`rounded-[10px] border p-2.5 text-left transition-colors disabled:opacity-45 ${
+                  isCurr
+                    ? 'border-[#0F2B21] bg-[#0F2B21] text-[#F1EDE0]'
+                    : 'border-[#C5CCB6] bg-[#F7F4EA] text-[#111A14] hover:bg-[#F1EDE0]'
+                }`}
+              >
+                <div className={`font-sans text-xs font-medium ${isCurr ? 'text-[#CDF25A]' : 'text-[#111A14]'}`}>
+                  {phase.title}
+                </div>
+                <div className={`mt-0.5 font-sans text-[11px] leading-snug ${isCurr ? 'text-[#F1EDE0]/80' : 'text-[#55635A]'}`}>
+                  {phase.summary}
+                </div>
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       {/* Horizontal Stepper on Pine Green Tile */}
@@ -139,16 +181,13 @@ export function PassesTab({ passes, loading, optLevel, compileResult }) {
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div className="max-w-3xl">
             <div className="flex flex-wrap items-center gap-2.5">
-              <span className="mono-label text-[#F1EDE0]/70">
-                Step {selectedIdx + 1} / {visiblePasses.length} · #{String(currentPass.index).padStart(3, '0')} ({currentPass.name})
+              <span className="mono-label text-[#F1EDE0]/75">
+                Step {selectedIdx + 1} / {visiblePasses.length} · {activePhase.title}
+                {!beginnerMode ? ` · #${String(currentPass.index).padStart(3, '0')} (${currentPass.name})` : ''}
               </span>
-              {currentPass.changed ? (
+              {currentPass.changed && (
                 <span className="tag-chip border border-[#CDF25A]/40 text-[#CDF25A]">
                   Changed code
-                </span>
-              ) : (
-                <span className="tag-chip border hairline-pine text-[#F1EDE0]/65">
-                  No change here
                 </span>
               )}
             </div>
@@ -180,7 +219,6 @@ export function PassesTab({ passes, loading, optLevel, compileResult }) {
           </div>
         </div>
 
-        {/* Stepper slider + quick dot markers */}
         <div className="mt-5">
           <input
             type="range"
@@ -203,10 +241,11 @@ export function PassesTab({ passes, loading, optLevel, compileResult }) {
       <div className="tile-cream overflow-hidden">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b hairline-cream px-5 py-3.5">
           <span className="mono-label text-[#55635A]">
-            Code after &ldquo;{currentPass.plainTitle}&rdquo; ({currentPass.name})
+            Code after &ldquo;{currentPass.plainTitle}&rdquo;
           </span>
           <span className="tag-chip border hairline-cream text-[#55635A]">
-            {changedLines.size} {changedLines.size === 1 ? 'line' : 'lines'} updated
+            {currentPass.changedLines.size}{' '}
+            {currentPass.changedLines.size === 1 ? 'line' : 'lines'} changed vs previous step
           </span>
         </div>
 
@@ -214,7 +253,7 @@ export function PassesTab({ passes, loading, optLevel, compileResult }) {
           <table className="w-full border-collapse font-mono text-[13px] leading-[1.65]">
             <tbody>
               {passLines.map((line, idx) => {
-                const isChanged = changedLines.has(idx);
+                const isChanged = currentPass.changedLines.has(idx);
                 return (
                   <tr
                     key={idx}

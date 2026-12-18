@@ -25,9 +25,19 @@ export const GLOSSARY_TERMS = [
     definition: 'Clever shortcuts the compiler takes to make your program run faster or take up less space without changing its answer.'
   },
   {
+    term: 'Basic block',
+    aliases: ['basic block', 'basic blocks'],
+    definition: 'A straight run of steps with no jumps in the middle—one box on the Flow map.'
+  },
+  {
     term: 'Loop',
     aliases: ['loop', 'loops'],
     definition: 'A section of code that repeats until a condition is met, like counting from 1 to 10.'
+  },
+  {
+    term: 'Constant',
+    aliases: ['constant', 'constants'],
+    definition: 'A fixed number that never changes while the program runs, so GCC can work out math with it ahead of time.'
   },
   {
     term: 'Inline',
@@ -83,4 +93,62 @@ export function describeInstruction(line) {
     if (pattern.test(opcode)) return meaning;
   }
   return '';
+}
+
+export function describeSourceLine(lineText, sourceLineNumber) {
+  if (sourceLineNumber === 0) {
+    return 'Prepare memory space on the stack before the function starts.';
+  }
+  const t = (lineText || '').trim();
+  if (!t) return 'Blank line.';
+  if (t === '{') return 'Begin this block of instructions.';
+  if (t === '}') return 'Finish this block or function.';
+
+  const forMatch = t.match(/^for\s*\([^;]*;\s*([^;]+);\s*([^)]+)\)/);
+  if (forMatch) {
+    const cond = forMatch[1]
+      .replace(/<=/g, 'is at most')
+      .replace(/>=/g, 'is at least')
+      .replace(/</g, 'is less than')
+      .replace(/>/g, 'is greater than');
+    return `Repeat while ${cond.trim()}.`;
+  }
+
+  const whileMatch = t.match(/^while\s*\(([^)]+)\)/);
+  if (whileMatch) {
+    return `Keep repeating while ${whileMatch[1].trim()} is true.`;
+  }
+
+  const ifMatch = t.match(/^if\s*\(([^)]+)\)/);
+  if (ifMatch) {
+    return `Check if ${ifMatch[1].trim()} is true.`;
+  }
+
+  const addAssign = t.match(/^([A-Za-z_]\w*)\s*\+=\s*(.+?);$/);
+  if (addAssign) {
+    return `Add ${addAssign[2].trim()} to ${addAssign[1]}.`;
+  }
+
+  const declInit = t.match(/^(?:int\s+)?([A-Za-z_]\w*)\s*=\s*(.+?);$/);
+  if (declInit) {
+    return `Set ${declInit[1]} to ${declInit[2].trim()}.`;
+  }
+
+  const retMatch = t.match(/^return\s+(.+?);$/);
+  if (retMatch) {
+    return `Send back ${retMatch[1].trim()} as the answer.`;
+  }
+  if (/^return\s*;/.test(t)) return 'Finish this function and go back.';
+
+  const fnMatch = t.match(/^(?:static\s+)?(?:int|void)\s+([A-Za-z_]\w*)\s*\(/);
+  if (fnMatch) {
+    return `Start the "${fnMatch[1]}" function.`;
+  }
+
+  const callMatch = t.match(/^([A-Za-z_]\w*)\s*\((.*)\);$/);
+  if (callMatch) {
+    return `Run ${callMatch[1]}(${callMatch[2].trim()}).`;
+  }
+
+  return 'Carry out this C statement.';
 }

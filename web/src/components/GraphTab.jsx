@@ -3,16 +3,51 @@ import { compileSource } from '../lib/api';
 import { parseDotCfg } from '../lib/dotParser';
 import { JargonText } from './JargonText';
 
+function buildTravelOrder(graph) {
+  if (!graph || !graph.nodes?.length) return [];
+  const byId = new Map(graph.nodes.map((n) => [n.id, n]));
+  const adj = new Map();
+  for (const e of graph.edges) {
+    if (!adj.has(e.source)) adj.set(e.source, []);
+    adj.get(e.source).push(e);
+  }
+
+  const start = graph.nodes.find((n) => n.kind === 'entry') || graph.nodes[0];
+  const points = [];
+  let curr = start;
+  const visitedEdges = new Set();
+
+  for (let step = 0; step < 18 && curr; step += 1) {
+    points.push({ x: curr.x, y: curr.y, id: curr.id });
+    const outgoing = adj.get(curr.id) || [];
+    if (outgoing.length === 0) break;
+    // Prefer unvisited back-edge first to show loop cycling, then normal edges
+    const pick =
+      outgoing.find((e) => e.isBackEdge && !visitedEdges.has(e.id)) ||
+      outgoing.find((e) => !visitedEdges.has(e.id)) ||
+      outgoing[0];
+    if (visitedEdges.has(pick.id) && pick.target === curr.id) break;
+    visitedEdges.add(pick.id);
+    curr = byId.get(pick.target);
+    if (curr?.kind === 'exit') {
+      points.push({ x: curr.x, y: curr.y, id: curr.id });
+      break;
+    }
+  }
+  return points;
+}
+
 function FlowMapSvg({
   graph,
   layerTag,
   selectedBlockKey,
   onSelectBlock,
-  markerSuffix
+  markerSuffix,
+  travelDotPos
 }) {
   if (!graph || graph.nodes.length === 0) {
     return (
-      <div className="flex h-64 items-center justify-center rounded-[12px] bg-[#0F2B21] p-6 text-center font-sans text-base text-[#F1EDE0]/75">
+      <div className="flex h-64 items-center justify-center rounded-[12px] bg-[#0F2B21] p-6 text-center font-sans text-base text-[#F1EDE0]/80">
         This function was removed or combined into another function at this level.
       </div>
     );
@@ -26,7 +61,7 @@ function FlowMapSvg({
             Too many steps to draw clearly ({graph.nodes.length} boxes)
           </p>
           <p className="mt-2 font-sans text-base text-[#55635A]">
-            Flow map renders up to 40 boxes so every label stays large and readable. Try an optimization level like -O2 or -O3, or pick a smaller function.
+            Flow map renders up to 40 boxes so every label stays large and readable. Try -O2 or -O3, or pick a smaller function.
           </p>
         </div>
       </div>
@@ -36,7 +71,7 @@ function FlowMapSvg({
   return (
     <svg
       viewBox={`0 0 ${graph.width} ${graph.height}`}
-      className="h-auto max-h-[520px] w-full select-none rounded-[12px] bg-[#0F2B21]"
+      className="h-auto max-h-[500px] w-full select-none rounded-[12px] bg-[#0F2B21]"
       onClick={() => onSelectBlock(null)}
     >
       <defs>
@@ -101,6 +136,7 @@ function FlowMapSvg({
       {graph.nodes.map((node) => {
         const key = `${layerTag}::${node.id}`;
         const isSelected = selectedBlockKey === key;
+        const isDotHere = travelDotPos?.id === node.id;
         const fill = isSelected ? '#CDF25A' : '#F7F4EA';
         const subText =
           node.kind === 'block'
@@ -122,8 +158,8 @@ function FlowMapSvg({
               height={node.height}
               rx={12}
               fill={fill}
-              stroke={isSelected ? '#111A14' : '#0F2B21'}
-              strokeWidth={isSelected ? 2.5 : 1.5}
+              stroke={isDotHere ? '#CDF25A' : isSelected ? '#111A14' : '#0F2B21'}
+              strokeWidth={isDotHere ? 3 : isSelected ? 2.5 : 1.5}
             />
             <text
               x={node.width / 2}
@@ -151,6 +187,19 @@ function FlowMapSvg({
           </g>
         );
       })}
+
+      {/* Animated Road Traveler Dot */}
+      {travelDotPos && (
+        <circle
+          cx={travelDotPos.x}
+          cy={travelDotPos.y}
+          r={7}
+          fill="#CDF25A"
+          stroke="#0F2B21"
+          strokeWidth={2.5}
+          style={{ transition: 'cx 0.45s ease-out, cy 0.45s ease-out' }}
+        />
+      )}
     </svg>
   );
 }
@@ -163,6 +212,12 @@ export function GraphTab({ code, lang, optLevel, compileResult, loading }) {
   const [o0Result, setO0Result] = useState(null);
   const [loadingO0, setLoadingO0] = useState(false);
   const [selectedBlock, setSelectedBlock] = useState(null);
+  const [roadPlaying, setRoadPlaying] = useState(true);
+  const [travelIdx, setTravelIdx] = useState(0);
+
+  const prefersReduced =
+    typeof window !== 'undefined' &&
+    window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
   useEffect(() => {
     if (fnNames.length === 0) {
@@ -171,6 +226,7 @@ export function GraphTab({ code, lang, optLevel, compileResult, loading }) {
     }
     setSelectedFn((prev) => (prev && fnNames.includes(prev) ? prev : fnNames[0]));
     setSelectedBlock(null);
+    setTravelIdx(0);
   }, [fnNames]);
 
   useEffect(() => {
@@ -187,7 +243,7 @@ export function GraphTab({ code, lang, optLevel, compileResult, loading }) {
         const res = await compileSource({ code, lang, optLevel: 'O0' });
         if (!cancelled) setO0Result(res);
       } catch {
-        // Non-fatal; side-by-side falls back gracefully
+        // Non-fatal
       } finally {
         if (!cancelled) setLoadingO0(false);
       }
@@ -209,6 +265,19 @@ export function GraphTab({ code, lang, optLevel, compileResult, loading }) {
     if (!o0Result?.ok || !selectedFn || !o0Result.cfg?.[selectedFn]) return null;
     return parseDotCfg(o0Result.cfg[selectedFn]);
   }, [optLevel, activeGraph, o0Result, selectedFn]);
+
+  const travelPathActive = useMemo(() => buildTravelOrder(activeGraph), [activeGraph]);
+  const travelPathO0 = useMemo(() => buildTravelOrder(o0Graph), [o0Graph]);
+
+  useEffect(() => {
+    if (!roadPlaying || prefersReduced) return undefined;
+    const maxLen = Math.max(travelPathActive.length, travelPathO0.length);
+    if (maxLen <= 1) return undefined;
+    const id = setInterval(() => {
+      setTravelIdx((prev) => prev + 1);
+    }, 650);
+    return () => clearInterval(id);
+  }, [roadPlaying, prefersReduced, travelPathActive.length, travelPathO0.length]);
 
   if (loading) {
     return (
@@ -233,9 +302,9 @@ export function GraphTab({ code, lang, optLevel, compileResult, loading }) {
   if (!cfg || fnNames.length === 0) {
     return (
       <section className="tile-cream p-10 text-center">
-        <p className="font-serif text-2xl text-[#111A14]">No Flow map generated yet.</p>
+        <p className="font-serif text-2xl text-[#111A14]">Flow map unavailable for this code.</p>
         <p className="mt-2 font-sans text-base text-[#55635A]">
-          Click Compile above so GCC can break your functions into steps and arrows.
+          GCC did not emit basic-block flow data for this snippet. Try compiling one of the built-in examples.
         </p>
       </section>
     );
@@ -244,37 +313,59 @@ export function GraphTab({ code, lang, optLevel, compileResult, loading }) {
   const loopWord = activeGraph.loopCount === 1 ? 'loop' : 'loops';
   const decisionWord = activeGraph.decisionCount === 1 ? 'decision' : 'decisions';
 
+  const activeDot =
+    !prefersReduced && travelPathActive.length > 0
+      ? travelPathActive[travelIdx % travelPathActive.length]
+      : null;
+  const o0Dot =
+    !prefersReduced && travelPathO0.length > 0
+      ? travelPathO0[travelIdx % travelPathO0.length]
+      : null;
+
   return (
     <section aria-label="Program flow map" className="space-y-6">
       {/* Plain-English Legend Sage Tile */}
       <div className="tile-sage flex flex-wrap items-center justify-between gap-4 px-6 py-5">
         <div className="max-w-3xl">
-          <span className="mono-label text-[#55635A]">(Flow Map) In simple words</span>
+          <span className="mono-label text-[#55635A]">(Flow Map) Road Map</span>
           <p className="mt-1 font-serif text-2xl text-[#111A14]">
             <JargonText text="Each box is a step. Arrows show where the program can go next. An arrow pointing back up means a loop." />
           </p>
         </div>
 
-        {fnNames.length > 1 && (
-          <label className="flex items-center gap-2.5">
-            <span className="mono-label text-[#55635A]">Function</span>
-            <select
-              aria-label="Select function"
-              value={selectedFn}
-              onChange={(e) => {
-                setSelectedFn(e.target.value);
-                setSelectedBlock(null);
-              }}
-              className="rounded-[10px] border hairline-sage bg-[#F7F4EA] px-3 py-2 font-mono text-xs text-[#111A14]"
+        <div className="flex flex-wrap items-center gap-2.5">
+          {!prefersReduced && (
+            <button
+              type="button"
+              onClick={() => setRoadPlaying((v) => !v)}
+              className="rounded-[10px] border border-[#0F2B21] bg-[#0F2B21] px-3.5 py-2 font-mono text-xs text-[#CDF25A] hover:bg-[#194032]"
             >
-              {fnNames.map((fn) => (
-                <option key={fn} value={fn}>
-                  {fn}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
+              {roadPlaying ? 'Pause road dot' : 'Play road dot'}
+            </button>
+          )}
+
+          {fnNames.length > 1 && (
+            <label className="flex items-center gap-2">
+              <span className="mono-label text-[#55635A]">Function</span>
+              <select
+                aria-label="Select function"
+                value={selectedFn}
+                onChange={(e) => {
+                  setSelectedFn(e.target.value);
+                  setSelectedBlock(null);
+                  setTravelIdx(0);
+                }}
+                className="rounded-[10px] border hairline-sage bg-[#F7F4EA] px-3 py-2 font-mono text-xs text-[#111A14]"
+              >
+                {fnNames.map((fn) => (
+                  <option key={fn} value={fn}>
+                    {fn}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+        </div>
       </div>
 
       {/* Caption comparing O0 vs selected optimization level */}
@@ -308,15 +399,14 @@ export function GraphTab({ code, lang, optLevel, compileResult, loading }) {
                 selectedBlockKey={selectedBlock?.key || null}
                 onSelectBlock={setSelectedBlock}
                 markerSuffix="single"
+                travelDotPos={activeDot}
               />
             </div>
           ) : (
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
               <div className="tile-cream p-4">
                 <div className="mb-3 flex items-center justify-between">
-                  <span className="mono-label text-[#55635A]">
-                    Without optimization (-O0)
-                  </span>
+                  <span className="mono-label text-[#55635A]">Without optimization (-O0)</span>
                   <span className="tag-chip border hairline-cream text-[#55635A]">
                     {o0Graph ? `${o0Graph.nodes.length} steps` : '...'}
                   </span>
@@ -330,15 +420,14 @@ export function GraphTab({ code, lang, optLevel, compileResult, loading }) {
                     selectedBlockKey={selectedBlock?.key || null}
                     onSelectBlock={setSelectedBlock}
                     markerSuffix="left"
+                    travelDotPos={o0Dot}
                   />
                 )}
               </div>
 
               <div className="tile-cream p-4">
                 <div className="mb-3 flex items-center justify-between">
-                  <span className="mono-label text-[#111A14]">
-                    Current (-{optLevel})
-                  </span>
+                  <span className="mono-label text-[#111A14]">Current (-{optLevel})</span>
                   <span className="tag-chip border border-[#0F2B21] bg-[#0F2B21] text-[#CDF25A]">
                     {activeGraph.nodes.length} steps
                   </span>
@@ -349,6 +438,7 @@ export function GraphTab({ code, lang, optLevel, compileResult, loading }) {
                   selectedBlockKey={selectedBlock?.key || null}
                   onSelectBlock={setSelectedBlock}
                   markerSuffix="right"
+                  travelDotPos={activeDot}
                 />
               </div>
             </div>
@@ -384,7 +474,7 @@ export function GraphTab({ code, lang, optLevel, compileResult, loading }) {
           {selectedBlock ? (
             <div className="code-scroll flex-1 overflow-auto p-5">
               <span className="mono-label text-[#55635A]">
-                GIMPLE steps inside this box (-{selectedBlock.layer}):
+                Steps inside this box (-{selectedBlock.layer}):
               </span>
               <pre className="mt-3 whitespace-pre-wrap font-mono text-[13px] leading-relaxed text-[#111A14]">
                 {selectedBlock.node.lines.join('\n')}

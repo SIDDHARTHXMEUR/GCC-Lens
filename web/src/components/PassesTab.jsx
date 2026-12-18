@@ -41,6 +41,7 @@ function computeLineDiffStats(prevText, currText) {
 export function PassesTab({ passes, loading, optLevel, compileResult, beginnerMode = true }) {
   const [selectedIdx, setSelectedIdx] = useState(0);
   const [showEverything, setShowEverything] = useState(false);
+  const [showAllPassLines, setShowAllPassLines] = useState(false);
 
   const visibleBasePasses = useMemo(() => {
     if (!passes?.length) return [];
@@ -118,6 +119,10 @@ export function PassesTab({ passes, loading, optLevel, compileResult, beginnerMo
     if (!currentPass?.displayContent) return [];
     return currentPass.displayContent.split('\n');
   }, [currentPass]);
+
+  useEffect(() => {
+    setShowAllPassLines(false);
+  }, [selectedIdx, currentPass?.name]);
 
   function handleKeyDown(e) {
     if (!visiblePasses.length) return;
@@ -328,15 +333,19 @@ export function PassesTab({ passes, loading, optLevel, compileResult, beginnerMo
           </span>
         </div>
 
-        <div className="code-scroll max-h-[440px] overflow-auto px-3 py-3">
+        <div className="overflow-x-auto px-3 py-3">
           <table className="w-full border-collapse font-mono text-[13px] leading-[1.65]">
             <tbody>
-              {passLines.map((line, idx) => {
+              {(passLines.length > 60 && !showAllPassLines ? passLines.slice(0, 60) : passLines).map((line, idx) => {
                 const isChanged = currentPass.changedLines.has(idx);
                 return (
                   <tr
                     key={idx}
-                    className={isChanged ? 'bg-[#E4EBD6]' : 'hover:bg-[#F1EDE0]'}
+                    className={
+                      isChanged
+                        ? 'border-l-4 border-l-[#0F2B21] bg-[#E4EBD6]'
+                        : 'hover:bg-[#F1EDE0]'
+                    }
                   >
                     <td className="w-14 select-none pr-3 text-right align-top text-[#55635A]">
                       <span className={isChanged ? 'mr-1.5 font-semibold text-[#0F2B21]' : 'mr-1.5 opacity-0'}>
@@ -350,6 +359,17 @@ export function PassesTab({ passes, loading, optLevel, compileResult, beginnerMo
               })}
             </tbody>
           </table>
+          {passLines.length > 60 && (
+            <div className="mt-3 flex justify-center border-t hairline-cream pt-3">
+              <button
+                type="button"
+                onClick={() => setShowAllPassLines((v) => !v)}
+                className="min-h-[44px] rounded-[10px] border hairline-cream bg-[#F1EDE0] px-4 py-2 font-mono text-xs text-[#111A14] hover:bg-[#DDE3D0]"
+              >
+                {showAllPassLines ? 'Show first 60 lines' : `Show all (${passLines.length} lines)`}
+              </button>
+            </div>
+          )}
         </div>
       </div>
     </section>

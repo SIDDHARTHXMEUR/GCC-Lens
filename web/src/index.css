@@ -8,7 +8,13 @@
     font-size: 16px;
     background-color: #F1EDE0;
     color: #111A14;
-    scroll-padding-top: 96px;
+    scroll-padding-top: 108px;
+  }
+
+  @media (min-width: 1024px) {
+    html {
+      scroll-padding-top: 84px;
+    }
   }
 
   *:focus-visible {

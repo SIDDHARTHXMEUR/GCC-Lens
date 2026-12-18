@@ -283,7 +283,8 @@ export function StageOutputTile({
   onHoverSourceLine,
   optLevel,
   o0AssemblyClean,
-  beginnerMode = true
+  beginnerMode = true,
+  justCompiled = false
 }) {
   const [showRaw, setShowRaw] = useState(false);
   const [showMachineBytes, setShowMachineBytes] = useState(false);
@@ -397,12 +398,18 @@ export function StageOutputTile({
   const isObjectCard =
     stage.id === 'disassembly' && !loading && !errorText && compileResult?.ok;
 
-  const MAX_LINES = 40;
+  const MAX_LINES = 60;
 
   const stageLabel = beginnerMode ? stage.friendlyTitle || stage.title : stage.title;
 
   return (
-    <section aria-label={`${stageLabel} output`} className="tile-cream overflow-hidden">
+    <section
+      id="stage-results"
+      aria-label={`${stageLabel} output`}
+      className={`tile-cream scroll-mt-24 overflow-hidden transition-all duration-300 ${
+        justCompiled ? 'ring-2 ring-[#CDF25A]' : ''
+      }`}
+    >
       <div className="flex flex-wrap items-center justify-between gap-3 border-b hairline-cream px-5 py-3">
         <div className="flex flex-wrap items-center gap-2.5">
           <span className="mono-label text-[#55635A]">
@@ -793,7 +800,7 @@ export function StageOutputTile({
           (!errorText &&
             outputText &&
             !(stage.id === 'assembly' && !showRaw && asmViewMode === 'mapped' && asmGroups.length > 0))) && (
-          <div className="bg-[#F7F4EA] px-3 py-3">
+          <div className="overflow-x-auto bg-[#F7F4EA] px-3 py-3">
             <table className="w-full border-collapse font-mono text-[12.5px] leading-[1.65]">
               <tbody>
                 {(lines.length > MAX_LINES && !showAllLines ? lines.slice(0, MAX_LINES) : lines).map((line, idx) => (

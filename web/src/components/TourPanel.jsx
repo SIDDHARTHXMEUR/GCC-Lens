@@ -203,9 +203,25 @@ export function TourPanel({
       <section aria-label="Guided 60-second compiler tour" className="tile-pine px-6 py-5">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="max-w-3xl">
-            <span className="mono-label text-[#CDF25A]">
-              (60-Second Tour) Step {tourStep + 1} of {STAGES.length} — {activeStage.title}
-            </span>
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="mono-label text-[#CDF25A]">
+                60-Second Tour · Step {tourStep + 1} of {STAGES.length} — {activeStage.title}
+              </span>
+              <div className="flex items-center gap-1.5" aria-hidden="true">
+                {STAGES.map((st, idx) => (
+                  <span
+                    key={st.id}
+                    className={`h-2 rounded-full transition-all ${
+                      idx === tourStep
+                        ? 'w-5 bg-[#CDF25A]'
+                        : idx < tourStep
+                          ? 'w-2 bg-[#F1EDE0]/75'
+                          : 'w-2 bg-[#F1EDE0]/25'
+                    }`}
+                  />
+                ))}
+              </div>
+            </div>
             <p className="mt-2 font-serif text-2xl leading-snug text-[#F1EDE0]">
               {story}
             </p>

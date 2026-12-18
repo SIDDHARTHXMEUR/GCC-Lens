@@ -97,7 +97,24 @@ export default function App() {
   const [compiling, setCompiling] = useState(false);
   const [slowLoading, setSlowLoading] = useState(false);
   const [networkError, setNetworkError] = useState('');
+  const [justCompiled, setJustCompiled] = useState(false);
+  const [scrolledAway, setScrolledAway] = useState(false);
   const lastExampleIdRef = useRef(EXAMPLES[0].id);
+
+  useEffect(() => {
+    function onScroll() {
+      const target = document.getElementById('stage-results');
+      if (!target) {
+        setScrolledAway(false);
+        return;
+      }
+      const rect = target.getBoundingClientRect();
+      // Show "Jump to results" when the output section sits well below the fold or above the sticky bar
+      setScrolledAway(rect.top > window.innerHeight - 80 || rect.bottom < 90);
+    }
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
 
   const currentScopeKey = `${lang}:${code}`;
 
@@ -279,9 +296,23 @@ export default function App() {
     runCompile(code, nextLang, optLevel);
   }
 
+  function scrollToResults({ highlight = false } = {}) {
+    const el = document.getElementById('stage-results');
+    if (el) {
+      const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      el.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' });
+    }
+    if (highlight) {
+      setJustCompiled(true);
+      setTimeout(() => setJustCompiled(false), 1100);
+    }
+  }
+
   function handleCompileClick() {
     setO0Baseline({ scopeKey: '', stats: null, cfg: null });
-    runCompile(code, lang, optLevel);
+    runCompile(code, lang, optLevel).then(() => {
+      scrollToResults({ highlight: true });
+    });
   }
 
   function goToTourStep(stepIndex) {
@@ -405,7 +436,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => goToTourStep(0)}
-                className="rounded-[10px] border border-[#0F2B21] bg-[#DDE3D0] px-3.5 py-2 font-sans text-sm font-medium text-[#111A14] transition-colors hover:bg-[#0F2B21] hover:text-[#F1EDE0]"
+                className="min-h-[44px] rounded-[10px] border border-[#0F2B21] bg-[#DDE3D0] px-3.5 py-2 font-sans text-sm font-medium text-[#111A14] transition-colors hover:bg-[#0F2B21] hover:text-[#F1EDE0]"
               >
                 Take the 60-second tour
               </button>
@@ -413,7 +444,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setGlossaryOpen(true)}
-                className="rounded-[10px] border hairline-cream px-3 py-2 font-mono text-xs uppercase text-[#111A14] hover:bg-[#F1EDE0]"
+                className="min-h-[44px] rounded-[10px] border hairline-cream px-3 py-2 font-mono text-xs uppercase text-[#111A14] hover:bg-[#F1EDE0]"
               >
                 Glossary
               </button>
@@ -423,7 +454,7 @@ export default function App() {
                 aria-label="Keyboard shortcuts"
                 title="Keyboard shortcuts (?)"
                 onClick={() => setShortcutsOpen(true)}
-                className="flex h-9 w-9 items-center justify-center rounded-[10px] border hairline-cream font-mono text-xs text-[#55635A] hover:bg-[#F1EDE0] hover:text-[#111A14]"
+                className="flex h-11 w-11 items-center justify-center rounded-[10px] border hairline-cream font-mono text-xs text-[#55635A] hover:bg-[#F1EDE0] hover:text-[#111A14]"
               >
                 ?
               </button>
@@ -539,12 +570,22 @@ export default function App() {
                 )}
               </div>
 
+              {scrolledAway && (
+                <button
+                  type="button"
+                  onClick={() => scrollToResults({ highlight: true })}
+                  className="min-h-[38px] rounded-[10px] border border-[#0F2B21] bg-[#DDE3D0] px-3 py-1.5 font-mono text-xs font-medium text-[#0F2B21] hover:bg-[#CDF25A]"
+                >
+                  Jump to results
+                </button>
+              )}
+
               <button
                 type="button"
                 onClick={handleCompileClick}
                 disabled={compiling}
                 aria-label="Compile code with GCC"
-                className="group inline-flex items-center gap-2 rounded-[10px] bg-[#0F2B21] px-4 py-1.5 font-sans text-sm font-medium text-[#F1EDE0] transition-colors hover:bg-[#CDF25A] hover:text-[#111A14] disabled:opacity-60"
+                className="group inline-flex min-h-[40px] items-center gap-2 rounded-[10px] bg-[#0F2B21] px-4 py-1.5 font-sans text-sm font-medium text-[#F1EDE0] transition-colors hover:bg-[#CDF25A] hover:text-[#111A14] disabled:opacity-60"
               >
                 <span>{compiling ? 'Compiling...' : 'Compile'}</span>
                 <span
@@ -644,8 +685,23 @@ export default function App() {
                 </span>
               </div>
 
-              <div className="border-t hairline-pine pt-3 font-sans text-xs leading-relaxed text-[#F1EDE0]/75">
-                1. Simplify steps · 2. Optimize work · 3. Emit CPU binary
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t hairline-pine pt-3 font-sans text-xs leading-relaxed text-[#F1EDE0]/75">
+                <span>1. Simplify steps · 2. Optimize work · 3. Emit CPU binary</span>
+                <div className="flex items-center gap-1.5" aria-label={`Stage ${activeStage.num} of 06`}>
+                  {STAGES.map((st) => (
+                    <button
+                      key={st.id}
+                      type="button"
+                      onClick={() => setActiveStageId(st.id)}
+                      aria-label={`Jump to stage ${st.num}: ${st.friendlyTitle || st.title}`}
+                      className={`h-2 rounded-full transition-all ${
+                        st.id === activeStage.id
+                          ? 'w-5 bg-[#CDF25A]'
+                          : 'w-2 bg-[#F1EDE0]/30 hover:bg-[#F1EDE0]/60'
+                      }`}
+                    />
+                  ))}
+                </div>
               </div>
             </motion.section>
           </div>
@@ -819,6 +875,7 @@ export default function App() {
                 optLevel={shownOpt}
                 o0AssemblyClean={hasO0ForScope ? o0Baseline.assemblyClean : ''}
                 beginnerMode={beginnerMode}
+                justCompiled={justCompiled}
               />
             </motion.div>
           </AnimatePresence>

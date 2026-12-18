@@ -442,7 +442,7 @@ export function CompareTab({ code, lang, currentOpt, currentResult, onJumpToFlow
             )}
 
             {!loading && !error && (
-              <div className="code-scroll max-h-[500px] overflow-auto border-t hairline-cream">
+              <div className="overflow-x-auto border-t hairline-cream">
                 <ReactDiffViewer
                   oldValue={leftText}
                   newValue={rightText}

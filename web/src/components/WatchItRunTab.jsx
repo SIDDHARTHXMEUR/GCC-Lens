@@ -377,7 +377,7 @@ export function WatchItRunTab({ code, lang, optLevel, compileResult, onUpdateCod
       {/* Player Grid: Source Trace + Variable Boxes + Array Visualizer */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         {/* Source code with active line highlight */}
-        <div className="tile-pine overflow-hidden lg:col-span-5">
+        <div className="tile-pine overflow-x-auto lg:col-span-5">
           <div className="flex items-center justify-between border-b hairline-pine px-5 py-3">
             <span className="mono-label text-[#F1EDE0]/70">Live Trace · Line {currentStep?.line}</span>
             <span className="font-mono text-xs text-[#CDF25A]">

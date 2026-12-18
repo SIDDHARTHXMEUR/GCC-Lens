@@ -796,7 +796,7 @@ export function GraphTab({ code, lang, optLevel, compileResult, loading, onHighl
           </div>
 
           {selectedBlock ? (
-            <div className="code-scroll flex-1 overflow-auto p-5">
+            <div className="flex-1 overflow-x-auto p-5">
               <div className="flex items-center justify-between gap-2">
                 <span className="mono-label text-[#55635A]">
                   Steps inside this box (-{selectedBlock.layer}):

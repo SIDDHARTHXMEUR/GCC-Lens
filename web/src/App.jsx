@@ -68,7 +68,12 @@ export default function App() {
   const [activeStageId, setActiveStageId] = useState('assembly');
   const [activeTab, setActiveTab] = useState('watch');
   const [highlightedLine, setHighlightedLine] = useState(null);
+  const [selectedSourceLine, setSelectedSourceLine] = useState(null);
   const [flowHighlightLines, setFlowHighlightLines] = useState([]);
+
+  const handleToggleSelectSourceLine = useCallback((ln) => {
+    setSelectedSourceLine((prev) => (prev === ln ? null : ln));
+  }, []);
   const [glossaryOpen, setGlossaryOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [shareCopied, setShareCopied] = useState(false);
@@ -468,22 +473,24 @@ export default function App() {
           </motion.header>
 
           {/* 2. ONE STICKY OPTIMIZATION BAR */}
-          <OptimizationBar
-            code={code}
-            lang={lang}
-            optLevel={optLevel}
-            compileResult={compileResult}
-            compiling={compiling}
-            hasStatsForScope={hasStatsForScope}
-            statsAreFromPrevOpt={statsAreFromPrevOpt}
-            shownOpt={shownOpt}
-            textBytes={textBytes}
-            scrolledAway={scrolledAway}
-            onSelectOpt={(id) => setOptLevel(id)}
-            onCompile={handleCompileClick}
-            onJumpToResults={() => scrollToResults({ highlight: true })}
-            onSummaryLoaded={(scopeKey, counts) => setSummaryState({ scopeKey, counts })}
-          />
+          <div data-tour-target="optbar">
+            <OptimizationBar
+              code={code}
+              lang={lang}
+              optLevel={optLevel}
+              compileResult={compileResult}
+              compiling={compiling}
+              hasStatsForScope={hasStatsForScope}
+              statsAreFromPrevOpt={statsAreFromPrevOpt}
+              shownOpt={shownOpt}
+              textBytes={textBytes}
+              scrolledAway={scrolledAway}
+              onSelectOpt={(id) => setOptLevel(id)}
+              onCompile={handleCompileClick}
+              onJumpToResults={() => scrollToResults({ highlight: true })}
+              onSummaryLoaded={(scopeKey, counts) => setSummaryState({ scopeKey, counts })}
+            />
+          </div>
 
           {/* Old GCC Warning Banner if < 11 */}
           {isOldGcc && (
@@ -526,38 +533,42 @@ export default function App() {
           />
 
           {/* 4. PIPELINE STEPPER */}
-          <FactoryConveyor
-            activeStageId={activeStageId}
-            onSelectStage={(id) => setActiveStageId(id)}
-            code={code}
-            compileResult={compileResult}
-            compiling={compiling}
-            tourStep={tourStep}
-          />
+          <div data-tour-target="pipeline">
+            <FactoryConveyor
+              activeStageId={activeStageId}
+              onSelectStage={(id) => setActiveStageId(id)}
+              code={code}
+              compileResult={compileResult}
+              compiling={compiling}
+              tourStep={tourStep}
+            />
+          </div>
 
           {/* 5. WORKBENCH: 5/12 Ink Editor + 7/12 Selected Stage Output */}
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-stretch">
-            <div className="lg:col-span-5">
+            <div data-tour-target="editor" className="lg:col-span-5">
               <CodeEditorTile
                 code={code}
                 lang={lang}
                 onChange={(val) => {
                   setCode(val);
                   setSelectedExampleId('');
+                  setSelectedSourceLine(null);
                   clearStatsForCodeChange();
                 }}
                 onCompile={handleCompileClick}
                 errorLocation={errorLocation}
                 compiling={compiling}
-                highlightedLine={highlightedLine}
+                highlightedLine={highlightedLine ?? selectedSourceLine}
                 highlightedLines={flowHighlightLines}
                 onHoverLine={setHighlightedLine}
+                onSelectLine={handleToggleSelectSourceLine}
                 canReset={!selectedExampleId}
                 onResetExample={handleResetExample}
               />
             </div>
 
-            <div className="lg:col-span-7">
+            <div data-tour-target="output" className="lg:col-span-7">
               <AnimatePresence mode="wait">
                 <motion.div
                   key={activeStage.id}
@@ -575,13 +586,19 @@ export default function App() {
                     loading={compiling}
                     slowLoading={slowLoading}
                     errorText={errorText}
-                    highlightedLine={highlightedLine}
+                    highlightedLine={highlightedLine ?? selectedSourceLine}
                     highlightedLines={flowHighlightLines}
+                    selectedSourceLine={selectedSourceLine}
                     onHoverSourceLine={setHighlightedLine}
+                    onSelectSourceLine={handleToggleSelectSourceLine}
                     optLevel={shownOpt}
                     o0AssemblyClean={hasO0ForScope ? o0Baseline.assemblyClean : ''}
                     justCompiled={justCompiled}
                     onCopyShareLink={handleCopyShareLink}
+                    posterMeta={{
+                      counts: summaryState.scopeKey === currentScopeKey ? summaryState.counts : null,
+                      textBytes
+                    }}
                   />
                 </motion.div>
               </AnimatePresence>
@@ -589,7 +606,7 @@ export default function App() {
           </div>
 
           {/* 6. EXPLORE TABS (underline style + fresh lime indicator dot) */}
-          <div id="lower-explainers">
+          <div id="lower-explainers" data-tour-target="explore">
             <Tabs
               tabs={LOWER_TABS}
               activeId={activeTab}

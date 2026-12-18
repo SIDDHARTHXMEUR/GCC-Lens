@@ -203,6 +203,21 @@ pre {
   border-radius: 4px;
 }
 
+/* Earth-tone cross-stage line identity markers */
+.editor-line-id-0 { border-left: 3px solid #6B8F5E !important; }
+.editor-line-id-1 { border-left: 3px solid #B8893B !important; }
+.editor-line-id-2 { border-left: 3px solid #B8644A !important; }
+.editor-line-id-3 { border-left: 3px solid #8A8F7A !important; }
+.editor-line-id-4 { border-left: 3px solid #8F9B3F !important; }
+.editor-line-id-5 { border-left: 3px solid #7A5C45 !important; }
+
+.editor-line-tint-0 { background-color: rgba(107, 143, 94, 0.12); }
+.editor-line-tint-1 { background-color: rgba(184, 137, 59, 0.12); }
+.editor-line-tint-2 { background-color: rgba(184, 100, 74, 0.12); }
+.editor-line-tint-3 { background-color: rgba(138, 143, 122, 0.12); }
+.editor-line-tint-4 { background-color: rgba(143, 155, 63, 0.12); }
+.editor-line-tint-5 { background-color: rgba(122, 92, 69, 0.12); }
+
 /* No horizontal snap scrollbar chrome on mobile sticky bars */
 .no-scrollbar::-webkit-scrollbar {
   display: none;

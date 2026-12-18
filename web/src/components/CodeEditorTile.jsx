@@ -33,6 +33,7 @@ export function CodeEditorTile({
   highlightedLine,
   highlightedLines,
   onHoverLine,
+  onSelectLine,
   canReset,
   onResetExample
 }) {
@@ -41,8 +42,10 @@ export function CodeEditorTile({
   const decorationsRef = useRef([]);
   const onCompileRef = useRef(onCompile);
   const onHoverLineRef = useRef(onHoverLine);
+  const onSelectLineRef = useRef(onSelectLine);
   onCompileRef.current = onCompile;
   onHoverLineRef.current = onHoverLine;
+  onSelectLineRef.current = onSelectLine;
 
   function handleBeforeMount(monaco) {
     monaco.editor.defineTheme('gcc-lens-pine', {
@@ -87,6 +90,12 @@ export function CodeEditorTile({
     editor.onMouseLeave(() => {
       onHoverLineRef.current?.(null);
     });
+    editor.onMouseDown((e) => {
+      const ln = e?.target?.position?.lineNumber || null;
+      if (ln && onSelectLineRef.current) {
+        onSelectLineRef.current(ln);
+      }
+    });
   }
 
   useEffect(() => {
@@ -107,16 +116,25 @@ export function CodeEditorTile({
       }
     }
 
-    decorationsRef.current = editor.deltaDecorations(
-      decorationsRef.current,
-      Array.from(linesSet).map((ln) => ({
+    const nextDecorations = [];
+    for (let ln = 1; ln <= lineCount; ln += 1) {
+      const txt = model.getLineContent(ln).trim();
+      if (!txt) continue;
+      const paletteIdx = (ln - 1) % 6;
+      const active = linesSet.has(ln);
+      nextDecorations.push({
         range: new monaco.Range(ln, 1, ln, 1),
         options: {
-          isWholeLine: true,
-          className: 'editor-sync-highlight',
-          linesDecorationsClassName: 'editor-sync-glyph'
+          isWholeLine: active,
+          className: active ? `editor-line-tint-${paletteIdx}` : undefined,
+          linesDecorationsClassName: `editor-line-id-${paletteIdx}`
         }
-      }))
+      });
+    }
+
+    decorationsRef.current = editor.deltaDecorations(
+      decorationsRef.current,
+      nextDecorations
     );
   }, [highlightedLine, highlightedLines, code]);
 

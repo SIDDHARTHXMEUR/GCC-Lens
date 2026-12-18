@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { toPng } from 'html-to-image';
 import {
   describeInstruction,
   describeInstructionPair,
@@ -8,16 +7,34 @@ import {
 import { cleanGimpleLine, countLoopsInCfg } from '../lib/analysis';
 import { parseDotCfg } from '../lib/dotParser';
 import { explainCompileError } from '../lib/errorHelper';
+import { getLineIdentity, TOKENS } from '../styles/tokens';
 import { TwoVoiceText } from './JargonText';
 
-const PAIR_COLORS = [
-  '#0F2B21',
-  '#5D7A4E',
-  '#C9573B',
-  '#8C6E3B',
-  '#3A6657',
-  '#6E5744'
-];
+function isNonObviousInstruction(instr) {
+  return /^(?:movabs|sal|shl|sar|shr|lea|xor|jmp|je|jne|jl|jle|jg|jge|call|ret)\w*\b/i.test(
+    (instr || '').trim()
+  );
+}
+
+function describeGimpleTooltip(line) {
+  const t = (line || '').trim();
+  if (!t) return undefined;
+  if (/^if\s*\(/.test(t)) return 'GIMPLE branch · tests one condition and jumps to a label';
+  if (/^goto\b/.test(t)) return 'GIMPLE jump · transfers control straight to the target block';
+  if (/^return\b/.test(t)) return 'GIMPLE return · exits the function with the final value';
+  if (/=/.test(t)) return 'GIMPLE step · assigns one simple operation to a single target';
+  return undefined;
+}
+
+function lineMatchesSourceInGimple(line, sourceLineNum, sourceCode) {
+  if (!sourceLineNum || !line) return false;
+  if (new RegExp(`main\\.(?:c|cpp):${sourceLineNum}:`).test(line)) return true;
+  const srcText = (sourceCode || '').replace(/\r\n/g, '\n').split('\n')[sourceLineNum - 1] || '';
+  const assignMatch = srcText.trim().match(/^(?:int|long|char|short|unsigned)?\s*([A-Za-z_]\w*)\s*(?:=|\+=|-=|\*=)/);
+  if (!assignMatch) return false;
+  const varName = assignMatch[1];
+  return new RegExp(`\\b${varName}\\b`).test(line) && /=/.test(line);
+}
 
 function detectLoopSourceLinesFromCfg(cfgObj, code) {
   const loopSrcLines = new Set();
@@ -83,7 +100,9 @@ function CodeToAsmMapper({
   groups,
   highlightedLine,
   highlightedLines,
+  selectedLine,
   onHoverSourceLine,
+  onSelectSourceLine,
   loopSrcLines,
   cfgLoopCount
 }) {
@@ -94,18 +113,20 @@ function CodeToAsmMapper({
   const isTruncated = groups.length > MAX_GROUPS && !showAllGroups;
   const visibleGroups = isTruncated ? groups.slice(0, MAX_GROUPS) : groups;
   const hlSet = useMemo(() => new Set(highlightedLines || []), [highlightedLines]);
+  const seenMeanings = new Set();
 
   return (
     <div className="px-6 py-4">
       <div className="border-b hairline-cream pb-3">
         <p className="font-sans text-small text-[#55635A]">
-          Your source line, what it means in plain English, and the CPU instructions GCC emitted. Hover any row or editor line to highlight the match.
+          Click any line to lock cross-stage highlighting. Hover an underlined instruction for its Two-Voice note.
         </p>
       </div>
 
       <div className="divide-y hairline-cream">
         {visibleGroups.map((group, idx) => {
-          const color = PAIR_COLORS[idx % PAIR_COLORS.length];
+          const lineIdNum = group.sourceLine > 0 ? group.sourceLine : idx + 1;
+          const tone = getLineIdentity(lineIdNum);
           const srcIdx = group.sourceLine > 0 ? group.sourceLine - 1 : -1;
           const srcText =
             srcIdx >= 0 && srcIdx < sourceLines.length
@@ -115,6 +136,7 @@ function CodeToAsmMapper({
           const matchKey = `${idx}-${group.sourceLine}`;
           const isHighlighted =
             hoveredKey === matchKey ||
+            (selectedLine && group.sourceLine === selectedLine) ||
             (highlightedLine && group.sourceLine === highlightedLine) ||
             (group.sourceLine > 0 && hlSet.has(group.sourceLine));
           const inLoop = groupBelongsToLoop(group, loopSrcLines, cfgLoopCount);
@@ -122,6 +144,9 @@ function CodeToAsmMapper({
           return (
             <div
               key={matchKey}
+              onClick={() => {
+                if (group.sourceLine > 0) onSelectSourceLine?.(group.sourceLine);
+              }}
               onMouseEnter={() => {
                 setHoveredKey(matchKey);
                 if (group.sourceLine > 0) onHoverSourceLine?.(group.sourceLine);
@@ -130,21 +155,18 @@ function CodeToAsmMapper({
                 setHoveredKey(null);
                 onHoverSourceLine?.(null);
               }}
-              className={`grid grid-cols-1 gap-3 px-2 py-3.5 transition-colors lg:grid-cols-12 ${
-                isHighlighted
-                  ? 'bg-[#DDE3D0]/85'
-                  : inLoop
-                    ? 'bg-[#E9E4CE]/70 hover:bg-[#DDE3D0]/65'
-                    : 'hover:bg-[#F1EDE0]/70'
-              }`}
+              style={{
+                backgroundColor: isHighlighted ? tone.tint : inLoop ? 'rgba(233, 228, 206, 0.55)' : undefined
+              }}
+              className="grid cursor-pointer grid-cols-1 gap-3 px-2 py-3.5 transition-colors hover:bg-[#F1EDE0]/70 lg:grid-cols-12"
             >
               {/* Column 1: C Source line */}
               <div
-                className="flex flex-col gap-1 border-l-2 pl-3 lg:col-span-4"
-                style={{ borderLeftColor: color }}
+                className="flex flex-col gap-1 pl-3 lg:col-span-4"
+                style={{ borderLeft: `3px solid ${tone.hex}` }}
               >
                 <div className="flex items-start gap-2.5">
-                  <span className="mono-label mt-0.5 shrink-0 text-[#55635A]">
+                  <span className="mono-label mt-0.5 shrink-0 text-[#4A5A50]">
                     {group.sourceLine > 0 ? `L${group.sourceLine}` : 'SETUP'}
                   </span>
                   <code className="break-words font-mono text-code leading-relaxed text-[#111A14]">
@@ -158,15 +180,15 @@ function CodeToAsmMapper({
                 )}
               </div>
 
-              {/* Column 2: Plain-English sentence */}
+              {/* Column 2: Plain-English sentence (once per source line) */}
               <div className="font-sans text-small leading-relaxed text-[#111A14] lg:border-l lg:border-[#CFCABA] lg:pl-4 lg:col-span-3">
                 {englishSummary}
               </div>
 
-              {/* Column 3: Assembly instructions + meanings */}
+              {/* Column 3: Assembly instructions + non-repetitive inline notes */}
               <div
-                className="space-y-1.5 border-l-2 pl-3 lg:col-span-5"
-                style={{ borderLeftColor: color }}
+                className="space-y-1.5 pl-3 lg:col-span-5"
+                style={{ borderLeft: `3px solid ${tone.hex}` }}
               >
                 {group.instructions.map((instr, iIdx) => {
                   const pairMeaning =
@@ -174,15 +196,27 @@ function CodeToAsmMapper({
                       ? describeInstructionPair(group.instructions[iIdx - 1], instr)
                       : '';
                   const meaning = pairMeaning || describeInstruction(instr);
+                  const mnemonic = (instr.trim().split(/\s+/)[0] || '').toLowerCase();
+                  const isFirstSeen = meaning && !seenMeanings.has(`${mnemonic}:${meaning}`);
+                  const nonObvious = isNonObviousInstruction(instr);
+                  if (meaning) seenMeanings.add(`${mnemonic}:${meaning}`);
+                  const showInline = Boolean(meaning && (nonObvious || isFirstSeen));
+
                   return (
                     <div
                       key={iIdx}
                       className="flex flex-wrap items-baseline justify-between gap-2"
                     >
-                      <code className="font-mono text-code text-[#111A14]">
+                      <code
+                        tabIndex={meaning ? 0 : undefined}
+                        title={meaning || undefined}
+                        className={`font-mono text-code text-[#111A14] ${
+                          meaning ? 'underline decoration-dotted decoration-[#55635A] underline-offset-4 cursor-help' : ''
+                        }`}
+                      >
                         {instr}
                       </code>
-                      {meaning && (
+                      {showInline && (
                         <span className="font-sans text-label text-[#55635A]">
                           {meaning}
                         </span>
@@ -207,54 +241,6 @@ function CodeToAsmMapper({
           </button>
         </div>
       )}
-    </div>
-  );
-}
-
-export function StageSimpleWordsBox({
-  stage,
-  hasPrev = false,
-  hasNext = false,
-  onPrevStage,
-  onNextStage
-}) {
-  return (
-    <div className="tile-cream px-6 py-5">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-baseline gap-2.5">
-          <span className="font-mono text-label uppercase tracking-[0.08em] text-[#4A5A50]">
-            ({stage.num})
-          </span>
-          <span className="font-serif text-h3 text-[#111A14]">{stage.plain}</span>
-          <span className="font-mono text-label text-[#4A5A50]">{stage.tech}</span>
-        </div>
-        {(onPrevStage || onNextStage) && (
-          <div className="flex items-center gap-1.5 font-mono text-label">
-            <button
-              type="button"
-              onClick={onPrevStage}
-              disabled={!hasPrev}
-              aria-label="Previous compiler stage"
-              className="rounded-[10px] border hairline-cream bg-[#F1EDE0] px-2.5 py-1 text-[#111A14] transition-colors hover:bg-[#DDE3D0] disabled:opacity-35"
-            >
-              ← Prev
-            </button>
-            <button
-              type="button"
-              onClick={onNextStage}
-              disabled={!hasNext}
-              aria-label="Next compiler stage"
-              className="rounded-[10px] border hairline-cream bg-[#F1EDE0] px-2.5 py-1 text-[#111A14] transition-colors hover:bg-[#DDE3D0] disabled:opacity-35"
-            >
-              Next →
-            </button>
-          </div>
-        )}
-      </div>
-
-      <p className="mt-2 font-serif text-h3 leading-snug text-[#111A14] sm:text-h2">
-        <TwoVoiceText text={stage.sentence} />
-      </p>
     </div>
   );
 }
@@ -291,11 +277,14 @@ export function StageOutputTile({
   errorText,
   highlightedLine,
   highlightedLines,
+  selectedSourceLine,
   onHoverSourceLine,
+  onSelectSourceLine,
   optLevel,
   o0AssemblyClean,
   justCompiled = false,
-  onCopyShareLink
+  onCopyShareLink,
+  posterMeta = {}
 }) {
   const sectionRef = useRef(null);
   const [showRaw, setShowRaw] = useState(false);
@@ -423,20 +412,96 @@ export function StageOutputTile({
   }
 
   async function handleSaveImage() {
-    if (!sectionRef.current || savingImage) return;
+    if (savingImage) return;
     setSavingImage(true);
+    let posterEl = null;
     try {
-      const dataUrl = await toPng(sectionRef.current, {
-        backgroundColor: '#F1EDE0',
-        pixelRatio: 2
+      const { toPng } = await import('html-to-image');
+      posterEl = document.createElement('div');
+      posterEl.style.position = 'fixed';
+      posterEl.style.left = '-9999px';
+      posterEl.style.top = '0';
+      posterEl.style.width = '1600px';
+      posterEl.style.padding = '48px';
+      posterEl.style.backgroundColor = TOKENS.colors.canvas;
+      posterEl.style.color = TOKENS.colors.textPrimary;
+      posterEl.style.fontFamily = TOKENS.fonts.sans;
+
+      const summaryEntries = posterMeta?.counts
+        ? Object.entries(posterMeta.counts)
+            .filter(([, v]) => Number.isFinite(v))
+            .map(([k, v]) => `-${k}: ${v}`)
+            .join('   ·   ')
+        : `-${optLevel || 'O0'}: ${displayedCount} lines`;
+      const bytesText = Number.isFinite(posterMeta?.textBytes) ? `${posterMeta.textBytes}\u00A0B` : '';
+      const previewLines = (outputText || '').split('\n').slice(0, 32).join('\n');
+
+      posterEl.innerHTML = '';
+      const wrap = document.createElement('div');
+      wrap.style.backgroundColor = TOKENS.colors.paper;
+      wrap.style.border = `1px solid ${TOKENS.colors.hairline}`;
+      wrap.style.borderRadius = '16px';
+      wrap.style.padding = '40px';
+
+      const topRow = document.createElement('div');
+      topRow.style.display = 'flex';
+      topRow.style.justifyContent = 'space-between';
+      topRow.style.alignItems = 'baseline';
+      topRow.style.borderBottom = `1px solid ${TOKENS.colors.hairline}`;
+      topRow.style.paddingBottom = '20px';
+      topRow.innerHTML = `
+        <span style="font-family:${TOKENS.fonts.serif};font-size:${TOKENS.fontSize.h2}px;">GCC Lens</span>
+        <span style="font-family:${TOKENS.fonts.mono};font-size:${TOKENS.fontSize.small}px;color:${TOKENS.colors.textTech};">${summaryEntries}${bytesText ? `   ·   ${bytesText}` : ''}</span>
+      `;
+      wrap.appendChild(topRow);
+
+      const hTitle = document.createElement('div');
+      hTitle.style.fontFamily = TOKENS.fonts.serif;
+      hTitle.style.fontSize = `${TOKENS.fontSize.h1}px`;
+      hTitle.style.lineHeight = '48px';
+      hTitle.style.marginTop = '24px';
+      hTitle.textContent = posterMeta?.insight || `${stage.plain} (${stage.tech}) · -${optLevel || 'O0'}`;
+      wrap.appendChild(hTitle);
+
+      const stageBadge = document.createElement('div');
+      stageBadge.style.fontFamily = TOKENS.fonts.mono;
+      stageBadge.style.fontSize = `${TOKENS.fontSize.label}px`;
+      stageBadge.style.textTransform = 'uppercase';
+      stageBadge.style.letterSpacing = '0.08em';
+      stageBadge.style.color = TOKENS.colors.textTech;
+      stageBadge.style.marginTop = '16px';
+      stageBadge.textContent = `(${stage.num}) ${stage.plain} · ${stage.tech} · ${gccCommand || 'main.c'}`;
+      wrap.appendChild(stageBadge);
+
+      const preBox = document.createElement('pre');
+      preBox.style.marginTop = '20px';
+      preBox.style.padding = '24px';
+      preBox.style.borderRadius = '12px';
+      preBox.style.backgroundColor = TOKENS.colors.inkSurface;
+      preBox.style.color = TOKENS.colors.textOnInk;
+      preBox.style.fontFamily = TOKENS.fonts.mono;
+      preBox.style.fontSize = `${TOKENS.fontSize.code}px`;
+      preBox.style.lineHeight = '22px';
+      preBox.style.whiteSpace = 'pre-wrap';
+      preBox.textContent = previewLines;
+      wrap.appendChild(preBox);
+
+      posterEl.appendChild(wrap);
+      document.body.appendChild(posterEl);
+
+      const dataUrl = await toPng(posterEl, {
+        width: 1600,
+        backgroundColor: TOKENS.colors.canvas,
+        pixelRatio: 1
       });
       const a = document.createElement('a');
       a.href = dataUrl;
-      a.download = `gcc-lens-${stage.id}-${optLevel || 'O0'}.png`;
+      a.download = `gcc-lens-poster-${stage.id}-${optLevel || 'O0'}.png`;
       a.click();
     } catch {
       // Canvas export unavailable
     } finally {
+      if (posterEl && posterEl.parentNode) posterEl.parentNode.removeChild(posterEl);
       setSavingImage(false);
     }
   }
@@ -924,7 +989,9 @@ export function StageOutputTile({
             groups={asmGroups}
             highlightedLine={highlightedLine}
             highlightedLines={highlightedLines}
+            selectedLine={selectedSourceLine}
             onHoverSourceLine={onHoverSourceLine}
+            onSelectSourceLine={onSelectSourceLine}
             loopSrcLines={loopSrcLines}
             cfgLoopCount={cfgLoopCount}
           />
@@ -935,33 +1002,89 @@ export function StageOutputTile({
         (stage.id === 'source' ||
           (!errorText &&
             outputText &&
-            !(stage.id === 'assembly' && !showRaw && asmViewMode === 'mapped' && asmGroups.length > 0))) && (
-          <div className="overflow-x-auto bg-[#F7F4EA] px-3 py-3">
-            <table className="w-full border-collapse font-mono text-code leading-code">
-              <tbody>
-                {(lines.length > MAX_LINES && !showAllLines ? lines.slice(0, MAX_LINES) : lines).map((line, idx) => (
-                  <tr key={idx} className="hover:bg-[#F1EDE0]">
-                    <td className="w-10 select-none pr-3 text-right align-top text-[#55635A]">
-                      {idx + 1}
-                    </td>
-                    <td className="whitespace-pre-wrap break-all pr-4 text-[#111A14]">{line || ' '}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            {lines.length > MAX_LINES && (
-              <div className="mt-3 flex justify-center border-t hairline-cream pt-3">
-                <button
-                  type="button"
-                  onClick={() => setShowAllLines((v) => !v)}
-                  className="rounded-[10px] border hairline-cream bg-[#F1EDE0] px-4 py-1.5 font-mono text-label text-[#111A14] hover:bg-[#DDE3D0]"
-                >
-                  {showAllLines ? `Show first ${MAX_LINES} lines` : `Show all (${lines.length} lines)`}
-                </button>
-              </div>
-            )}
-          </div>
-        )}
+            !(stage.id === 'assembly' && !showRaw && asmViewMode === 'mapped' && asmGroups.length > 0))) && (() => {
+          const activeLineNum = selectedSourceLine || highlightedLine;
+          const visibleRows = lines.length > MAX_LINES && !showAllLines ? lines.slice(0, MAX_LINES) : lines;
+          const hasAnyGimpleMatch =
+            stage.id === 'gimple' &&
+            activeLineNum > 0 &&
+            lines.some((ln) => lineMatchesSourceInGimple(ln, activeLineNum, code));
+          const showUnmappedNote =
+            activeLineNum > 0 &&
+            stage.id !== 'source' &&
+            stage.id !== 'assembly' &&
+            (stage.id !== 'gimple' || !hasAnyGimpleMatch);
+          const tone = activeLineNum > 0 ? getLineIdentity(activeLineNum) : null;
+
+          return (
+            <div className="overflow-x-auto bg-[#F7F4EA] px-3 py-3">
+              {showUnmappedNote && (
+                <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 rounded-[10px] border hairline-cream bg-[#F1EDE0] px-3.5 py-2 font-sans text-label text-[#55635A]">
+                  <span>
+                    Line {activeLineNum} links directly inside Assembly and GIMPLE; showing the full transformed output here.
+                  </span>
+                  {selectedSourceLine && onSelectSourceLine && (
+                    <button
+                      type="button"
+                      onClick={() => onSelectSourceLine(selectedSourceLine)}
+                      className="font-mono text-label text-[#111A14] underline underline-offset-4"
+                    >
+                      Clear selection
+                    </button>
+                  )}
+                </div>
+              )}
+              <table className="w-full border-collapse font-mono text-code leading-code">
+                <tbody>
+                  {visibleRows.map((line, idx) => {
+                    const isGimpleHit =
+                      stage.id === 'gimple' &&
+                      activeLineNum > 0 &&
+                      lineMatchesSourceInGimple(line, activeLineNum, code);
+                    const gimpleTip = stage.id === 'gimple' ? describeGimpleTooltip(line) : undefined;
+                    return (
+                      <tr
+                        key={idx}
+                        style={
+                          isGimpleHit && tone
+                            ? {
+                                backgroundColor: tone.tint,
+                                borderLeft: `3px solid ${tone.hex}`
+                              }
+                            : undefined
+                        }
+                        className={isGimpleHit ? '' : 'hover:bg-[#F1EDE0]'}
+                      >
+                        <td className="w-10 select-none pr-3 text-right align-top text-[#55635A]">
+                          {idx + 1}
+                        </td>
+                        <td
+                          title={gimpleTip}
+                          className={`whitespace-pre-wrap break-all pr-4 text-[#111A14] ${
+                            gimpleTip ? 'cursor-help underline decoration-dotted decoration-[#CFCABA] underline-offset-4' : ''
+                          }`}
+                        >
+                          {line || ' '}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+              {lines.length > MAX_LINES && (
+                <div className="mt-3 flex justify-center border-t hairline-cream pt-3">
+                  <button
+                    type="button"
+                    onClick={() => setShowAllLines((v) => !v)}
+                    className="rounded-[10px] border hairline-cream bg-[#F1EDE0] px-4 py-1.5 font-mono text-label text-[#111A14] hover:bg-[#DDE3D0]"
+                  >
+                    {showAllLines ? `Show first ${MAX_LINES} lines` : `Show all (${lines.length} lines)`}
+                  </button>
+                </div>
+              )}
+            </div>
+          );
+        })()}
 
       {gccCommand && (
         <div className="flex flex-wrap items-center justify-between gap-2 border-t hairline-cream bg-[#F1EDE0]/65 px-5 py-2.5">

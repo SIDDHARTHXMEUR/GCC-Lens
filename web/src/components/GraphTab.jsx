@@ -1,4 +1,4 @@
-import { TOKENS } from '../styles/tokens';
+import { TOKENS, getLineIdentity } from '../styles/tokens';
 import { useEffect, useMemo, useState } from 'react';
 import { compileSource } from '../lib/api';
 import { cleanGimpleLine, countLoopsInCfg } from '../lib/analysis';
@@ -45,6 +45,7 @@ function FlowMapSvg({
   onSelectBlock,
   markerSuffix,
   travelDotPos,
+  sourceCode = '',
   sharedWidth = null,
   sharedHeight = null
 }) {
@@ -239,6 +240,21 @@ function FlowMapSvg({
               stroke={isDotHere ? '#CDF25A' : isSelected ? '#111A14' : '#0F2B21'}
               strokeWidth={isDotHere ? 3 : isSelected ? 2.5 : 1.5}
             />
+            {node.kind === 'block' && (() => {
+              const matchedLines = matchBlockToSourceLines(node, sourceCode);
+              const primaryLine = matchedLines[0] || Number(String(node.id).replace(/\D/g, '')) || 1;
+              const tone = getLineIdentity(primaryLine);
+              return (
+                <rect
+                  x={2}
+                  y={6}
+                  width={4}
+                  height={Math.max(12, node.height - 12)}
+                  rx={2}
+                  fill={tone.hex}
+                />
+              );
+            })()}
             <text
               x={node.width / 2}
               y={node.height / 2 - 9}
@@ -649,6 +665,7 @@ export function GraphTab({ code, lang, optLevel, compileResult, loading, onHighl
                     <FlowMapSvg
                       graph={optLevel === 'O0' ? activeGraph : o0Graph}
                       layerTag="O0"
+                      sourceCode={code}
                       selectedBlockKey={selectedBlock?.key || null}
                       onSelectBlock={setSelectedBlock}
                       markerSuffix="single-o0"
@@ -680,6 +697,7 @@ export function GraphTab({ code, lang, optLevel, compileResult, loading, onHighl
                     <FlowMapSvg
                       graph={afterGraph}
                       layerTag={afterTag}
+                      sourceCode={code}
                       selectedBlockKey={selectedBlock?.key || null}
                       onSelectBlock={setSelectedBlock}
                       markerSuffix="single-after"
@@ -703,6 +721,7 @@ export function GraphTab({ code, lang, optLevel, compileResult, loading, onHighl
                     <FlowMapSvg
                       graph={activeGraph}
                       layerTag="O0"
+                      sourceCode={code}
                       selectedBlockKey={selectedBlock?.key || null}
                       onSelectBlock={setSelectedBlock}
                       markerSuffix="left"
@@ -725,6 +744,7 @@ export function GraphTab({ code, lang, optLevel, compileResult, loading, onHighl
                       <FlowMapSvg
                         graph={o3PreviewGraph}
                         layerTag="O3"
+                        sourceCode={code}
                         selectedBlockKey={selectedBlock?.key || null}
                         onSelectBlock={setSelectedBlock}
                         markerSuffix="right"
@@ -753,6 +773,7 @@ export function GraphTab({ code, lang, optLevel, compileResult, loading, onHighl
                     <FlowMapSvg
                       graph={o0Graph}
                       layerTag="O0"
+                      sourceCode={code}
                       selectedBlockKey={selectedBlock?.key || null}
                       onSelectBlock={setSelectedBlock}
                       markerSuffix="left"
@@ -773,6 +794,7 @@ export function GraphTab({ code, lang, optLevel, compileResult, loading, onHighl
                   <FlowMapSvg
                     graph={activeGraph}
                     layerTag={optLevel}
+                    sourceCode={code}
                     selectedBlockKey={selectedBlock?.key || null}
                     onSelectBlock={setSelectedBlock}
                     markerSuffix="right"

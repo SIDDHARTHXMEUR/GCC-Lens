@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { runCInterpreter } from '../lib/cInterpreter';
+import { getLineIdentity } from '../styles/tokens';
 
 function ArrayBarsVisualizer({ name, values, barIds, comparedIndices, swappedIndices }) {
   const maxAbs = Math.max(1, ...values.map((v) => Math.abs(v)));
@@ -375,6 +376,7 @@ export function WatchItRunTab({ code, onUpdateCode }) {
                 const lineNum = idx + 1;
                 const isActive = currentStep?.line === lineNum;
                 const hasStep = sim.steps.some((s) => s.line === lineNum);
+                const tone = getLineIdentity(lineNum);
                 return (
                   <button
                     key={lineNum}
@@ -390,9 +392,17 @@ export function WatchItRunTab({ code, onUpdateCode }) {
                       }
                     }}
                     title={hasStep ? `Jump to execution step on line ${lineNum}` : undefined}
+                    style={{
+                      borderLeft: isActive
+                        ? '3px solid #CDF25A'
+                        : line.trim()
+                          ? `3px solid ${tone.hex}`
+                          : '3px solid transparent',
+                      backgroundColor: isActive ? '#1A4334' : undefined
+                    }}
                     className={`flex w-full items-start gap-3 rounded px-2 py-0.5 text-left transition-colors ${
                       isActive
-                        ? 'border-l-4 border-l-[#CDF25A] bg-[#1A4334] text-[#F1EDE0]'
+                        ? 'text-[#F1EDE0]'
                         : hasStep
                           ? 'text-[#EFEBDD]/80 hover:bg-[#16382B] hover:text-[#F1EDE0]'
                           : 'cursor-default text-[#EFEBDD]/80'

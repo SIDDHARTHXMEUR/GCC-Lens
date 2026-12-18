@@ -41,3 +41,8 @@ export const TOKENS = {
     slow: 0.36
   }
 } as const;
+
+export function getLineIdentity(lineNumber: number) {
+  const n = Math.max(1, Number(lineNumber) || 1);
+  return TOKENS.lineIdentity[(n - 1) % TOKENS.lineIdentity.length];
+}

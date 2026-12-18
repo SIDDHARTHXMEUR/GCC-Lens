@@ -179,7 +179,7 @@ export function CompareTab({ code, lang, currentOpt, currentResult, onJumpToFlow
   return (
     <section aria-label="What changed story and diff" className="space-y-6">
       {/* 3 Big-Number Story Cards */}
-      <div className="tile-sage p-6">
+      <div className="tile-paper p-6">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="mono-label text-[#55635A]">
             Optimization Story · -{leftOpt} to -{rightOpt}
@@ -305,13 +305,13 @@ export function CompareTab({ code, lang, currentOpt, currentResult, onJumpToFlow
                   }}
                   className="font-mono text-label text-[#CDF25A] underline-offset-4 hover:underline"
                 >
-                  View diff -&gt;
+                  View diff →
                 </button>
               </div>
               <div className="my-2 font-serif text-h1 italic text-[#CDF25A]">
-                {story.leftAsm} -&gt; {story.rightAsm}
+                {story.leftAsm} → {story.rightAsm}
               </div>
-              <p className="font-sans text-small leading-relaxed text-[#F1EDE0]/85">
+              <p className="font-sans text-small leading-relaxed text-[#EFEBDD]/85">
                 <JargonText text={story.instrCaption} />
               </p>
             </div>
@@ -340,7 +340,7 @@ export function CompareTab({ code, lang, currentOpt, currentResult, onJumpToFlow
                   }}
                   className="font-mono text-label text-[#0F2B21] underline-offset-4 hover:underline"
                 >
-                  Flow map -&gt;
+                  Flow map →
                 </button>
               </div>
               <div className="my-2 font-serif text-h1 italic text-[#0F2B21]">

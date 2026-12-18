@@ -127,9 +127,8 @@ pre {
   border-radius: 16px;
 }
 
-/* Soft callout / diff tint */
-.callout-sage,
-.tile-sage {
+/* Soft callout / diff tint only (never an outer panel surface) */
+.callout-sage {
   background-color: #E7ECDD;
   border: 1px solid #C5CCB6;
   border-radius: 16px;

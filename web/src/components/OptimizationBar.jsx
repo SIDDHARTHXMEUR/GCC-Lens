@@ -5,6 +5,7 @@ import { OPT_LEVELS } from '../data/stages';
 import { compileSummary } from '../lib/api';
 import { TOKENS } from '../styles/tokens';
 import { CountUpNumber } from './CountUpNumber';
+import { Button, Tooltip } from './ui';
 
 function formatDeltaShort(current, baseline) {
   if (!Number.isFinite(current) || !Number.isFinite(baseline)) return null;
@@ -30,7 +31,6 @@ export function OptimizationBar({
   onSummaryLoaded
 }) {
   const [countsState, setCountsState] = useState({ scope: '', map: {} });
-  const [sizeInfoOpen, setSizeInfoOpen] = useState(false);
   const currentScope = `${lang}:${code}`;
   const loadedScopeRef = useRef('');
   const onSummaryLoadedRef = useRef(onSummaryLoaded);
@@ -254,48 +254,21 @@ export function OptimizationBar({
               />
             )}
 
-            <div
-              className="relative"
-              onMouseEnter={() => setSizeInfoOpen(true)}
-              onMouseLeave={() => setSizeInfoOpen(false)}
-            >
-              <button
-                type="button"
-                aria-label={COPY.optBar.sizeTooltip}
-                onClick={() => setSizeInfoOpen((v) => !v)}
-                onFocus={() => setSizeInfoOpen(true)}
-                onBlur={() => setSizeInfoOpen(false)}
-                className="flex h-5 w-5 items-center justify-center rounded-full border hairline-cream bg-[#F7F4EA] font-mono text-label text-[#4A5A50] hover:text-[#111A14]"
-              >
-                i
-              </button>
-              {sizeInfoOpen && (
-                <div
-                  role="tooltip"
-                  className="absolute right-0 top-full z-40 mt-2 w-56 rounded-[10px] border border-[#CFCABA] bg-[#0F2B21] p-3 font-sans text-label text-[#EFEBDD]"
-                >
-                  {COPY.optBar.sizeTooltip}
-                </div>
-              )}
-            </div>
+            <Tooltip text={COPY.optBar.sizeTooltip} label={COPY.optBar.sizeTooltip} />
           </div>
 
           {scrolledAway && (
-            <button
-              type="button"
-              onClick={onJumpToResults}
-              className="h-9 rounded-[10px] border border-[#0F2B21] bg-[#E7ECDD] px-3 font-sans text-small font-medium text-[#111A14] hover:bg-[#CDF25A]"
-            >
+            <Button variant="secondary" onClick={onJumpToResults}>
               Jump to results
-            </button>
+            </Button>
           )}
 
-          <button
-            type="button"
+          <Button
+            variant="primary"
             onClick={onCompile}
             disabled={compiling}
             aria-label="Compile code with GCC"
-            className="group inline-flex h-9 items-center gap-2 rounded-[10px] bg-[#0F2B21] px-4 font-sans text-small font-medium text-[#EFEBDD] transition-colors hover:bg-[#CDF25A] hover:text-[#111A14] disabled:opacity-60"
+            className="group px-4"
           >
             <span>{compiling ? COPY.optBar.compiling : COPY.optBar.compile}</span>
             <span
@@ -304,7 +277,7 @@ export function OptimizationBar({
             >
               →
             </span>
-          </button>
+          </Button>
         </div>
       </div>
 

@@ -178,7 +178,7 @@ export function WatchItRunTab({ code, onUpdateCode }) {
   return (
     <section aria-label="Watch it run interactive player" className="space-y-6">
       {/* Intro + Controls Tile */}
-      <div className="tile-sage flex flex-wrap items-center justify-between gap-4 px-6 py-5">
+      <div className="tile-paper flex flex-wrap items-center justify-between gap-4 px-6 py-5">
         <div>
           <span className="mono-label text-[#55635A]">
             Live Trace · Step {stepIdx + 1} / {sim.steps.length} (Player)

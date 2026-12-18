@@ -16,6 +16,7 @@ import { InsightHeadline } from './components/InsightHeadline';
 import { GlossaryModal, ShortcutsModal } from './components/JargonText';
 import { TourPanel } from './components/TourPanel';
 import { DebugPanel } from './components/DebugPanel';
+import { Button, Segmented, Tabs } from './components/ui';
 import { COPY } from './copy';
 
 class TabErrorBoundary extends Component {
@@ -431,65 +432,38 @@ export default function App() {
             </div>
 
             <nav aria-label="Primary actions" className="flex flex-wrap items-center gap-2">
-              <div
-                role="group"
-                aria-label="Language"
-                className="inline-flex h-9 items-center rounded-[10px] border hairline-cream bg-[#F1EDE0] p-0.5"
-              >
-                {['c', 'cpp'].map((item) => {
-                  const isActive = lang === item;
-                  return (
-                    <button
-                      key={item}
-                      type="button"
-                      aria-pressed={isActive}
-                      onClick={() => handleChangeLanguage(item)}
-                      className={`h-7 rounded-[8px] px-2.5 font-mono text-label font-medium uppercase transition-colors ${
-                        isActive
-                          ? 'border-b-2 border-b-[#CDF25A] bg-[#0F2B21] text-[#EFEBDD]'
-                          : 'text-[#4A5A50] hover:text-[#111A14]'
-                      }`}
-                    >
-                      {item === 'cpp' ? 'C++' : 'C'}
-                    </button>
-                  );
-                })}
-              </div>
+              <Segmented
+                ariaLabel="Language"
+                layoutId="header-lang-pill"
+                value={lang}
+                onChange={handleChangeLanguage}
+                options={[
+                  { id: 'c', label: 'C' },
+                  { id: 'cpp', label: 'C++' }
+                ]}
+              />
 
-              <button
-                type="button"
-                onClick={() => goToTourStep(0)}
-                className="h-9 rounded-[10px] border border-[#0F2B21] bg-[#E7ECDD] px-3.5 font-sans text-small font-medium text-[#111A14] transition-colors hover:bg-[#0F2B21] hover:text-[#EFEBDD]"
-              >
+              <Button variant="secondary" onClick={() => goToTourStep(0)}>
                 {COPY.nav.tour}
-              </button>
+              </Button>
 
-              <button
-                type="button"
-                onClick={handleCopyShareLink}
-                aria-label="Share link"
-                className="h-9 rounded-[10px] border hairline-cream px-3 font-mono text-label uppercase text-[#111A14] hover:bg-[#F1EDE0]"
-              >
+              <Button variant="secondary" onClick={handleCopyShareLink} aria-label="Share link">
                 {shareCopied ? COPY.nav.copied : COPY.nav.share}
-              </button>
+              </Button>
 
-              <button
-                type="button"
-                onClick={() => setGlossaryOpen(true)}
-                className="h-9 rounded-[10px] border hairline-cream px-3 font-mono text-label uppercase text-[#111A14] hover:bg-[#F1EDE0]"
-              >
+              <Button variant="secondary" onClick={() => setGlossaryOpen(true)}>
                 {COPY.nav.glossary}
-              </button>
+              </Button>
 
-              <button
-                type="button"
+              <Button
+                variant="secondary"
                 aria-label="Keyboard shortcuts"
                 title="Keyboard shortcuts (?)"
                 onClick={() => setShortcutsOpen(true)}
-                className="flex h-9 w-9 items-center justify-center rounded-[10px] border hairline-cream font-mono text-label text-[#4A5A50] hover:bg-[#F1EDE0] hover:text-[#111A14]"
+                className="w-9 px-0 font-mono"
               >
                 ?
-              </button>
+              </Button>
             </nav>
           </motion.header>
 
@@ -615,51 +589,23 @@ export default function App() {
           </div>
 
           {/* 6. EXPLORE TABS (underline style + fresh lime indicator dot) */}
-          <div id="lower-explainers" className="border-b hairline-cream pt-2">
-            <div
-              role="tablist"
-              aria-label="Explore compiled views"
-              className="flex flex-wrap items-center gap-6 sm:gap-8"
-            >
-              {LOWER_TABS.map((tab) => {
-                const selected = activeTab === tab.id;
-                const hasFresh =
-                  compileResult?.ok &&
-                  ((tab.id === 'graph' && Boolean(compileResult.cfg)) ||
-                    (tab.id === 'passes' && Boolean(compileResult.passes?.length)) ||
-                    (tab.id === 'compare' && Boolean(compileResult.assembly)) ||
-                    tab.id === 'watch');
-                return (
-                  <button
-                    key={tab.id}
-                    role="tab"
-                    type="button"
-                    aria-selected={selected}
-                    onClick={() => setActiveTab(tab.id)}
-                    className={`relative flex items-center gap-2 pb-3 font-sans text-small font-medium transition-colors ${
-                      selected
-                        ? 'text-[#111A14]'
-                        : 'text-[#55635A] hover:text-[#111A14]'
-                    }`}
-                  >
-                    <span>{tab.label}</span>
-                    {hasFresh && (
-                      <span
-                        title="Fresh compiler data ready"
-                        className="h-1.5 w-1.5 rounded-full bg-[#CDF25A] ring-1 ring-[#0F2B21]/40"
-                      />
-                    )}
-                    {selected && (
-                      <motion.span
-                        layoutId="lower-tab-underline"
-                        transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
-                        className="absolute inset-x-0 bottom-[-1px] h-[2px] bg-[#0F2B21]"
-                      />
-                    )}
-                  </button>
-                );
-              })}
-            </div>
+          <div id="lower-explainers">
+            <Tabs
+              tabs={LOWER_TABS}
+              activeId={activeTab}
+              onChange={setActiveTab}
+              ariaLabel="Explore compiled views"
+              freshMap={
+                compileResult?.ok
+                  ? {
+                      watch: true,
+                      graph: Boolean(compileResult.cfg),
+                      compare: Boolean(compileResult.assembly),
+                      passes: Boolean(compileResult.passes?.length)
+                    }
+                  : {}
+              }
+            />
           </div>
 
           <main>

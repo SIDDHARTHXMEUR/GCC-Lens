@@ -100,7 +100,7 @@ export function TourPanel({
     const allAnswered = answeredCount === QUIZ_QUESTIONS.length;
 
     return (
-      <section aria-label="Tour comprehension check" className="tile-sage space-y-4 px-6 py-5">
+      <section aria-label="Tour comprehension check" className="tile-paper space-y-4 px-6 py-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <span className="mono-label text-[#55635A]">(Quick Check) 3 Questions</span>

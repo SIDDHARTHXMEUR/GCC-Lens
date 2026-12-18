@@ -122,7 +122,7 @@ export function PassesTab({ passes, loading }) {
             max={passes.length - 1}
             value={selectedIndex}
             onChange={(e) => setSelectedIndex(Number(e.target.value))}
-            className="h-1.5 w-full cursor-pointer appearance-none rounded-full bg-[#294F37] accent-[#C6F24E]"
+            className="lens-slider w-full cursor-pointer"
           />
           <div className="mt-2 flex items-center justify-between font-mono text-[11px] text-[#EFEBDD]/60">
             <span>{passes[0].name}</span>

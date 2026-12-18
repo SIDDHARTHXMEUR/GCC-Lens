@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
-import ReactDiffViewer from 'react-diff-viewer-continued';
+import ReactDiffViewerImport from 'react-diff-viewer-continued';
 import { OPT_LEVELS, STAGES } from '../data/stages';
 import { compileSource } from '../lib/api';
+
+const ReactDiffViewer = ReactDiffViewerImport?.default || ReactDiffViewerImport;
 
 const COMPARE_STAGES = [
   ...STAGES.filter((s) => s.apiField).map((s) => ({

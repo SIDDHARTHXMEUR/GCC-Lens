@@ -374,7 +374,11 @@ export default function App() {
                           }`}
                         >
                           <div className="flex items-center gap-3">
-                            <span className="font-mono text-xs text-[#5E6A60]">
+                            <span
+                              className={`font-mono text-xs ${
+                                isActive ? 'text-[#111A14]/80' : 'text-[#5E6A60]'
+                              }`}
+                            >
                               ({stage.num})
                             </span>
                             <span className="font-serif text-xl leading-none text-[#111A14]">
@@ -389,7 +393,11 @@ export default function App() {
                                 className="inline-block h-2 w-2 rounded-full bg-[#F0552D]"
                               />
                             )}
-                            <span className="mono-label text-[#5E6A60]">
+                            <span
+                              className={`mono-label ${
+                                isActive ? 'text-[#111A14]/80' : 'text-[#5E6A60]'
+                              }`}
+                            >
                               {isActive ? 'Viewing' : 'Inspect'}
                             </span>
                           </div>

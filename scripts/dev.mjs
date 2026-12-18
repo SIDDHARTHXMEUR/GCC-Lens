@@ -4,13 +4,17 @@ import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, '..');
-const npmCmd = process.platform === 'win32' ? 'npm.cmd' : 'npm';
 
 function launch(name, prefix) {
-  const child = spawn(npmCmd, ['--prefix', prefix, 'run', 'dev'], {
+  const isWin = process.platform === 'win32';
+  const cmd = isWin ? 'cmd.exe' : 'npm';
+  const args = isWin
+    ? ['/d', '/s', '/c', `npm --prefix ${prefix} run dev`]
+    : ['--prefix', prefix, 'run', 'dev'];
+
+  const child = spawn(cmd, args, {
     cwd: rootDir,
-    stdio: 'inherit',
-    shell: process.platform === 'win32'
+    stdio: 'inherit'
   });
 
   child.on('exit', (code) => {

@@ -404,14 +404,18 @@ export function CompareTab({ code, lang, currentOpt, currentResult, onJumpToFlow
           </div>
 
           <div className="flex flex-wrap items-center gap-4">
-            <div className="flex items-center gap-3 font-mono text-xs text-[#55635A]">
+            <div className="flex flex-wrap items-center gap-3 font-mono text-xs text-[#3A4740]">
               <span className="flex items-center gap-1.5">
-                <span className="inline-block h-3 w-3 rounded border border-[#CFCABA] bg-[#F3DFD9]" />
-                red = removed
+                <span className="inline-flex h-4 w-4 items-center justify-center rounded border border-[#9E3F27] border-dashed bg-[#F3DFD9] text-[10px] font-bold text-[#9E3F27]">
+                  -
+                </span>
+                removed (-O0)
               </span>
               <span className="flex items-center gap-1.5">
-                <span className="inline-block h-3 w-3 rounded border border-[#CFCABA] bg-[#E4EBD6]" />
-                green = added
+                <span className="inline-flex h-4 w-4 items-center justify-center rounded border border-[#0F2B21] bg-[#E4EBD6] text-[10px] font-bold text-[#0F2B21]">
+                  +
+                </span>
+                added (-{rightOpt})
               </span>
             </div>
 

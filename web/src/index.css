@@ -62,8 +62,8 @@
 
 .mono-label {
   font-family: 'IBM Plex Mono', ui-monospace, monospace;
-  font-size: 11px;
-  letter-spacing: 0.11em;
+  font-size: 12px;
+  letter-spacing: 0.09em;
   text-transform: uppercase;
 }
 

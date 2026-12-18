@@ -34,9 +34,9 @@ class TabErrorBoundary extends Component {
     if (this.state.error) {
       return (
         <section className="tile-cream border-l-4 border-l-[#C9573B] p-6">
-          <p className="mono-label text-[#111A14]">Something went wrong in this view</p>
-          <p className="mt-2 font-sans text-base text-[#55635A]">
-            {this.state.error.message || 'Unable to render this tab.'}
+          <p className="mono-label text-[#111A14]">Tab Recovery</p>
+          <p className="mt-2 font-sans text-base text-[#3A4740]">
+            This tab hit a problem. Try another or reload.
           </p>
         </section>
       );
@@ -461,8 +461,21 @@ export default function App() {
             </nav>
           </motion.header>
 
-          {/* 2. SLIM STICKY BAR (~56px tall): Opt Chips Left + Stat Chips Right */}
-          <div className="sticky top-2 z-30 tile-cream flex min-h-[56px] flex-wrap items-center justify-between gap-3 px-4 py-2">
+          {/* 2. SLIM STICKY BAR (~56px tall desktop, compact 2-row on phone): Opt Chips + Stat Chips + Compile */}
+          <div className="sticky top-2 z-30 tile-cream relative flex min-h-[56px] flex-col justify-between gap-2.5 px-4 py-2 lg:flex-row lg:items-center">
+            {compiling && (
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-x-3 bottom-0 h-[2px] overflow-hidden rounded-full"
+              >
+                <motion.div
+                  initial={{ x: '-45%' }}
+                  animate={{ x: '145%' }}
+                  transition={{ repeat: Infinity, duration: 1.15, ease: 'easeInOut' }}
+                  className="h-full w-1/3 bg-[#CDF25A]"
+                />
+              </div>
+            )}
             <div className="flex flex-wrap items-center gap-3">
               <span className="mono-label text-[#55635A] hidden sm:inline">Optimize</span>
               <div

@@ -716,7 +716,11 @@ export function StageOutputTile({
                     return (
                       <div
                         key={i}
-                        className={added ? 'bg-[#E4EBD6] px-2 text-[#111A14]' : 'px-2 text-[#111A14]'}
+                        className={
+                          added
+                            ? 'border-l-4 border-l-[#0F2B21] bg-[#E4EBD6] px-2 text-[#111A14]'
+                            : 'px-2 text-[#111A14]'
+                        }
                       >
                         {added ? `+ ${line}` : `  ${line}`}
                       </div>
@@ -744,7 +748,11 @@ export function StageOutputTile({
                     return (
                       <div
                         key={i}
-                        className={removed ? 'bg-[#F3DFD9] px-2 text-[#111A14]' : 'px-2 text-[#55635A]'}
+                        className={
+                          removed
+                            ? 'border-l-4 border-dashed border-l-[#C9573B] bg-[#F3DFD9] px-2 text-[#111A14]'
+                            : 'px-2 text-[#3A4740]'
+                        }
                       >
                         {removed ? `- ${line}` : `  ${line}`}
                       </div>

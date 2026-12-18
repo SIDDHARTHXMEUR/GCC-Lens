@@ -101,7 +101,7 @@ function buildStoryCards(leftRes, rightRes, leftOpt, rightOpt, interpreterResult
   };
 }
 
-export function CompareTab({ code, lang, currentOpt, currentResult }) {
+export function CompareTab({ code, lang, currentOpt, currentResult, onJumpToFlowMap }) {
   const [stageId, setStageId] = useState('assembly');
   const [leftOpt, setLeftOpt] = useState('O0');
   const [rightOpt, setRightOpt] = useState('O3');
@@ -215,8 +215,27 @@ export function CompareTab({ code, lang, currentOpt, currentResult }) {
 
         {!loading && !error && story && (
           <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-3">
-            <div className="tile-pine flex flex-col justify-between p-5">
-              <span className="mono-label text-[#F1EDE0]/70">(1) Instructions</span>
+            <div
+              onClick={(e) => {
+                if (e.target.closest('button')) return;
+                setStageId('assembly');
+                setShowDiff(true);
+              }}
+              className="tile-pine flex cursor-pointer flex-col justify-between p-5 transition-colors hover:border-[#CDF25A]"
+            >
+              <div className="flex w-full items-center justify-between gap-2">
+                <span className="mono-label text-[#F1EDE0]/70">(1) Instructions</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setStageId('assembly');
+                    setShowDiff(true);
+                  }}
+                  className="font-mono text-[11px] text-[#CDF25A] underline-offset-4 hover:underline"
+                >
+                  View diff -&gt;
+                </button>
+              </div>
               <div className="my-2 font-serif text-4xl italic text-[#CDF25A]">
                 {story.leftAsm} -&gt; {story.rightAsm}
               </div>
@@ -225,8 +244,33 @@ export function CompareTab({ code, lang, currentOpt, currentResult }) {
               </p>
             </div>
 
-            <div className="tile-cream flex flex-col justify-between p-5">
-              <span className="mono-label text-[#55635A]">(2) Loop Removed?</span>
+            <div
+              onClick={(e) => {
+                if (e.target.closest('button')) return;
+                if (onJumpToFlowMap) onJumpToFlowMap(rightOpt);
+                else {
+                  setStageId('optimized');
+                  setShowDiff(true);
+                }
+              }}
+              className="tile-cream flex cursor-pointer flex-col justify-between p-5 transition-colors hover:border-[#0F2B21]"
+            >
+              <div className="flex w-full items-center justify-between gap-2">
+                <span className="mono-label text-[#55635A]">(2) Loop Removed?</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (onJumpToFlowMap) onJumpToFlowMap(rightOpt);
+                    else {
+                      setStageId('optimized');
+                      setShowDiff(true);
+                    }
+                  }}
+                  className="font-mono text-[11px] text-[#0F2B21] underline-offset-4 hover:underline"
+                >
+                  Flow map -&gt;
+                </button>
+              </div>
               <div className="my-2 font-serif text-4xl italic text-[#0F2B21]">
                 {story.loopValue}
               </div>
@@ -235,8 +279,27 @@ export function CompareTab({ code, lang, currentOpt, currentResult }) {
               </p>
             </div>
 
-            <div className="tile-cream flex flex-col justify-between p-5">
-              <span className="mono-label text-[#55635A]">(3) Solved in Advance?</span>
+            <div
+              onClick={(e) => {
+                if (e.target.closest('button')) return;
+                setStageId('optimized');
+                setShowDiff(true);
+              }}
+              className="tile-cream flex cursor-pointer flex-col justify-between p-5 transition-colors hover:border-[#0F2B21]"
+            >
+              <div className="flex w-full items-center justify-between gap-2">
+                <span className="mono-label text-[#55635A]">(3) Solved in Advance?</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setStageId('optimized');
+                    setShowDiff(true);
+                  }}
+                  className="font-mono text-[11px] text-[#0F2B21] underline-offset-4 hover:underline"
+                >
+                  GIMPLE diff -&gt;
+                </button>
+              </div>
               <div className="my-2 font-serif text-3xl italic text-[#0F2B21]">
                 {story.solvedLabel}
               </div>

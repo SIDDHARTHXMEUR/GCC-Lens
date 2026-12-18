@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { parseDotCfg } from '../src/lib/dotParser.js';
 import { describePass, describePassMeta } from '../src/data/passDescriptions.js';
-import { describeInstruction } from '../src/data/glossary.js';
+import { describeInstruction, describeSourceLine } from '../src/data/glossary.js';
 import { runCInterpreter } from '../src/lib/cInterpreter.js';
-import { analyzeSolvedInAdvance, countLoopsInCfg } from '../src/lib/analysis.js';
+import { analyzeSolvedInAdvance, cleanGimpleText, countLoopsInCfg } from '../src/lib/analysis.js';
 import { EXAMPLES } from '../src/data/examples.js';
 
 const SAMPLE_DOT = `digraph "main" {
@@ -35,9 +35,28 @@ assert.equal(parsed.decisionCount, 1);
 
 const bb4 = parsed.nodes.find((n) => n.shortLabel === 'BB 4');
 const bb3 = parsed.nodes.find((n) => n.shortLabel === 'BB 3');
+const bb5 = parsed.nodes.find((n) => n.shortLabel === 'BB 5');
+const exitNode = parsed.nodes.find((n) => n.kind === 'exit');
 assert.equal(bb4?.plainTitle, 'CHECK');
 assert.equal(bb3?.plainTitle, 'LOOP BODY');
+assert.equal(bb5?.plainTitle, 'RETURN');
+assert.equal(exitNode?.plainTitle, 'END');
 assert.equal(countLoopsInCfg({ main: SAMPLE_DOT }), 1);
+
+assert.match(
+  describeSourceLine('for (int i = 1; i <= 10; i++) {', 3, ['movl $1, -8(%rbp)', 'jmp .L2']),
+  /Set up loop start/
+);
+assert.match(
+  describeSourceLine('for (int i = 1; i <= 10; i++) {', 3, ['addl $1, -8(%rbp)', 'cmpl $10, -8(%rbp)', 'jle .L3']),
+  /Advance \(i\+\+\) and check/
+);
+
+const cleanedGimple = cleanGimpleText(';; Function main (main, funcdef_no=0)\nint D.2978;\nsum_3 = sum_1 + i_2;\ngoto <bb 4>; [INV]');
+assert.ok(!cleanedGimple.includes('funcdef_no'));
+assert.ok(!cleanedGimple.includes('D.2978'));
+assert.ok(!cleanedGimple.includes('[INV]'));
+assert.match(cleanedGimple, /sum = sum \+ i;/);
 
 assert.match(describePass('einline'), /Copy a small function/);
 assert.equal(describePassMeta('ccp1').plainTitle, 'Constant propagation');

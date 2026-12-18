@@ -108,6 +108,14 @@
   cursor: pointer;
 }
 
+.editor-sync-highlight {
+  background-color: rgba(205, 242, 90, 0.14);
+}
+
+.editor-sync-glyph {
+  border-left: 3px solid #CDF25A;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;

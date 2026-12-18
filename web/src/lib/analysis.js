@@ -173,3 +173,36 @@ export function analyzeSolvedInAdvance({ compileResult, interpreterResult }) {
     caption: 'Not sure for this program — GCC kept runtime work or external calls.'
   };
 }
+
+/**
+ * Simplifies raw GIMPLE/SSA dump lines into plain beginner-readable operations:
+ * drops `;; Function ...` metadata, `[INV]`/`[tail call]` tags, `D.2978` internal temps,
+ * and SSA version suffixes like `sum_3` -> `sum`.
+ */
+export function cleanGimpleLine(line) {
+  if (!line || typeof line !== 'string') return '';
+  let s = line
+    .replace(/\s*\[(INV|tail call|clobber)\]/gi, '')
+    .replace(/\bD\.\d+\b/g, 'temp')
+    .replace(/\b([A-Za-z][A-Za-z0-9]*)_\d+\b/g, '$1')
+    .replace(/\b_(\d+)\b/g, 't$1')
+    .replace(/<bb\s+(\d+)>\s*:/gi, 'Step group $1:')
+    .replace(/goto\s+<bb\s+(\d+)>/gi, 'go to Step group $1');
+  return s;
+}
+
+export function cleanGimpleText(text) {
+  if (!text || typeof text !== 'string') return '';
+  const rawLines = text.replace(/\r\n/g, '\n').split('\n');
+  const out = [];
+  for (const raw of rawLines) {
+    const t = raw.trim();
+    if (t.startsWith(';;')) continue;
+    if (/^\s*int\s+temp\s*;\s*$/.test(cleanGimpleLine(raw))) continue;
+    if (/^\s*int\s+t\d+\s*;\s*$/.test(cleanGimpleLine(raw))) continue;
+    const cleaned = cleanGimpleLine(raw);
+    if (out.length === 0 && !cleaned.trim()) continue;
+    out.push(cleaned);
+  }
+  return out.join('\n').trim();
+}

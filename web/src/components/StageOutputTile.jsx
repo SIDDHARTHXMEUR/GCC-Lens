@@ -11,8 +11,8 @@ const PAIR_COLORS = [
   '#6E5744'
 ];
 
-function CodeToAsmMapper({ sourceLines, groups }) {
-  const [hoveredLine, setHoveredLine] = useState(null);
+function CodeToAsmMapper({ sourceLines, groups, highlightedLine, onHoverSourceLine }) {
+  const [hoveredKey, setHoveredKey] = useState(null);
   const [showAllGroups, setShowAllGroups] = useState(false);
 
   const MAX_GROUPS = 16;
@@ -23,7 +23,7 @@ function CodeToAsmMapper({ sourceLines, groups }) {
     <div className="p-5">
       <div className="mb-3 border-b hairline-cream pb-2.5">
         <p className="font-sans text-sm text-[#55635A]">
-          <JargonText text="Three columns: your C line, what it means in plain English, and the CPU instructions GCC built for it. Hover any row to highlight." />
+          <JargonText text="Three columns: your C line, what it means in plain English, and the CPU instructions GCC built for it. Hover any row or editor line to highlight the match." />
         </p>
       </div>
 
@@ -35,18 +35,26 @@ function CodeToAsmMapper({ sourceLines, groups }) {
             srcIdx >= 0 && srcIdx < sourceLines.length
               ? sourceLines[srcIdx].trim() || '(blank line)'
               : 'Function setup';
-          const englishSummary = describeSourceLine(srcText, group.sourceLine);
+          const englishSummary = describeSourceLine(srcText, group.sourceLine, group.instructions);
           const matchKey = `${idx}-${group.sourceLine}`;
-          const isHovered = hoveredLine === matchKey;
+          const isHighlighted =
+            hoveredKey === matchKey ||
+            (highlightedLine && group.sourceLine === highlightedLine);
 
           return (
             <div
               key={matchKey}
-              onMouseEnter={() => setHoveredLine(matchKey)}
-              onMouseLeave={() => setHoveredLine(null)}
+              onMouseEnter={() => {
+                setHoveredKey(matchKey);
+                if (group.sourceLine > 0) onHoverSourceLine?.(group.sourceLine);
+              }}
+              onMouseLeave={() => {
+                setHoveredKey(null);
+                onHoverSourceLine?.(null);
+              }}
               className={`grid grid-cols-1 gap-3 rounded-[10px] border px-3.5 py-2.5 transition-colors lg:grid-cols-12 ${
-                isHovered
-                  ? 'border-[#0F2B21] bg-[#DDE3D0]/65'
+                isHighlighted
+                  ? 'border-[#0F2B21] bg-[#DDE3D0]/85'
                   : 'border-[#CFCABA] bg-[#F1EDE0]/55'
               }`}
             >
@@ -152,7 +160,9 @@ export function StageOutputTile({
   compileResult,
   loading,
   slowLoading,
-  errorText
+  errorText,
+  highlightedLine,
+  onHoverSourceLine
 }) {
   const [showRaw, setShowRaw] = useState(false);
   const [showMachineBytes, setShowMachineBytes] = useState(false);
@@ -418,7 +428,12 @@ export function StageOutputTile({
         asmViewMode === 'mapped' &&
         !errorText &&
         asmGroups.length > 0 && (
-          <CodeToAsmMapper sourceLines={sourceLines} groups={asmGroups} />
+          <CodeToAsmMapper
+            sourceLines={sourceLines}
+            groups={asmGroups}
+            highlightedLine={highlightedLine}
+            onHoverSourceLine={onHoverSourceLine}
+          />
         )}
 
       {!loading &&

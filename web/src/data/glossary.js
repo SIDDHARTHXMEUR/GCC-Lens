@@ -119,7 +119,7 @@ export function describeInstruction(line) {
   return '';
 }
 
-export function describeSourceLine(lineText, sourceLineNumber) {
+export function describeSourceLine(lineText, sourceLineNumber, instructions = []) {
   if (sourceLineNumber === 0) {
     return 'Prepare memory space on the stack before the function starts.';
   }
@@ -128,14 +128,35 @@ export function describeSourceLine(lineText, sourceLineNumber) {
   if (t === '{') return 'Begin this block of instructions.';
   if (t === '}') return 'Finish this block or function.';
 
-  const forMatch = t.match(/^for\s*\([^;]*;\s*([^;]+);\s*([^)]+)\)/);
+  const forMatch = t.match(/^for\s*\(([^;]*);\s*([^;]+);\s*([^)]+)\)/);
   if (forMatch) {
-    const cond = forMatch[1]
+    const initPart = forMatch[1].trim();
+    const condRaw = forMatch[2].trim();
+    const updatePart = forMatch[3].trim();
+    const condText = condRaw
       .replace(/<=/g, 'is at most')
       .replace(/>=/g, 'is at least')
       .replace(/</g, 'is less than')
       .replace(/>/g, 'is greater than');
-    return `Repeat while ${cond.trim()}.`;
+
+    if (Array.isArray(instructions) && instructions.length > 0) {
+      const hasCheckOrJump = instructions.some((ins) =>
+        /^(cmp|test)[bwlq]?\b|^j(?!mp\b)\w+/i.test(ins.trim())
+      );
+      const hasAddSub = instructions.some((ins) =>
+        /^(add|sub|inc|dec)[bwlq]?\b/i.test(ins.trim())
+      );
+      if (!hasCheckOrJump && initPart) {
+        return `Set up loop start (${initPart}) and jump to first check.`;
+      }
+      if (hasAddSub && hasCheckOrJump && updatePart) {
+        return `Advance (${updatePart}) and check if ${condText}.`;
+      }
+      if (hasCheckOrJump) {
+        return `Check if ${condText} to decide whether to repeat.`;
+      }
+    }
+    return `Repeat while ${condText}.`;
   }
 
   const whileMatch = t.match(/^while\s*\(([^)]+)\)/);

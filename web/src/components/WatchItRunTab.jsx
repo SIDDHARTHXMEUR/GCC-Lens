@@ -218,21 +218,55 @@ export function WatchItRunTab({ code, lang, optLevel, compileResult }) {
           </button>
 
           {!prefersReduced && (
-            <label className="ml-2 flex items-center gap-2 font-mono text-xs text-[#55635A]">
-              <span>Speed</span>
-              <input
-                type="range"
-                aria-label="Playback speed"
-                min={60}
-                max={900}
-                step={40}
-                value={960 - speedMs}
-                onChange={(e) => setSpeedMs(960 - Number(e.target.value))}
-                className="w-24 accent-[#0F2B21]"
-              />
-            </label>
+            <div className="ml-1 flex items-center gap-1 rounded-[10px] border hairline-sage bg-[#F7F4EA] p-0.5 font-mono text-xs">
+              {[
+                { label: '0.5x', ms: 840 },
+                { label: '1x', ms: 420 },
+                { label: '2x', ms: 200 },
+                { label: '4x', ms: 90 }
+              ].map((preset) => {
+                const active = speedMs === preset.ms;
+                return (
+                  <button
+                    key={preset.label}
+                    type="button"
+                    onClick={() => setSpeedMs(preset.ms)}
+                    className={`rounded-[8px] px-2 py-1 transition-colors ${
+                      active
+                        ? 'bg-[#0F2B21] text-[#CDF25A]'
+                        : 'text-[#55635A] hover:text-[#111A14]'
+                    }`}
+                  >
+                    {preset.label}
+                  </button>
+                );
+              })}
+            </div>
           )}
         </div>
+
+        {/* Interactive step scrub bar */}
+        {sim.steps.length > 1 && (
+          <div className="w-full border-t hairline-sage pt-3">
+            <div className="flex items-center gap-3">
+              <input
+                type="range"
+                aria-label="Scrub execution step"
+                min={0}
+                max={sim.steps.length - 1}
+                value={stepIdx}
+                onChange={(e) => {
+                  setPlaying(false);
+                  setStepIdx(Number(e.target.value));
+                }}
+                className="w-full cursor-pointer accent-[#0F2B21]"
+              />
+              <span className="shrink-0 font-mono text-xs text-[#55635A]">
+                {Math.round(((stepIdx + 1) / sim.steps.length) * 100)}%
+              </span>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Player Grid: Source Trace + Variable Boxes + Array Visualizer */}
@@ -249,20 +283,35 @@ export function WatchItRunTab({ code, lang, optLevel, compileResult }) {
             {sourceLines.map((line, idx) => {
               const lineNum = idx + 1;
               const isActive = currentStep?.line === lineNum;
+              const hasStep = sim.steps.some((s) => s.line === lineNum);
               return (
-                <div
+                <button
                   key={lineNum}
-                  className={`flex items-start gap-3 rounded px-2 py-0.5 transition-colors ${
+                  type="button"
+                  disabled={!hasStep}
+                  onClick={() => {
+                    const nextIdx = sim.steps.findIndex((s, sIdx) => sIdx > stepIdx && s.line === lineNum);
+                    const targetIdx =
+                      nextIdx !== -1 ? nextIdx : sim.steps.findIndex((s) => s.line === lineNum);
+                    if (targetIdx !== -1) {
+                      setPlaying(false);
+                      setStepIdx(targetIdx);
+                    }
+                  }}
+                  title={hasStep ? `Jump to execution step on line ${lineNum}` : undefined}
+                  className={`flex w-full items-start gap-3 rounded px-2 py-0.5 text-left transition-colors ${
                     isActive
                       ? 'border-l-4 border-l-[#CDF25A] bg-[#1A4334] text-[#F1EDE0]'
-                      : 'text-[#F1EDE0]/75'
+                      : hasStep
+                        ? 'text-[#F1EDE0]/75 hover:bg-[#16382B] hover:text-[#F1EDE0]'
+                        : 'cursor-default text-[#F1EDE0]/50'
                   }`}
                 >
                   <span className="w-6 shrink-0 select-none text-right text-[#F1EDE0]/45">
                     {lineNum}
                   </span>
                   <span className="whitespace-pre">{line || ' '}</span>
-                </div>
+                </button>
               );
             })}
           </div>
@@ -295,7 +344,14 @@ export function WatchItRunTab({ code, lang, optLevel, compileResult }) {
                               : 'border-[#CFCABA] bg-[#F1EDE0]'
                           }`}
                         >
-                          <div className="font-mono text-xs text-[#55635A]">{name}</div>
+                          <div className="flex items-center justify-between gap-1 font-mono text-xs text-[#55635A]">
+                            <span>{name}</span>
+                            {changed && (
+                              <span className="rounded bg-[#0F2B21] px-1.5 py-0.5 text-[10px] text-[#CDF25A]">
+                                {prevVal} -&gt; {val}
+                              </span>
+                            )}
+                          </div>
                           <div className="mt-1 font-serif text-3xl italic text-[#111A14]">
                             {val}
                           </div>
@@ -341,21 +397,31 @@ export function WatchItRunTab({ code, lang, optLevel, compileResult }) {
             )}
           </div>
 
-          <div className="tile-pine flex items-center justify-between px-5 py-4">
-            <div>
-              <span className="mono-label text-[#F1EDE0]/70">(Program Answer)</span>
-              <p className="mt-0.5 font-sans text-base text-[#F1EDE0]/85">
-                {isFinished
-                  ? 'main() finished and returned:'
-                  : '(running...)'}
-              </p>
-            </div>
-            {isFinished && (
+          {isFinished ? (
+            <motion.div
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.25 }}
+              className="tile-pine flex items-center justify-between px-5 py-4"
+            >
+              <div>
+                <span className="mono-label text-[#F1EDE0]/75">(Program Answer)</span>
+                <p className="mt-0.5 font-sans text-base text-[#F1EDE0]">
+                  main() finished and returned:
+                </p>
+              </div>
               <div className="font-serif text-5xl italic text-[#CDF25A]">
                 {currentStep?.returned ?? sim.returnValue}
               </div>
-            )}
-          </div>
+            </motion.div>
+          ) : (
+            <div className="tile-cream flex items-center justify-between px-5 py-3">
+              <span className="mono-label text-[#55635A]">(Program Answer)</span>
+              <span className="font-mono text-xs text-[#55635A]">
+                Running step {stepIdx + 1} of {sim.steps.length}...
+              </span>
+            </div>
+          )}
         </div>
       </div>
 
@@ -384,12 +450,12 @@ export function WatchItRunTab({ code, lang, optLevel, compileResult }) {
           </div>
 
           {raceData.loopRemoved && raceData.solved.status === 'yes' && (
-            <div className="flex flex-wrap items-center gap-4 rounded-[10px] border hairline-sage bg-[#DDE3D0] px-4 py-3">
+            <div className="flex flex-wrap items-center gap-3 rounded-[10px] border hairline-sage bg-[#DDE3D0] px-4 py-3">
               <motion.span
                 initial={{ opacity: 1 }}
-                animate={{ opacity: 0.28 }}
-                transition={{ duration: 0.6 }}
-                className="rounded-[8px] border border-[#C9573B] bg-[#F7F4EA] px-3 py-1 font-mono text-xs text-[#C9573B] line-through"
+                animate={{ opacity: 0.78 }}
+                transition={{ duration: 0.45 }}
+                className="rounded-[8px] border border-[#C9573B] bg-[#F7F4EA] px-3 py-1 font-mono text-xs font-medium text-[#9E3F27] line-through"
               >
                 Repeating loop
               </motion.span>

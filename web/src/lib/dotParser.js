@@ -235,8 +235,8 @@ export function parseDotCfg(dotText) {
       plainTitle = 'LOOP BODY';
       plainSummary = 'Part of a repeating loop; runs again while the check stays true.';
     } else if (hasReturn) {
-      plainTitle = 'END';
-      plainSummary = 'Computes or hands back the final return value.';
+      plainTitle = 'RETURN';
+      plainSummary = 'Computes or hands back the final answer.';
     }
 
     return {

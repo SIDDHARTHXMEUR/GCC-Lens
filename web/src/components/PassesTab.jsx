@@ -4,6 +4,7 @@ import {
   FRIENDLY_PHASES,
   isInternalPass
 } from '../data/passDescriptions';
+import { cleanGimpleText } from '../lib/analysis';
 import { JargonText } from './JargonText';
 
 function computeChangedLineSet(prevText, currText) {
@@ -29,14 +30,15 @@ export function PassesTab({ passes, loading, optLevel, compileResult }) {
       : passes;
 
     return filtered.map((p, idx) => {
-      const text = !showEverything
-        ? p.cleanContent || p.content || ''
-        : p.content || p.cleanContent || '';
-      const prevText = idx > 0
-        ? (!showEverything
-            ? filtered[idx - 1].cleanContent || filtered[idx - 1].content || ''
-            : filtered[idx - 1].content || filtered[idx - 1].cleanContent || '')
-        : '';
+      const rawText = p.cleanContent || p.content || '';
+      const fullText = p.content || p.cleanContent || '';
+      const text = !showEverything ? cleanGimpleText(rawText) : fullText;
+      const prevRaw =
+        idx > 0 ? filtered[idx - 1].cleanContent || filtered[idx - 1].content || '' : '';
+      const prevFull =
+        idx > 0 ? filtered[idx - 1].content || filtered[idx - 1].cleanContent || '' : '';
+      const prevText =
+        idx > 0 ? (!showEverything ? cleanGimpleText(prevRaw) : prevFull) : '';
       const changedLines = computeChangedLineSet(prevText, text);
       const changed = idx === 0 ? true : text.trim() !== prevText.trim();
       const meta = describePassMeta(p.name);
@@ -219,6 +221,34 @@ export function PassesTab({ passes, loading, optLevel, compileResult }) {
         </div>
 
         <div className="mt-5">
+          {/* Interactive tick markers showing where code changed */}
+          {visiblePasses.length > 1 && visiblePasses.length <= 160 && (
+            <div
+              className="mb-1.5 flex h-4 items-end gap-[2px]"
+              aria-label="Pass change timeline ticks"
+            >
+              {visiblePasses.map((p, idx) => {
+                const isSelected = idx === selectedIdx;
+                const hasDiffLines = p.changedLines.size > 0;
+                return (
+                  <button
+                    key={`${p.index}-${p.name}-${idx}`}
+                    type="button"
+                    onClick={() => setSelectedIdx(idx)}
+                    title={`#${String(p.index).padStart(3, '0')} ${p.plainTitle} (${p.changedLines.size} lines changed)`}
+                    className={`flex-1 rounded-t transition-all ${
+                      isSelected
+                        ? 'h-4 bg-[#CDF25A]'
+                        : hasDiffLines
+                          ? 'h-2.5 bg-[#CDF25A]/45 hover:bg-[#CDF25A]/80'
+                          : 'h-1.5 bg-[#F1EDE0]/20 hover:bg-[#F1EDE0]/45'
+                    }`}
+                  />
+                );
+              })}
+            </div>
+          )}
+
           <input
             type="range"
             aria-label="Select optimization pass"
@@ -230,7 +260,7 @@ export function PassesTab({ passes, loading, optLevel, compileResult }) {
           />
           <div className="mt-2 flex items-center justify-between font-mono text-xs text-[#F1EDE0]/65">
             <span>{visiblePasses[0]?.plainTitle}</span>
-            <span>Drag or press Left / Right arrows</span>
+            <span>Bright ticks = code changed · Click any tick or press Left / Right</span>
             <span>{visiblePasses[visiblePasses.length - 1]?.plainTitle}</span>
           </div>
         </div>

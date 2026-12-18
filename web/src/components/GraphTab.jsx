@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { compileSource } from '../lib/api';
+import { cleanGimpleLine } from '../lib/analysis';
 import { parseDotCfg } from '../lib/dotParser';
 import { JargonText } from './JargonText';
 
@@ -210,8 +211,12 @@ export function GraphTab({ code, lang, optLevel, compileResult, loading }) {
 
   const [selectedFn, setSelectedFn] = useState('');
   const [o0Result, setO0Result] = useState(null);
+  const [o3PreviewResult, setO3PreviewResult] = useState(null);
+  const [compareO3InO0, setCompareO3InO0] = useState(false);
   const [loadingO0, setLoadingO0] = useState(false);
+  const [loadingO3Preview, setLoadingO3Preview] = useState(false);
   const [selectedBlock, setSelectedBlock] = useState(null);
+  const [showRawInspector, setShowRawInspector] = useState(false);
   const [roadPlaying, setRoadPlaying] = useState(true);
   const [travelIdx, setTravelIdx] = useState(0);
 
@@ -233,7 +238,19 @@ export function GraphTab({ code, lang, optLevel, compileResult, loading }) {
     let cancelled = false;
     if (optLevel === 'O0') {
       if (compileResult?.ok) setO0Result(compileResult);
-      return undefined;
+      if (!compareO3InO0 || !code.trim()) return undefined;
+      setLoadingO3Preview(true);
+      compileSource({ code, lang, optLevel: 'O3' })
+        .then((res) => {
+          if (!cancelled) setO3PreviewResult(res);
+        })
+        .catch(() => {})
+        .finally(() => {
+          if (!cancelled) setLoadingO3Preview(false);
+        });
+      return () => {
+        cancelled = true;
+      };
     }
     if (!code.trim()) return undefined;
 
@@ -253,7 +270,7 @@ export function GraphTab({ code, lang, optLevel, compileResult, loading }) {
     return () => {
       cancelled = true;
     };
-  }, [optLevel, code, lang, compileResult]);
+  }, [optLevel, code, lang, compileResult, compareO3InO0]);
 
   const activeGraph = useMemo(() => {
     if (!cfg || !effectiveFn || !cfg[effectiveFn]) return null;
@@ -266,8 +283,15 @@ export function GraphTab({ code, lang, optLevel, compileResult, loading }) {
     return parseDotCfg(o0Result.cfg[effectiveFn]);
   }, [optLevel, activeGraph, o0Result, effectiveFn]);
 
+  const o3PreviewGraph = useMemo(() => {
+    if (optLevel !== 'O0' || !compareO3InO0) return null;
+    if (!o3PreviewResult?.ok || !effectiveFn || !o3PreviewResult.cfg?.[effectiveFn]) return null;
+    return parseDotCfg(o3PreviewResult.cfg[effectiveFn]);
+  }, [optLevel, compareO3InO0, o3PreviewResult, effectiveFn]);
+
   const travelPathActive = useMemo(() => buildTravelOrder(activeGraph), [activeGraph]);
   const travelPathO0 = useMemo(() => buildTravelOrder(o0Graph), [o0Graph]);
+  const travelPathO3Preview = useMemo(() => buildTravelOrder(o3PreviewGraph), [o3PreviewGraph]);
 
   useEffect(() => {
     if (!roadPlaying || prefersReduced) return undefined;
@@ -321,6 +345,13 @@ export function GraphTab({ code, lang, optLevel, compileResult, loading }) {
     !prefersReduced && travelPathO0.length > 0
       ? travelPathO0[travelIdx % travelPathO0.length]
       : null;
+  const o3PreviewDot =
+    !prefersReduced && travelPathO3Preview.length > 0
+      ? travelPathO3Preview[travelIdx % travelPathO3Preview.length]
+      : null;
+  const currentDotNode = activeDot
+    ? activeGraph.nodes.find((n) => n.id === activeDot.id)
+    : null;
 
   return (
     <section aria-label="Program flow map" className="space-y-6">
@@ -333,15 +364,41 @@ export function GraphTab({ code, lang, optLevel, compileResult, loading }) {
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
-          {!prefersReduced && (
+        <div className="flex flex-wrap items-center gap-2">
+          {optLevel === 'O0' && (
             <button
               type="button"
-              onClick={() => setRoadPlaying((v) => !v)}
-              className="rounded-[10px] border border-[#0F2B21] bg-[#0F2B21] px-3.5 py-2 font-mono text-xs text-[#CDF25A] hover:bg-[#194032]"
+              onClick={() => setCompareO3InO0((v) => !v)}
+              className={`rounded-[10px] border px-3.5 py-2 font-mono text-xs transition-colors ${
+                compareO3InO0
+                  ? 'border-[#0F2B21] bg-[#0F2B21] text-[#CDF25A]'
+                  : 'border-[#C5CCB6] bg-[#F7F4EA] text-[#111A14] hover:bg-[#F1EDE0]'
+              }`}
             >
-              {roadPlaying ? 'Pause road dot' : 'Play road dot'}
+              {compareO3InO0 ? 'Hide -O3 compare' : 'Compare -O0 vs -O3'}
             </button>
+          )}
+
+          {!prefersReduced && (
+            <>
+              <button
+                type="button"
+                onClick={() => setRoadPlaying((v) => !v)}
+                className="rounded-[10px] border border-[#0F2B21] bg-[#0F2B21] px-3.5 py-2 font-mono text-xs text-[#CDF25A] hover:bg-[#194032]"
+              >
+                {roadPlaying ? 'Pause dot' : 'Play dot'}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setRoadPlaying(false);
+                  setTravelIdx((v) => v + 1);
+                }}
+                className="rounded-[10px] border hairline-sage bg-[#F7F4EA] px-3 py-2 font-mono text-xs text-[#111A14] hover:bg-[#F1EDE0]"
+              >
+                Step dot
+              </button>
+            </>
           )}
 
           {fnNames.length > 1 && (
@@ -389,13 +446,20 @@ export function GraphTab({ code, lang, optLevel, compileResult, loading }) {
       {/* Flow Map Canvas(es) + Side Inspector */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         <div className="space-y-4 lg:col-span-8">
-          {optLevel === 'O0' ? (
+          {optLevel === 'O0' && !compareO3InO0 ? (
             <div className="tile-cream p-4">
-              <div className="mb-3 flex items-center justify-between">
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                 <span className="mono-label text-[#55635A]">
                   {effectiveFn} at -O0 ({activeGraph.nodes.length} steps)
                 </span>
-                <span className="mono-label text-[#55635A]">Dashed lime arrow = loop</span>
+                <div className="flex items-center gap-3">
+                  {currentDotNode && (
+                    <span className="tag-chip border hairline-cream bg-[#F1EDE0] text-[#111A14]">
+                      Dot at: {currentDotNode.plainTitle}
+                    </span>
+                  )}
+                  <span className="mono-label text-[#55635A]">Dashed lime arrow = loop</span>
+                </div>
               </div>
               <FlowMapSvg
                 graph={activeGraph}
@@ -405,6 +469,46 @@ export function GraphTab({ code, lang, optLevel, compileResult, loading }) {
                 markerSuffix="single"
                 travelDotPos={activeDot}
               />
+            </div>
+          ) : optLevel === 'O0' && compareO3InO0 ? (
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              <div className="tile-cream p-4">
+                <div className="mb-3 flex items-center justify-between">
+                  <span className="mono-label text-[#55635A]">Without optimization (-O0)</span>
+                  <span className="tag-chip border hairline-cream text-[#55635A]">
+                    {activeGraph.nodes.length} steps
+                  </span>
+                </div>
+                <FlowMapSvg
+                  graph={activeGraph}
+                  layerTag="O0"
+                  selectedBlockKey={selectedBlock?.key || null}
+                  onSelectBlock={setSelectedBlock}
+                  markerSuffix="left"
+                  travelDotPos={activeDot}
+                />
+              </div>
+
+              <div className="tile-cream p-4">
+                <div className="mb-3 flex items-center justify-between">
+                  <span className="mono-label text-[#111A14]">Optimized (-O3)</span>
+                  <span className="tag-chip border border-[#0F2B21] bg-[#0F2B21] text-[#CDF25A]">
+                    {o3PreviewGraph ? `${o3PreviewGraph.nodes.length} steps` : '...'}
+                  </span>
+                </div>
+                {loadingO3Preview ? (
+                  <div className="h-64 animate-pulse rounded-[12px] bg-[#E6E0CE]" />
+                ) : (
+                  <FlowMapSvg
+                    graph={o3PreviewGraph}
+                    layerTag="O3"
+                    selectedBlockKey={selectedBlock?.key || null}
+                    onSelectBlock={setSelectedBlock}
+                    markerSuffix="right"
+                    travelDotPos={o3PreviewDot}
+                  />
+                )}
+              </div>
             </div>
           ) : (
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
@@ -477,11 +581,23 @@ export function GraphTab({ code, lang, optLevel, compileResult, loading }) {
 
           {selectedBlock ? (
             <div className="code-scroll flex-1 overflow-auto p-5">
-              <span className="mono-label text-[#55635A]">
-                Steps inside this box (-{selectedBlock.layer}):
-              </span>
+              <div className="flex items-center justify-between gap-2">
+                <span className="mono-label text-[#55635A]">
+                  Steps inside this box (-{selectedBlock.layer}):
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setShowRawInspector((v) => !v)}
+                  className="rounded-[8px] border hairline-cream bg-[#F1EDE0] px-2.5 py-1 font-mono text-[11px] text-[#55635A] hover:text-[#111A14]"
+                >
+                  {showRawInspector ? 'Simple view' : 'Raw GIMPLE'}
+                </button>
+              </div>
               <pre className="mt-3 whitespace-pre-wrap font-mono text-[13px] leading-relaxed text-[#111A14]">
-                {selectedBlock.node.lines.join('\n')}
+                {(showRawInspector
+                  ? selectedBlock.node.lines
+                  : selectedBlock.node.lines.map(cleanGimpleLine)
+                ).join('\n')}
               </pre>
             </div>
           ) : (

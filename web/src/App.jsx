@@ -70,7 +70,7 @@ export default function App() {
   const [optLevel, setOptLevel] = useState('O0');
   const [activeStageId, setActiveStageId] = useState('assembly');
   const [activeTab, setActiveTab] = useState('watch');
-  const [howItWorksOpen, setHowItWorksOpen] = useState(false);
+  const [highlightedLine, setHighlightedLine] = useState(null);
   const [glossaryOpen, setGlossaryOpen] = useState(false);
   const [sizeInfoOpen, setSizeInfoOpen] = useState(false);
 
@@ -520,46 +520,30 @@ export default function App() {
               initial={{ opacity: 0, y: 8 }}
               animate={{ opacity: 1, y: 0 }}
               transition={tileTransition(2)}
-              className="tile-sage flex flex-col justify-between px-6 py-5 lg:col-span-4"
+              className="tile-sage flex flex-col gap-3 px-6 py-5 lg:col-span-4"
             >
-              <div className="flex items-start justify-between gap-2">
-                <div>
-                  <span className="mono-label text-[#55635A]">(How It Works)</span>
-                  <h2 className="mt-0.5 font-serif text-2xl text-[#111A14]">3 short steps</h2>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setHowItWorksOpen((v) => !v)}
-                  aria-expanded={howItWorksOpen}
-                  className="rounded-[10px] border hairline-sage bg-[#F7F4EA] px-3 py-1 font-mono text-xs text-[#111A14] hover:bg-[#F1EDE0]"
-                >
-                  {howItWorksOpen ? 'Hide' : 'Read'}
-                </button>
+              <div>
+                <span className="mono-label text-[#55635A]">(How It Works)</span>
+                <h2 className="mt-0.5 font-serif text-2xl text-[#111A14]">3 short steps</h2>
               </div>
-              {howItWorksOpen ? (
-                <ol className="mt-2 space-y-1.5 font-sans text-sm leading-relaxed text-[#111A14]">
-                  <li>
-                    <strong>1. Simplify:</strong>{' '}
-                    <JargonText text="Break code into tiny steps and clean up macros." />
-                  </li>
-                  <li>
-                    <strong>2. Optimize:</strong>{' '}
-                    <JargonText text="Skip wasted loops or inline small functions." />
-                  </li>
-                  <li>
-                    <strong>3. Translate:</strong>{' '}
-                    <JargonText text="Write assembly for CPU registers and save binary." />
-                  </li>
-                </ol>
-              ) : (
-                <p className="mt-2 font-sans text-sm leading-relaxed text-[#55635A]">
-                  <JargonText text="1. Simplify your code  2. Optimize shortcuts  3. Translate to CPU binary." />
-                </p>
-              )}
+              <ol className="space-y-1.5 font-sans text-sm leading-relaxed text-[#111A14]">
+                <li>
+                  <strong>1. Simplify:</strong>{' '}
+                  <JargonText text="Break code into tiny steps and clean up macros." />
+                </li>
+                <li>
+                  <strong>2. Optimize:</strong>{' '}
+                  <JargonText text="Skip wasted loops or inline small functions." />
+                </li>
+                <li>
+                  <strong>3. Translate:</strong>{' '}
+                  <JargonText text="Write assembly for CPU registers and save binary." />
+                </li>
+              </ol>
             </motion.section>
           </div>
 
-          {/* THE FACTORY CONVEYOR */}
+          {/* UNIFIED 6-STATION FACTORY CONVEYOR */}
           <FactoryConveyor
             activeStageId={activeStageId}
             onSelectStage={(id) => setActiveStageId(id)}
@@ -567,7 +551,7 @@ export default function App() {
             compileResult={compileResult}
           />
 
-          {/* 4. BALANCED WORKSPACE: Code Editor (left 6 cols) + Pipeline Stages & In Simple Words (right 6 cols) */}
+          {/* 4. BALANCED WORKSPACE: Code Editor (left 6 cols) + Plain-English Stage Guide (right 6 cols) */}
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-stretch">
             <div className="lg:col-span-6">
               <CodeEditorTile
@@ -581,64 +565,55 @@ export default function App() {
                 onCompile={handleCompileClick}
                 errorLocation={errorLocation}
                 compiling={compiling}
+                highlightedLine={highlightedLine}
+                onHoverLine={setHighlightedLine}
               />
             </div>
 
-            <div className="flex flex-col justify-between gap-4 lg:col-span-6">
-              <div className="tile-cream p-5">
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b hairline-cream pb-2.5">
-                  <span className="mono-label text-[#55635A]">
-                    (Pipeline Stages) Click any step to inspect
-                  </span>
-                  <span className="mono-label text-[#111A14]">
-                    {activeStage.num} / 06
-                  </span>
+            <div className="flex flex-col gap-4 lg:col-span-6">
+              <StageSimpleWordsBox stage={activeStage} />
+
+              <div className="tile-cream flex flex-1 flex-col justify-between gap-4 p-5">
+                <div className="space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b hairline-cream pb-2.5">
+                    <span className="mono-label text-[#55635A]">
+                      (Explore Further) Interactive Visuals
+                    </span>
+                    <span className="tag-chip border hairline-cream bg-[#F1EDE0] text-[#111A14]">
+                      {activeStage.num} {activeStage.title} · -{optLevel}
+                    </span>
+                  </div>
+                  <p className="font-sans text-sm leading-relaxed text-[#55635A]">
+                    <JargonText text="Step through your variables live, trace the loop arrows in the Flow map, or compare how -O3 shortcuts the program." />
+                  </p>
                 </div>
 
-                <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
-                  {STAGES.map((stage) => {
-                    const isActive = stage.id === activeStageId;
-                    const hasFreshOutput =
-                      stage.id === 'source'
-                        ? code.trim().length > 0
-                        : Boolean(compileResult?.ok && compileResult[stage.apiField]);
-
+                <div className="flex flex-wrap items-center gap-2">
+                  {LOWER_TABS.map((tab) => {
+                    const isCurrentTab = activeTab === tab.id;
                     return (
                       <button
-                        key={stage.id}
+                        key={tab.id}
                         type="button"
-                        onClick={() => setActiveStageId(stage.id)}
-                        className={`flex items-center justify-between rounded-[10px] border px-3 py-2.5 text-left transition-colors ${
-                          isActive
-                            ? 'border-[#0F2B21] border-l-4 border-l-[#CDF25A] bg-[#0F2B21] text-[#F1EDE0]'
-                            : 'border-[#CFCABA] bg-[#F1EDE0]/65 text-[#111A14] hover:bg-[#DDE3D0]/70'
+                        onClick={() => {
+                          setActiveTab(tab.id);
+                          document.getElementById('lower-explainers')?.scrollIntoView({
+                            behavior: 'smooth',
+                            block: 'start'
+                          });
+                        }}
+                        className={`rounded-[10px] border px-3 py-1.5 font-mono text-xs transition-colors ${
+                          isCurrentTab
+                            ? 'border-[#0F2B21] bg-[#0F2B21] text-[#CDF25A]'
+                            : 'border-[#CFCABA] bg-[#F1EDE0] text-[#111A14] hover:bg-[#DDE3D0]'
                         }`}
                       >
-                        <div className="flex items-center gap-2">
-                          <span
-                            className={`font-mono text-xs ${
-                              isActive ? 'text-[#CDF25A]' : 'text-[#55635A]'
-                            }`}
-                          >
-                            {stage.num}
-                          </span>
-                          <span className="font-serif text-lg leading-none">
-                            {stage.title}
-                          </span>
-                        </div>
-                        {hasFreshOutput && (
-                          <span
-                            title="Fresh output available"
-                            className="h-2 w-2 shrink-0 rounded-full bg-[#C9573B]"
-                          />
-                        )}
+                        {tab.label} -&gt;
                       </button>
                     );
                   })}
                 </div>
               </div>
-
-              <StageSimpleWordsBox stage={activeStage} />
             </div>
           </div>
 
@@ -650,6 +625,8 @@ export default function App() {
             loading={compiling}
             slowLoading={slowLoading}
             errorText={errorText}
+            highlightedLine={highlightedLine}
+            onHoverSourceLine={setHighlightedLine}
           />
 
           {/* COMPACT SPEED BARS */}
@@ -662,7 +639,7 @@ export default function App() {
           />
 
           {/* 5. LOWER VISUAL EXPLAINER TABS */}
-          <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+          <div id="lower-explainers" className="flex flex-wrap items-center justify-between gap-3 pt-1">
             <div role="tablist" aria-label="Visual explainers" className="flex flex-wrap items-center gap-2.5">
               {LOWER_TABS.map((tab) => {
                 const selected = activeTab === tab.id;
@@ -713,6 +690,10 @@ export default function App() {
                   lang={lang}
                   currentOpt={optLevel}
                   currentResult={compileResult}
+                  onJumpToFlowMap={(targetOpt) => {
+                    if (targetOpt && targetOpt !== optLevel) setOptLevel(targetOpt);
+                    setActiveTab('graph');
+                  }}
                 />
               )}
 

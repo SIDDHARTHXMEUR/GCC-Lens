@@ -2,12 +2,12 @@ import { useMemo } from 'react';
 import { motion } from 'framer-motion';
 
 const STATIONS = [
-  { id: 'source', plain: 'Your Recipe', tech: 'Source' },
-  { id: 'preprocessed', plain: 'Tidy Up', tech: 'Preprocess' },
-  { id: 'gimple', plain: 'Tiny Steps', tech: 'GIMPLE' },
-  { id: 'rtl', plain: 'Kitchen Boxes', tech: 'RTL' },
-  { id: 'assembly', plain: 'CPU Words', tech: 'Assembly' },
-  { id: 'disassembly', plain: '1s and 0s', tech: 'Object' }
+  { id: 'source', plain: 'Your Recipe', tech: 'Source', apiField: null },
+  { id: 'preprocessed', plain: 'Tidy Up', tech: 'Preprocess', apiField: 'preprocessed' },
+  { id: 'gimple', plain: 'Tiny Steps', tech: 'GIMPLE', apiField: 'gimple' },
+  { id: 'rtl', plain: 'Kitchen Boxes', tech: 'RTL', apiField: 'rtl' },
+  { id: 'assembly', plain: 'CPU Words', tech: 'Assembly', apiField: 'assembly' },
+  { id: 'disassembly', plain: '1s and 0s', tech: 'Object', apiField: 'disassembly' }
 ];
 
 function firstMeaningfulLine(text) {
@@ -96,6 +96,10 @@ export function FactoryConveyor({
         {STATIONS.map((station, idx) => {
           const isCurrent = idx === activeIdx;
           const passed = idx <= activeIdx;
+          const hasFreshOutput =
+            station.apiField === null
+              ? Boolean(code?.trim())
+              : Boolean(compileResult?.ok && compileResult[station.apiField]);
           return (
             <button
               key={station.id}
@@ -104,7 +108,7 @@ export function FactoryConveyor({
               aria-current={isCurrent ? 'step' : undefined}
               className={`relative flex flex-col justify-between rounded-[10px] border p-3 text-left transition-colors ${
                 isCurrent
-                  ? 'border-[#0F2B21] bg-[#0F2B21] text-[#F1EDE0]'
+                  ? 'border-[#0F2B21] border-l-4 border-l-[#CDF25A] bg-[#0F2B21] text-[#F1EDE0]'
                   : passed
                     ? 'border-[#C5CCB6] bg-[#DDE3D0]/70 text-[#111A14] hover:bg-[#DDE3D0]'
                     : 'border-[#CFCABA] bg-[#F1EDE0]/70 text-[#55635A] hover:bg-[#F1EDE0]'
@@ -118,13 +122,21 @@ export function FactoryConveyor({
                 >
                   0{idx + 1}
                 </span>
-                {isCurrent && (
-                  <motion.span
-                    layoutId="factory-dot"
-                    transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
-                    className="h-2 w-2 rounded-full bg-[#CDF25A]"
-                  />
-                )}
+                <div className="flex items-center gap-1.5">
+                  {hasFreshOutput && !isCurrent && (
+                    <span
+                      title="Fresh compiler output ready"
+                      className="h-2 w-2 rounded-full bg-[#C9573B]"
+                    />
+                  )}
+                  {isCurrent && (
+                    <motion.span
+                      layoutId="factory-dot"
+                      transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+                      className="h-2 w-2 rounded-full bg-[#CDF25A]"
+                    />
+                  )}
+                </div>
               </div>
               <div className="mt-2 font-serif text-lg leading-tight">
                 {station.plain}

@@ -18,7 +18,7 @@ function buildTravelOrder(graph) {
   const visitedEdges = new Set();
 
   for (let step = 0; step < 18 && curr; step += 1) {
-    points.push({ x: curr.x, y: curr.y, id: curr.id });
+    points.push({ x: curr.x, y: curr.y, width: curr.width, height: curr.height, id: curr.id });
     const outgoing = adj.get(curr.id) || [];
     if (outgoing.length === 0) break;
     // Prefer unvisited back-edge first to show loop cycling, then normal edges
@@ -30,7 +30,7 @@ function buildTravelOrder(graph) {
     visitedEdges.add(pick.id);
     curr = byId.get(pick.target);
     if (curr?.kind === 'exit') {
-      points.push({ x: curr.x, y: curr.y, id: curr.id });
+      points.push({ x: curr.x, y: curr.y, width: curr.width, height: curr.height, id: curr.id });
       break;
     }
   }
@@ -188,15 +188,15 @@ function FlowMapSvg({
         );
       })}
 
-      {/* Animated Road Traveler Dot */}
+      {/* Animated Road Traveler Dot positioned cleanly at box corner */}
       {travelDotPos && (
         <circle
-          cx={travelDotPos.x}
-          cy={travelDotPos.y}
-          r={7}
+          cx={travelDotPos.x + (travelDotPos.width || 140) / 2 - 10}
+          cy={travelDotPos.y - (travelDotPos.height || 52) / 2 + 10}
+          r={6}
           fill="#CDF25A"
           stroke="#0F2B21"
-          strokeWidth={2.5}
+          strokeWidth={2}
           style={{ transition: 'cx 0.45s ease-out, cy 0.45s ease-out' }}
         />
       )}
@@ -219,15 +219,15 @@ export function GraphTab({ code, lang, optLevel, compileResult, loading }) {
     typeof window !== 'undefined' &&
     window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
+  const effectiveFn = useMemo(() => {
+    if (fnNames.length === 0) return '';
+    return selectedFn && fnNames.includes(selectedFn) ? selectedFn : fnNames[0];
+  }, [fnNames, selectedFn]);
+
   useEffect(() => {
-    if (fnNames.length === 0) {
-      setSelectedFn('');
-      return;
-    }
-    setSelectedFn((prev) => (prev && fnNames.includes(prev) ? prev : fnNames[0]));
     setSelectedBlock(null);
     setTravelIdx(0);
-  }, [fnNames]);
+  }, [effectiveFn]);
 
   useEffect(() => {
     let cancelled = false;
@@ -256,15 +256,15 @@ export function GraphTab({ code, lang, optLevel, compileResult, loading }) {
   }, [optLevel, code, lang, compileResult]);
 
   const activeGraph = useMemo(() => {
-    if (!cfg || !selectedFn || !cfg[selectedFn]) return null;
-    return parseDotCfg(cfg[selectedFn]);
-  }, [cfg, selectedFn]);
+    if (!cfg || !effectiveFn || !cfg[effectiveFn]) return null;
+    return parseDotCfg(cfg[effectiveFn]);
+  }, [cfg, effectiveFn]);
 
   const o0Graph = useMemo(() => {
     if (optLevel === 'O0') return activeGraph;
-    if (!o0Result?.ok || !selectedFn || !o0Result.cfg?.[selectedFn]) return null;
-    return parseDotCfg(o0Result.cfg[selectedFn]);
-  }, [optLevel, activeGraph, o0Result, selectedFn]);
+    if (!o0Result?.ok || !effectiveFn || !o0Result.cfg?.[effectiveFn]) return null;
+    return parseDotCfg(o0Result.cfg[effectiveFn]);
+  }, [optLevel, activeGraph, o0Result, effectiveFn]);
 
   const travelPathActive = useMemo(() => buildTravelOrder(activeGraph), [activeGraph]);
   const travelPathO0 = useMemo(() => buildTravelOrder(o0Graph), [o0Graph]);
@@ -299,7 +299,7 @@ export function GraphTab({ code, lang, optLevel, compileResult, loading }) {
     );
   }
 
-  if (!cfg || fnNames.length === 0) {
+  if (!cfg || fnNames.length === 0 || !activeGraph) {
     return (
       <section className="tile-cream p-10 text-center">
         <p className="font-serif text-2xl text-[#111A14]">Flow map unavailable for this code.</p>
@@ -349,7 +349,7 @@ export function GraphTab({ code, lang, optLevel, compileResult, loading }) {
               <span className="mono-label text-[#55635A]">Function</span>
               <select
                 aria-label="Select function"
-                value={selectedFn}
+                value={effectiveFn}
                 onChange={(e) => {
                   setSelectedFn(e.target.value);
                   setSelectedBlock(null);
@@ -375,7 +375,11 @@ export function GraphTab({ code, lang, optLevel, compileResult, loading }) {
             {loadingO0
               ? 'Loading the -O0 baseline map for comparison...'
               : o0Graph
-                ? `At -O0 there are ${o0Graph.nodes.length} steps. At -${optLevel} GCC reduced them to ${activeGraph.nodes.length}.`
+                ? o0Graph.nodes.length > activeGraph.nodes.length
+                  ? `At -O0 there are ${o0Graph.nodes.length} steps. At -${optLevel} GCC reduced them to ${activeGraph.nodes.length}.`
+                  : o0Graph.nodes.length < activeGraph.nodes.length
+                    ? `At -O0 there are ${o0Graph.nodes.length} steps. At -${optLevel} GCC expanded them to ${activeGraph.nodes.length} for speed.`
+                    : `Both -O0 and -${optLevel} have ${activeGraph.nodes.length} steps.`
                 : `At -${optLevel} there are ${activeGraph.nodes.length} steps.`}
           </span>
           <span className="mono-label text-[#55635A]">Click any box to inspect it</span>
@@ -389,7 +393,7 @@ export function GraphTab({ code, lang, optLevel, compileResult, loading }) {
             <div className="tile-cream p-4">
               <div className="mb-3 flex items-center justify-between">
                 <span className="mono-label text-[#55635A]">
-                  {selectedFn} at -O0 ({activeGraph.nodes.length} steps)
+                  {effectiveFn} at -O0 ({activeGraph.nodes.length} steps)
                 </span>
                 <span className="mono-label text-[#55635A]">Dashed lime arrow = loop</span>
               </div>

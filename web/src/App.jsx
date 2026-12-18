@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Component, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { MotionConfig, motion } from 'framer-motion';
 import { EXAMPLES } from './data/examples';
 import { OPT_LEVELS, STAGES } from './data/stages';
@@ -14,6 +14,34 @@ import { SpeedBars } from './components/SpeedBars';
 import { CountUpNumber } from './components/CountUpNumber';
 import { GlossaryModal, JargonText } from './components/JargonText';
 import { TourPanel } from './components/TourPanel';
+
+class TabErrorBoundary extends Component {
+  constructor(props) {
+    super(props);
+    this.state = { error: null };
+  }
+  static getDerivedStateFromError(error) {
+    return { error };
+  }
+  componentDidUpdate(prevProps) {
+    if (prevProps.resetKey !== this.props.resetKey && this.state.error) {
+      this.setState({ error: null });
+    }
+  }
+  render() {
+    if (this.state.error) {
+      return (
+        <section className="tile-cream border-l-4 border-l-[#C9573B] p-6">
+          <p className="mono-label text-[#111A14]">Something went wrong in this view</p>
+          <p className="mt-2 font-sans text-base text-[#55635A]">
+            {this.state.error.message || 'Unable to render this tab.'}
+          </p>
+        </section>
+      );
+    }
+    return this.props.children;
+  }
+}
 
 const LOWER_TABS = [
   { id: 'watch', label: 'Watch it run' },
@@ -584,8 +612,8 @@ export default function App() {
             />
           )}
 
-          {/* 4. ONE-SCREEN WORKSPACE: Code Editor matches Stage Viewer height */}
-          <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-stretch">
+          {/* 4. ONE-SCREEN WORKSPACE: Code Editor beside Stage Viewer */}
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
             <div className="lg:col-span-5">
               <CodeEditorTile
                 code={code}
@@ -704,7 +732,8 @@ export default function App() {
           </div>
 
           <main>
-            {activeTab === 'watch' && (
+            <TabErrorBoundary resetKey={`${activeTab}-${selectedExampleId}-${optLevel}-${code.length}`}>
+              {activeTab === 'watch' && (
               <WatchItRunTab
                 code={code}
                 lang={lang}
@@ -764,7 +793,8 @@ export default function App() {
                   beginnerMode={beginnerMode}
                 />
               </div>
-            )}
+              )}
+            </TabErrorBoundary>
           </main>
 
           {/* FOOTER TILE */}

@@ -77,10 +77,13 @@ export function CodeEditorTile({
     }
   }, [errorLocation, code]);
 
+  const lineCount = (code || '').split('\n').length;
+  const editorHeight = Math.min(480, Math.max(240, lineCount * 22 + 44));
+
   return (
     <section
       aria-label="Source code editor"
-      className="tile-pine flex h-full min-h-[360px] flex-col overflow-hidden"
+      className="tile-pine flex flex-col overflow-hidden"
     >
       <div className="flex items-center justify-between border-b hairline-pine px-5 py-3">
         <div className="flex items-center gap-2.5">
@@ -102,7 +105,7 @@ export function CodeEditorTile({
         </div>
       </div>
 
-      <div className="min-h-[310px] w-full flex-1 pt-2">
+      <div style={{ height: `${editorHeight}px` }} className="w-full pt-2">
         <Editor
           height="100%"
           language={lang === 'cpp' ? 'cpp' : 'c'}

@@ -19,11 +19,11 @@ function ArrayBarsVisualizer({ name, values, barIds, comparedIndices, swappedInd
         </span>
       </div>
 
-      <div className="flex h-36 items-end gap-2.5 pt-6">
+      <div className="flex h-40 items-end gap-3 pt-4">
         {values.map((val, idx) => {
           const isCompared = comparedIndices.includes(idx);
           const isSwapped = swappedIndices.includes(idx);
-          const pct = Math.max(18, Math.round((Math.abs(val) / maxAbs) * 100));
+          const barPx = Math.max(14, Math.round((Math.abs(val) / maxAbs) * 96));
           const stableKey = barIds?.[idx] ?? `${name}-${idx}`;
 
           return (
@@ -31,7 +31,7 @@ function ArrayBarsVisualizer({ name, values, barIds, comparedIndices, swappedInd
               key={stableKey}
               layout
               transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
-              className="flex flex-1 flex-col items-center gap-1"
+              className="flex h-full flex-1 flex-col items-center justify-end gap-1"
             >
               <span className="font-mono text-xs font-medium text-[#111A14]">
                 {val}
@@ -44,7 +44,7 @@ function ArrayBarsVisualizer({ name, values, barIds, comparedIndices, swappedInd
                       ? 'border-[#0F2B21] bg-[#CDF25A]'
                       : 'border-[#0F2B21] bg-[#DDE3D0]'
                 }`}
-                style={{ height: `${pct}%` }}
+                style={{ height: `${barPx}px` }}
               />
               <span className="font-mono text-[11px] text-[#55635A]">
                 [{idx}]
@@ -63,6 +63,7 @@ export function WatchItRunTab({ code, lang, optLevel, compileResult }) {
   const [playing, setPlaying] = useState(false);
   const [speedMs, setSpeedMs] = useState(420);
   const [o0Result, setO0Result] = useState(null);
+  const [o3Result, setO3Result] = useState(null);
 
   const prefersReduced =
     typeof window !== 'undefined' &&
@@ -76,16 +77,23 @@ export function WatchItRunTab({ code, lang, optLevel, compileResult }) {
   useEffect(() => {
     let cancelled = false;
     setO0Result(null);
+    setO3Result(null);
+    if (!code?.trim()) return undefined;
+
     if (optLevel === 'O0') {
       if (compileResult?.ok) setO0Result(compileResult);
-      return undefined;
+      compileSource({ code, lang, optLevel: 'O3' })
+        .then((res) => {
+          if (!cancelled) setO3Result(res);
+        })
+        .catch(() => {});
+    } else {
+      compileSource({ code, lang, optLevel: 'O0' })
+        .then((res) => {
+          if (!cancelled) setO0Result(res);
+        })
+        .catch(() => {});
     }
-    if (!code?.trim()) return undefined;
-    compileSource({ code, lang, optLevel: 'O0' })
-      .then((res) => {
-        if (!cancelled) setO0Result(res);
-      })
-      .catch(() => {});
     return () => {
       cancelled = true;
     };
@@ -106,15 +114,17 @@ export function WatchItRunTab({ code, lang, optLevel, compileResult }) {
   const sourceLines = useMemo(() => (code || '').replace(/\r\n/g, '\n').split('\n'), [code]);
 
   const raceData = useMemo(() => {
-    if (!compileResult?.ok || !o0Result?.ok) return null;
-    const activeInstr = compileResult.stats?.asmInstructions ?? 0;
+    const compareOpt = optLevel === 'O0' ? 'O3' : optLevel;
+    const compareRes = optLevel === 'O0' ? o3Result : compileResult;
+    if (!compareRes?.ok || !o0Result?.ok) return null;
+    const activeInstr = compareRes.stats?.asmInstructions ?? 0;
     const o0Instr = o0Result.stats?.asmInstructions ?? activeInstr;
     const o0Loops = countLoopsInCfg(o0Result.cfg);
-    const activeLoops = countLoopsInCfg(compileResult.cfg);
-    const solved = analyzeSolvedInAdvance({ compileResult, interpreterResult: sim });
-    const loopRemoved = optLevel !== 'O0' && o0Loops > 0 && activeLoops === 0;
-    return { activeInstr, o0Instr, loopRemoved, solved };
-  }, [compileResult, o0Result, optLevel, sim]);
+    const activeLoops = countLoopsInCfg(compareRes.cfg);
+    const solved = analyzeSolvedInAdvance({ compileResult: compareRes, interpreterResult: sim });
+    const loopRemoved = o0Loops > 0 && activeLoops === 0;
+    return { compareOpt, activeInstr, o0Instr, loopRemoved, solved };
+  }, [compileResult, o0Result, o3Result, optLevel, sim]);
 
   if (!sim.supported) {
     return (
@@ -349,21 +359,22 @@ export function WatchItRunTab({ code, lang, optLevel, compileResult }) {
         </div>
       </div>
 
-      {/* Race Panel: Instructions GCC wrote for the program (-O0 vs selected level) */}
+      {/* Race Panel: Instructions GCC wrote for the program (-O0 vs optimized level) */}
       {raceData && (
         <div className="tile-cream space-y-4 p-6">
           <div className="max-w-3xl">
             <span className="mono-label text-[#55635A]">
-              (Code Size Race) Instructions GCC wrote for the program: -O0 vs -{optLevel}
+              (Code Size Race) Instructions GCC wrote for the program: -O0 vs -{raceData.compareOpt}
+              {optLevel === 'O0' ? ' (preview)' : ''}
             </span>
             <h3 className="mt-1 font-serif text-2xl text-[#111A14]">
               {raceData.solved.status === 'yes' ? (
                 <JargonText
-                  text={`At -O0 GCC wrote ${raceData.o0Instr} CPU instructions. At -${optLevel} GCC worked out the answer (${raceData.solved.value}) while compiling and wrote ${raceData.activeInstr} instructions.`}
+                  text={`At -O0 GCC wrote ${raceData.o0Instr} CPU instructions. At -${raceData.compareOpt} GCC worked out the answer (${raceData.solved.value}) while compiling and wrote ${raceData.activeInstr} instructions.`}
                 />
               ) : (
                 <JargonText
-                  text={`At -O0 GCC wrote ${raceData.o0Instr} CPU instructions for the program. At -${optLevel} GCC wrote ${raceData.activeInstr} instructions.`}
+                  text={`At -O0 GCC wrote ${raceData.o0Instr} CPU instructions for the program. At -${raceData.compareOpt} GCC wrote ${raceData.activeInstr} instructions.`}
                 />
               )}
             </h3>
@@ -418,7 +429,7 @@ export function WatchItRunTab({ code, lang, optLevel, compileResult }) {
 
                   <div className="flex items-center gap-3">
                     <span className="w-16 font-mono text-xs font-medium text-[#0F2B21]">
-                      -{optLevel}
+                      -{raceData.compareOpt}
                     </span>
                     <div className="h-5 flex-1 overflow-hidden rounded bg-[#F1EDE0]">
                       <motion.div

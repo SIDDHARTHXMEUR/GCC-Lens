@@ -94,7 +94,28 @@ export function JargonText({ text }) {
   );
 }
 
-export function GlossaryModal({ open, onClose }) {
+const TERM_TO_STAGE = {
+  Macro: 'preprocessed',
+  GIMPLE: 'gimple',
+  RTL: 'rtl',
+  Assembly: 'assembly',
+  Binary: 'disassembly'
+};
+
+export function GlossaryModal({ open, onClose, onJumpToStage }) {
+  const [query, setQuery] = useState('');
+
+  const filteredTerms = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return GLOSSARY_TERMS;
+    return GLOSSARY_TERMS.filter(
+      (item) =>
+        item.term.toLowerCase().includes(q) ||
+        item.definition.toLowerCase().includes(q) ||
+        item.aliases.some((a) => a.toLowerCase().includes(q))
+    );
+  }, [query]);
+
   if (!open) return null;
 
   return (
@@ -111,7 +132,7 @@ export function GlossaryModal({ open, onClose }) {
       >
         <div className="flex items-center justify-between border-b hairline-cream px-6 py-4">
           <div>
-            <span className="mono-label text-[#55635A]">(Glossary) Plain English</span>
+            <span className="mono-label text-[#55635A]">Glossary · Plain English</span>
             <h2 className="mt-0.5 font-serif text-3xl text-[#111A14]">
               Words you will see here
             </h2>
@@ -125,15 +146,64 @@ export function GlossaryModal({ open, onClose }) {
           </button>
         </div>
 
-        <div className="code-scroll max-h-[65vh] divide-y hairline-cream overflow-y-auto px-6 py-2">
-          {GLOSSARY_TERMS.map((item) => (
-            <div key={item.term} className="py-3.5">
-              <div className="font-serif text-xl text-[#111A14]">{item.term}</div>
-              <p className="mt-1 font-sans text-base leading-relaxed text-[#55635A]">
-                {item.definition}
+        <div className="border-b hairline-cream bg-[#F1EDE0]/55 px-6 py-3">
+          <div className="flex items-center gap-2">
+            <input
+              type="search"
+              autoFocus
+              aria-label="Search glossary terms"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search terms (e.g., GIMPLE, register, inline)..."
+              className="w-full rounded-[10px] border hairline-cream bg-[#F7F4EA] px-3.5 py-2 font-sans text-sm text-[#111A14] placeholder:text-[#55635A]/75 focus:border-[#0F2B21] focus:outline-none"
+            />
+            {query && (
+              <button
+                type="button"
+                onClick={() => setQuery('')}
+                className="shrink-0 rounded-[10px] border hairline-cream bg-[#F7F4EA] px-3 py-2 font-mono text-xs text-[#55635A] hover:text-[#111A14]"
+              >
+                Clear
+              </button>
+            )}
+          </div>
+        </div>
+
+        <div className="code-scroll max-h-[58vh] divide-y hairline-cream overflow-y-auto px-6 py-2">
+          {filteredTerms.length === 0 ? (
+            <div className="py-10 text-center">
+              <p className="font-serif text-xl text-[#111A14]">No matching terms</p>
+              <p className="mt-1 font-sans text-sm text-[#55635A]">
+                Try searching for &ldquo;loop&rdquo;, &ldquo;register&rdquo;, or &ldquo;GIMPLE&rdquo;.
               </p>
             </div>
-          ))}
+          ) : (
+            filteredTerms.map((item) => {
+              const targetStage = TERM_TO_STAGE[item.term];
+              return (
+                <div key={item.term} className="py-3.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="font-serif text-xl text-[#111A14]">{item.term}</div>
+                    {targetStage && onJumpToStage && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onJumpToStage(targetStage);
+                          onClose();
+                        }}
+                        className="rounded-[8px] border hairline-cream bg-[#F1EDE0] px-2.5 py-1 font-mono text-[11px] text-[#0F2B21] hover:bg-[#DDE3D0]"
+                      >
+                        Open stage -&gt;
+                      </button>
+                    )}
+                  </div>
+                  <p className="mt-1 font-sans text-base leading-relaxed text-[#55635A]">
+                    {item.definition}
+                  </p>
+                </div>
+              );
+            })
+          )}
         </div>
       </div>
     </div>
@@ -143,6 +213,7 @@ export function GlossaryModal({ open, onClose }) {
 const SHORTCUTS = [
   { keys: 'Ctrl / Cmd + Enter', action: 'Compile your code immediately with GCC' },
   { keys: '1 – 6', action: 'Switch between stages (Source through Object)' },
+  { keys: 'Space', action: 'Play or pause Watch It Run playback' },
   { keys: 'Left / Right', action: 'Step backward or forward in Passes & Watch It Run' },
   { keys: '?', action: 'Open or close this keyboard shortcuts guide' },
   { keys: 'Esc', action: 'Close open dialogs or the guided tour' }
@@ -170,6 +241,7 @@ export function ShortcutsModal({ open, onClose }) {
           </div>
           <button
             type="button"
+            autoFocus
             onClick={onClose}
             className="rounded-[10px] border hairline-cream px-3.5 py-2 font-mono text-xs uppercase text-[#111A14] hover:bg-[#F1EDE0]"
           >

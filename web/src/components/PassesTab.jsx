@@ -23,6 +23,14 @@ function computeLineDiffStats(prevText, currText) {
     });
   }
 
+  const removedLines = [];
+  if (prevText) {
+    for (const l of prevRawLines) {
+      const t = l.trim();
+      if (t && !currSet.has(t)) removedLines.push(l);
+    }
+  }
+
   let removedCount = 0;
   if (prevText) {
     for (const l of prevSet) {
@@ -32,6 +40,7 @@ function computeLineDiffStats(prevText, currText) {
 
   return {
     addedIdx,
+    removedLines,
     addedCount: addedIdx.size,
     removedCount,
     totalDiffCount: addedIdx.size + removedCount
@@ -65,6 +74,7 @@ export function PassesTab({ passes, loading, optLevel, compileResult }) {
         ...p,
         displayContent: text,
         changedLines: diff.addedIdx,
+        removedLines: diff.removedLines,
         addedCount: diff.addedCount,
         removedCount: diff.removedCount,
         totalDiffCount: diff.totalDiffCount,
@@ -328,6 +338,18 @@ export function PassesTab({ passes, loading, optLevel, compileResult }) {
         </div>
 
         <div className="code-scroll max-h-[440px] overflow-auto px-3 py-3">
+          {currentPass.removedLines?.length > 0 && (
+            <div className="mb-3 rounded-[10px] border border-[#E2C2B8] bg-[#F3DFD9]/65 px-3 py-2">
+              <div className="mb-1 flex items-center justify-between">
+                <span className="mono-label text-[#8A3B27]">
+                  Removed by this pass ({currentPass.removedLines.length})
+                </span>
+              </div>
+              <pre className="whitespace-pre-wrap font-mono text-[12.5px] leading-relaxed text-[#6E2C1B]">
+                {currentPass.removedLines.map((line, idx) => `- ${line}`).join('\n')}
+              </pre>
+            </div>
+          )}
           <table className="w-full border-collapse font-mono text-[13px] leading-[1.65]">
             <tbody>
               {passLines.map((line, idx) => {

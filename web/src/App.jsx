@@ -1,21 +1,71 @@
-import { Component, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Component, Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, MotionConfig, motion } from 'framer-motion';
 import { EXAMPLES } from './data/examples';
 import { OPT_LEVELS, STAGES } from './data/stages';
 import { compileSource, fetchHealth, parseGccErrorLocation } from './lib/api';
 import { buildOptimizationCallouts, countLoopsInCfg } from './lib/analysis';
 import { runCInterpreter } from './lib/cInterpreter';
-import { CodeEditorTile } from './components/CodeEditorTile';
 import { StageOutputTile, StageSimpleWordsBox } from './components/StageOutputTile';
-import { CompareTab } from './components/CompareTab';
-import { GraphTab } from './components/GraphTab';
-import { PassesTab } from './components/PassesTab';
 import { WatchItRunTab } from './components/WatchItRunTab';
 import { FactoryConveyor } from './components/FactoryConveyor';
 import { SpeedBars } from './components/SpeedBars';
 import { CountUpNumber } from './components/CountUpNumber';
 import { GlossaryModal, JargonText, ShortcutsModal } from './components/JargonText';
 import { TourPanel } from './components/TourPanel';
+
+const CodeEditorTile = lazy(() =>
+  import('./components/CodeEditorTile').then((m) => ({ default: m.CodeEditorTile }))
+);
+const CompareTab = lazy(() =>
+  import('./components/CompareTab').then((m) => ({ default: m.CompareTab }))
+);
+const GraphTab = lazy(() =>
+  import('./components/GraphTab').then((m) => ({ default: m.GraphTab }))
+);
+const PassesTab = lazy(() =>
+  import('./components/PassesTab').then((m) => ({ default: m.PassesTab }))
+);
+
+function encodeShareState(state) {
+  try {
+    const json = JSON.stringify(state);
+    const bytes = new TextEncoder().encode(json);
+    let bin = '';
+    for (const b of bytes) bin += String.fromCharCode(b);
+    return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  } catch {
+    return '';
+  }
+}
+
+function decodeShareState() {
+  if (typeof window === 'undefined') return null;
+  const hash = window.location.hash || '';
+  if (!hash.startsWith('#s=')) return null;
+  try {
+    const b64 = hash.slice(3).replace(/-/g, '+').replace(/_/g, '/');
+    const pad = b64.length % 4 ? '='.repeat(4 - (b64.length % 4)) : '';
+    const bin = atob(b64 + pad);
+    const bytes = Uint8Array.from(bin, (ch) => ch.charCodeAt(0));
+    const parsed = JSON.parse(new TextDecoder().decode(bytes));
+    if (typeof parsed?.code !== 'string' || !parsed.code.trim()) return null;
+    const validOpt = OPT_LEVELS.some((o) => o.id === parsed.optLevel) ? parsed.optLevel : 'O0';
+    const validLang = parsed.lang === 'cpp' ? 'cpp' : 'c';
+    const validStage = STAGES.some((s) => s.id === parsed.stage) ? parsed.stage : 'assembly';
+    const validTab = ['watch', 'graph', 'compare', 'passes'].includes(parsed.tab)
+      ? parsed.tab
+      : 'watch';
+    return {
+      code: parsed.code,
+      lang: validLang,
+      optLevel: validOpt,
+      stage: validStage,
+      tab: validTab
+    };
+  } catch {
+    return null;
+  }
+}
 
 class TabErrorBoundary extends Component {
   constructor(props) {
@@ -66,12 +116,17 @@ function formatDelta(current, baseline, unit = '') {
 }
 
 export default function App() {
-  const [selectedExampleId, setSelectedExampleId] = useState(EXAMPLES[0].id);
-  const [code, setCode] = useState(EXAMPLES[0].code);
-  const [lang, setLang] = useState(EXAMPLES[0].lang);
-  const [optLevel, setOptLevel] = useState('O0');
-  const [activeStageId, setActiveStageId] = useState('assembly');
-  const [activeTab, setActiveTab] = useState('watch');
+  const initialShared = useMemo(() => decodeShareState(), []);
+  const [selectedExampleId, setSelectedExampleId] = useState(
+    initialShared ? '' : EXAMPLES[0].id
+  );
+  const [code, setCode] = useState(initialShared ? initialShared.code : EXAMPLES[0].code);
+  const [lang, setLang] = useState(initialShared ? initialShared.lang : EXAMPLES[0].lang);
+  const [optLevel, setOptLevel] = useState(initialShared ? initialShared.optLevel : 'O0');
+  const [activeStageId, setActiveStageId] = useState(
+    initialShared ? initialShared.stage : 'assembly'
+  );
+  const [activeTab, setActiveTab] = useState(initialShared ? initialShared.tab : 'watch');
   const [highlightedLine, setHighlightedLine] = useState(null);
   const [flowHighlightLines, setFlowHighlightLines] = useState([]);
   const [glossaryOpen, setGlossaryOpen] = useState(false);
@@ -230,9 +285,13 @@ export default function App() {
   useEffect(() => {
     if (!initialCompiledRef.current) {
       initialCompiledRef.current = true;
-      runCompile(EXAMPLES[0].code, EXAMPLES[0].lang, 'O0');
+      runCompile(
+        initialShared ? initialShared.code : EXAMPLES[0].code,
+        initialShared ? initialShared.lang : EXAMPLES[0].lang,
+        initialShared ? initialShared.optLevel : 'O0'
+      );
     }
-  }, [runCompile]);
+  }, [runCompile, initialShared]);
 
   const hasMountedOptRef = useRef(false);
   useEffect(() => {
@@ -279,6 +338,25 @@ export default function App() {
   function handleCompileClick() {
     setO0Baseline({ scopeKey: '', stats: null, cfg: null });
     runCompile(code, lang, optLevel);
+  }
+
+  async function handleShareLink() {
+    const encoded = encodeShareState({
+      code,
+      lang,
+      optLevel,
+      stage: activeStageId,
+      tab: activeTab
+    });
+    if (!encoded) return false;
+    const shareUrl = `${window.location.origin}${window.location.pathname}#s=${encoded}`;
+    try {
+      window.history.replaceState(null, '', `#s=${encoded}`);
+      await navigator.clipboard.writeText(shareUrl);
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   function goToTourStep(stepIndex) {
@@ -641,27 +719,38 @@ export default function App() {
           {/* 4. BALANCED WORKSPACE: Code Editor (left 6 cols) + Plain-English Stage Guide (right 6 cols) */}
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-stretch">
             <div className="lg:col-span-6">
-              <CodeEditorTile
-                code={code}
-                lang={lang}
-                onChange={(val) => {
-                  setCode(val);
-                  setSelectedExampleId('');
-                  clearStatsForCodeChange();
-                }}
-                onCompile={handleCompileClick}
-                errorLocation={errorLocation}
-                compiling={compiling}
-                highlightedLine={highlightedLine}
-                highlightedLines={flowHighlightLines}
-                onHoverLine={setHighlightedLine}
-                canReset={!selectedExampleId}
-                onResetExample={handleResetExample}
-                examples={EXAMPLES}
-                selectedExampleId={selectedExampleId}
-                onSelectExample={handleSelectExample}
-                onChangeLanguage={handleChangeLanguage}
-              />
+              <Suspense
+                fallback={
+                  <div className="tile-pine flex h-full min-h-[260px] flex-col justify-center p-6">
+                    <span className="mono-label text-[#F1EDE0]/65">(01) Source · Loading editor...</span>
+                    <div className="mt-4 h-4 w-2/3 animate-pulse rounded bg-[#1A4334]" />
+                    <div className="mt-2 h-4 w-1/2 animate-pulse rounded bg-[#1A4334]" />
+                  </div>
+                }
+              >
+                <CodeEditorTile
+                  code={code}
+                  lang={lang}
+                  onChange={(val) => {
+                    setCode(val);
+                    setSelectedExampleId('');
+                    clearStatsForCodeChange();
+                  }}
+                  onCompile={handleCompileClick}
+                  errorLocation={errorLocation}
+                  compiling={compiling}
+                  highlightedLine={highlightedLine}
+                  highlightedLines={flowHighlightLines}
+                  onHoverLine={setHighlightedLine}
+                  canReset={!selectedExampleId}
+                  onResetExample={handleResetExample}
+                  examples={EXAMPLES}
+                  selectedExampleId={selectedExampleId}
+                  onSelectExample={handleSelectExample}
+                  onChangeLanguage={handleChangeLanguage}
+                  onShareLink={handleShareLink}
+                />
+              </Suspense>
             </div>
 
             <div className="flex flex-col gap-4 lg:col-span-6">
@@ -877,38 +966,47 @@ export default function App() {
                     />
                   )}
 
-                  {activeTab === 'graph' && (
-                    <GraphTab
-                      code={code}
-                      lang={lang}
-                      optLevel={optLevel}
-                      compileResult={compileResult}
-                      loading={compiling}
-                      onHighlightSourceLines={setFlowHighlightLines}
-                    />
-                  )}
+                  <Suspense
+                    fallback={
+                      <section className="tile-cream space-y-3 p-6">
+                        <span className="mono-label text-[#55635A]">Loading view...</span>
+                        <div className="h-44 animate-pulse rounded-[12px] bg-[#E6E0CE]" />
+                      </section>
+                    }
+                  >
+                    {activeTab === 'graph' && (
+                      <GraphTab
+                        code={code}
+                        lang={lang}
+                        optLevel={optLevel}
+                        compileResult={compileResult}
+                        loading={compiling}
+                        onHighlightSourceLines={setFlowHighlightLines}
+                      />
+                    )}
 
-                  {activeTab === 'compare' && (
-                    <CompareTab
-                      code={code}
-                      lang={lang}
-                      currentOpt={optLevel}
-                      currentResult={compileResult}
-                      onJumpToFlowMap={(targetOpt) => {
-                        if (targetOpt && targetOpt !== optLevel) setOptLevel(targetOpt);
-                        setActiveTab('graph');
-                      }}
-                    />
-                  )}
+                    {activeTab === 'compare' && (
+                      <CompareTab
+                        code={code}
+                        lang={lang}
+                        currentOpt={optLevel}
+                        currentResult={compileResult}
+                        onJumpToFlowMap={(targetOpt) => {
+                          if (targetOpt && targetOpt !== optLevel) setOptLevel(targetOpt);
+                          setActiveTab('graph');
+                        }}
+                      />
+                    )}
 
-                  {activeTab === 'passes' && (
-                    <PassesTab
-                      passes={compileResult?.ok ? compileResult.passes : []}
-                      loading={compiling}
-                      optLevel={optLevel}
-                      compileResult={compileResult}
-                    />
-                  )}
+                    {activeTab === 'passes' && (
+                      <PassesTab
+                        passes={compileResult?.ok ? compileResult.passes : []}
+                        loading={compiling}
+                        optLevel={optLevel}
+                        compileResult={compileResult}
+                      />
+                    )}
+                  </Suspense>
                 </motion.div>
               </AnimatePresence>
             </TabErrorBoundary>
@@ -937,7 +1035,11 @@ export default function App() {
           </footer>
         </div>
 
-        <GlossaryModal open={glossaryOpen} onClose={() => setGlossaryOpen(false)} />
+        <GlossaryModal
+          open={glossaryOpen}
+          onClose={() => setGlossaryOpen(false)}
+          onJumpToStage={(stageId) => setActiveStageId(stageId)}
+        />
         <ShortcutsModal open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
       </div>
     </MotionConfig>

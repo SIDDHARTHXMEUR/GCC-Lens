@@ -2,9 +2,9 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 
 const MAIN_FONT_PRELOADS = [
-  'newsreader-latin-opsz-normal',
-  'newsreader-latin-opsz-italic',
-  'inter-tight-latin-wght-normal',
+  'newsreader-latin-400-normal',
+  'newsreader-latin-400-italic',
+  'inter-tight-latin-400-normal',
   'ibm-plex-mono-latin-400-normal'
 ];
 
@@ -30,6 +30,30 @@ function preloadMainFonts() {
 
 export default defineConfig({
   plugins: [react(), preloadMainFonts()],
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (id.includes('node_modules/monaco-editor') || id.includes('node_modules/@monaco-editor')) {
+            return 'monaco';
+          }
+          if (id.includes('node_modules/react-diff-viewer-continued')) {
+            return 'diff-viewer';
+          }
+          if (id.includes('node_modules/dagre')) {
+            return 'dagre';
+          }
+          if (id.includes('node_modules/framer-motion')) {
+            return 'motion';
+          }
+          if (id.includes('node_modules/react-dom') || id.includes('node_modules/react/')) {
+            return 'react-vendor';
+          }
+          return undefined;
+        }
+      }
+    }
+  },
   server: {
     port: 5173
   }

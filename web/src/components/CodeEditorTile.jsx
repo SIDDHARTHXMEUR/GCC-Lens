@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Editor, { loader } from '@monaco-editor/react';
 import * as monaco from 'monaco-editor/editor/editor.api';
 import { conf as cppConf, language as cppLanguage } from 'monaco-editor/languages/definitions/cpp/cpp';
@@ -37,8 +37,10 @@ export function CodeEditorTile({
   examples = [],
   selectedExampleId = '',
   onSelectExample,
-  onChangeLanguage
+  onChangeLanguage,
+  onShareLink
 }) {
+  const [shareCopied, setShareCopied] = useState(false);
   const editorRef = useRef(null);
   const monacoRef = useRef(null);
   const decorationsRef = useRef([]);
@@ -207,6 +209,21 @@ export function CodeEditorTile({
             </label>
           )}
 
+          {onShareLink && (
+            <button
+              type="button"
+              onClick={async () => {
+                const ok = await onShareLink();
+                if (ok) {
+                  setShareCopied(true);
+                  setTimeout(() => setShareCopied(false), 1800);
+                }
+              }}
+              className="rounded-[8px] border hairline-pine px-2.5 py-1 font-mono text-[11px] text-[#F1EDE0]/85 transition-colors hover:border-[#CDF25A] hover:text-[#CDF25A]"
+            >
+              {shareCopied ? 'Copied link' : 'Share'}
+            </button>
+          )}
           {canReset && onResetExample && (
             <button
               type="button"

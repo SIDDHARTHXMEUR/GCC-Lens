@@ -62,6 +62,7 @@ export function WatchItRunTab({ code, lang, optLevel, compileResult, onUpdateCod
   const [stepIdx, setStepIdx] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [speedMs, setSpeedMs] = useState(420);
+  const [breakpoints, setBreakpoints] = useState(() => new Set());
   const [o0Result, setO0Result] = useState(null);
   const [o3Result, setO3Result] = useState(null);
 
@@ -72,6 +73,7 @@ export function WatchItRunTab({ code, lang, optLevel, compileResult, onUpdateCod
   useEffect(() => {
     setStepIdx(0);
     setPlaying(false);
+    setBreakpoints(new Set());
   }, [code]);
 
   useEffect(() => {
@@ -106,10 +108,47 @@ export function WatchItRunTab({ code, lang, optLevel, compileResult, onUpdateCod
       return undefined;
     }
     const id = setTimeout(() => {
-      setStepIdx((s) => Math.min(sim.steps.length - 1, s + 1));
+      const nextIdx = Math.min(sim.steps.length - 1, stepIdx + 1);
+      setStepIdx(nextIdx);
+      const nextLine = sim.steps[nextIdx]?.line;
+      if (nextLine && breakpoints.has(nextLine)) {
+        setPlaying(false);
+      }
     }, speedMs);
     return () => clearTimeout(id);
-  }, [playing, prefersReduced, sim, stepIdx, speedMs]);
+  }, [playing, prefersReduced, sim, stepIdx, speedMs, breakpoints]);
+
+  useEffect(() => {
+    if (!sim.supported) return undefined;
+    function onKeyDown(e) {
+      const target = e.target;
+      const tag = target?.tagName;
+      if (
+        tag === 'INPUT' ||
+        tag === 'TEXTAREA' ||
+        tag === 'SELECT' ||
+        target?.isContentEditable ||
+        target?.closest?.('.monaco-editor')
+      ) {
+        return;
+      }
+      if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        setPlaying(false);
+        setStepIdx((s) => Math.min(sim.steps.length - 1, s + 1));
+      } else if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        setPlaying(false);
+        setStepIdx((s) => Math.max(0, s - 1));
+      } else if (e.code === 'Space' && tag !== 'BUTTON' && !prefersReduced) {
+        e.preventDefault();
+        setStepIdx((s) => (s >= sim.steps.length - 1 ? 0 : s));
+        setPlaying((p) => !p);
+      }
+    }
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [sim, prefersReduced]);
 
   const sourceLines = useMemo(() => (code || '').replace(/\r\n/g, '\n').split('\n'), [code]);
 
@@ -136,6 +175,11 @@ export function WatchItRunTab({ code, lang, optLevel, compileResult, onUpdateCod
     () => (code || '').match(/int\s+nums\[5\]\s*=\s*\{([^}]+)\}\s*;/),
     [code]
   );
+  const factorialCallMatch = useMemo(
+    () => (code || '').match(/return\s+factorial\(\s*(\d+)\s*\)\s*;/),
+    [code]
+  );
+  const currentFactorialN = factorialCallMatch ? Number(factorialCallMatch[1]) : null;
 
   if (!sim.supported) {
     return (
@@ -190,6 +234,21 @@ export function WatchItRunTab({ code, lang, optLevel, compileResult, onUpdateCod
     onUpdateCode(nextCode);
   }
 
+  function handleSetFactorialN(nextN) {
+    if (!onUpdateCode || !factorialCallMatch) return;
+    const nextCode = code.replace(factorialCallMatch[0], `return factorial(${nextN});`);
+    onUpdateCode(nextCode);
+  }
+
+  function toggleBreakpoint(lineNum) {
+    setBreakpoints((prev) => {
+      const next = new Set(prev);
+      if (next.has(lineNum)) next.delete(lineNum);
+      else next.add(lineNum);
+      return next;
+    });
+  }
+
   return (
     <section aria-label="Watch it run interactive player" className="space-y-6">
       {/* Intro + Controls Tile */}
@@ -242,6 +301,26 @@ export function WatchItRunTab({ code, lang, optLevel, compileResult, onUpdateCod
             >
               Shuffle array
             </button>
+          )}
+
+          {onUpdateCode && currentFactorialN !== null && (
+            <div className="mr-1 flex items-center gap-1 rounded-[10px] border hairline-sage bg-[#F7F4EA] p-0.5 font-mono text-xs">
+              <span className="px-2 text-[11px] text-[#55635A]">n=</span>
+              {[3, 4, 5, 6, 7].map((val) => (
+                <button
+                  key={val}
+                  type="button"
+                  onClick={() => handleSetFactorialN(val)}
+                  className={`rounded-[8px] px-2 py-1 transition-colors ${
+                    currentFactorialN === val
+                      ? 'bg-[#0F2B21] text-[#CDF25A]'
+                      : 'text-[#55635A] hover:text-[#111A14]'
+                  }`}
+                >
+                  {val}
+                </button>
+              ))}
+            </div>
           )}
 
           {!prefersReduced && (
@@ -379,7 +458,10 @@ export function WatchItRunTab({ code, lang, optLevel, compileResult, onUpdateCod
         {/* Source code with active line highlight */}
         <div className="tile-pine overflow-hidden lg:col-span-5">
           <div className="flex items-center justify-between border-b hairline-pine px-5 py-3">
-            <span className="mono-label text-[#F1EDE0]/70">Live Trace · Line {currentStep?.line}</span>
+            <span className="mono-label text-[#F1EDE0]/70">
+              Live Trace · Line {currentStep?.line}
+              {breakpoints.size > 0 ? ` · ${breakpoints.size} breakpoint${breakpoints.size === 1 ? '' : 's'}` : ''}
+            </span>
             <span className="font-mono text-xs text-[#CDF25A]">
               {currentStep?.callStack?.join(' -> ')}
             </span>
@@ -389,36 +471,62 @@ export function WatchItRunTab({ code, lang, optLevel, compileResult, onUpdateCod
               const lineNum = idx + 1;
               const isActive = currentStep?.line === lineNum;
               const hasStep = sim.steps.some((s) => s.line === lineNum);
+              const hasBp = breakpoints.has(lineNum);
               return (
-                <button
+                <div
                   key={lineNum}
-                  type="button"
-                  disabled={!hasStep}
-                  onClick={() => {
-                    const nextIdx = sim.steps.findIndex((s, sIdx) => sIdx > stepIdx && s.line === lineNum);
-                    const targetIdx =
-                      nextIdx !== -1 ? nextIdx : sim.steps.findIndex((s) => s.line === lineNum);
-                    if (targetIdx !== -1) {
-                      setPlaying(false);
-                      setStepIdx(targetIdx);
-                    }
-                  }}
-                  title={hasStep ? `Jump to execution step on line ${lineNum}` : undefined}
-                  className={`flex w-full items-start gap-3 rounded px-2 py-0.5 text-left transition-colors ${
+                  className={`flex w-full items-start gap-2 rounded px-1.5 py-0.5 text-left transition-colors ${
                     isActive
                       ? 'border-l-4 border-l-[#CDF25A] bg-[#1A4334] text-[#F1EDE0]'
                       : hasStep
                         ? 'text-[#F1EDE0]/75 hover:bg-[#16382B] hover:text-[#F1EDE0]'
-                        : 'cursor-default text-[#F1EDE0]/50'
+                        : 'text-[#F1EDE0]/50'
                   }`}
                 >
-                  <span className="w-6 shrink-0 select-none text-right text-[#F1EDE0]/45">
-                    {lineNum}
-                  </span>
-                  <span className="whitespace-pre">{line || ' '}</span>
-                </button>
+                  <button
+                    type="button"
+                    disabled={!hasStep}
+                    onClick={() => toggleBreakpoint(lineNum)}
+                    aria-label={hasBp ? `Remove breakpoint on line ${lineNum}` : `Set breakpoint on line ${lineNum}`}
+                    title={hasStep ? (hasBp ? 'Remove breakpoint' : 'Click to pause here during Play') : undefined}
+                    className={`mt-1 flex h-4 w-4 shrink-0 items-center justify-center rounded-full ${
+                      hasStep ? 'cursor-pointer hover:bg-[#245643]' : 'cursor-default opacity-0'
+                    }`}
+                  >
+                    <span
+                      className={`h-2 w-2 rounded-full transition-colors ${
+                        hasBp ? 'bg-[#C9573B]' : 'border border-[#F1EDE0]/30'
+                      }`}
+                    />
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!hasStep}
+                    onClick={() => {
+                      const nextIdx = sim.steps.findIndex((s, sIdx) => sIdx > stepIdx && s.line === lineNum);
+                      const targetIdx =
+                        nextIdx !== -1 ? nextIdx : sim.steps.findIndex((s) => s.line === lineNum);
+                      if (targetIdx !== -1) {
+                        setPlaying(false);
+                        setStepIdx(targetIdx);
+                      }
+                    }}
+                    title={hasStep ? `Jump to execution step on line ${lineNum}` : undefined}
+                    className={`flex flex-1 items-start gap-3 text-left ${
+                      hasStep ? 'cursor-pointer' : 'cursor-default'
+                    }`}
+                  >
+                    <span className="w-5 shrink-0 select-none text-right text-[#F1EDE0]/45">
+                      {lineNum}
+                    </span>
+                    <span className="whitespace-pre">{line || ' '}</span>
+                  </button>
+                </div>
               );
             })}
+          </div>
+          <div className="border-t hairline-pine px-5 py-2 font-mono text-[11px] text-[#F1EDE0]/55">
+            Click gutter dot to set breakpoint · Space = Play/Pause · Arrows = Step
           </div>
         </div>
 

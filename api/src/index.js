@@ -1,3 +1,5 @@
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import express from 'express';
 import cors from 'cors';
 import rateLimit from 'express-rate-limit';
@@ -81,7 +83,9 @@ export function startServer(port = PORT) {
   });
 }
 
-if (process.argv[1] && import.meta.url.endsWith(process.argv[1].replace(/\\/g, '/'))) {
+const entryPath = process.argv[1] ? path.resolve(process.argv[1]) : '';
+const currentPath = path.resolve(fileURLToPath(import.meta.url));
+if (entryPath && entryPath === currentPath) {
   startServer();
 }
 

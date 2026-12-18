@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { List } from 'react-window';
 import {
   describeInstruction,
   describeInstructionPair,
@@ -13,6 +14,30 @@ import { TwoVoiceText } from './JargonText';
 function isNonObviousInstruction(instr) {
   return /^(?:movabs|sal|shl|sar|shr|lea|xor|jmp|je|jne|jl|jle|jg|jge|call|ret)\w*\b/i.test(
     (instr || '').trim()
+  );
+}
+
+function VirtualStageRow({ index, style, lines, stageId, activeLineNum, code, tone }) {
+  const line = lines[index] || '';
+  const isGimpleHit =
+    stageId === 'gimple' &&
+    activeLineNum > 0 &&
+    lineMatchesSourceInGimple(line, activeLineNum, code);
+  return (
+    <div
+      style={{
+        ...style,
+        ...(isGimpleHit && tone
+          ? { backgroundColor: tone.tint, borderLeft: `3px solid ${tone.hex}` }
+          : {})
+      }}
+      className={`flex items-center px-2 font-mono text-code leading-code ${
+        isGimpleHit ? '' : 'hover:bg-[#F1EDE0]'
+      }`}
+    >
+      <span className="w-10 shrink-0 select-none pr-3 text-right text-[#55635A]">{index + 1}</span>
+      <span className="truncate whitespace-pre text-[#111A14]">{line || ' '}</span>
+    </div>
   );
 }
 
@@ -520,11 +545,11 @@ export function StageOutputTile({
       id="stage-results"
       aria-label={`${stageLabel} output`}
       className={`tile-paper flex h-full scroll-mt-24 flex-col justify-between overflow-hidden transition-all duration-300 ${
-        justCompiled ? 'ring-2 ring-[#CDF25A]' : ''
-      }`}
+        loading || (!errorText && !outputText && stage.id !== 'source') ? 'min-h-[560px]' : ''
+      } ${justCompiled ? 'ring-2 ring-[#CDF25A]' : ''}`}
     >
       <div className="border-b hairline-cream px-5 py-3">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex min-h-[36px] flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-baseline gap-2.5">
             <span className="mono-label text-[#4A5A50]">
               ({stage.num})
@@ -1034,43 +1059,61 @@ export function StageOutputTile({
                   )}
                 </div>
               )}
-              <table className="w-full border-collapse font-mono text-code leading-code">
-                <tbody>
-                  {visibleRows.map((line, idx) => {
-                    const isGimpleHit =
-                      stage.id === 'gimple' &&
-                      activeLineNum > 0 &&
-                      lineMatchesSourceInGimple(line, activeLineNum, code);
-                    const gimpleTip = stage.id === 'gimple' ? describeGimpleTooltip(line) : undefined;
-                    return (
-                      <tr
-                        key={idx}
-                        style={
-                          isGimpleHit && tone
-                            ? {
-                                backgroundColor: tone.tint,
-                                borderLeft: `3px solid ${tone.hex}`
-                              }
-                            : undefined
-                        }
-                        className={isGimpleHit ? '' : 'hover:bg-[#F1EDE0]'}
-                      >
-                        <td className="w-10 select-none pr-3 text-right align-top text-[#55635A]">
-                          {idx + 1}
-                        </td>
-                        <td
-                          title={gimpleTip}
-                          className={`whitespace-pre-wrap break-all pr-4 text-[#111A14] ${
-                            gimpleTip ? 'cursor-help underline decoration-dotted decoration-[#CFCABA] underline-offset-4' : ''
-                          }`}
+              {showAllLines && lines.length > MAX_LINES ? (
+                <div className="rounded-[10px] border hairline-cream bg-[#F7F4EA] py-2">
+                  <List
+                    style={{ height: Math.min(480, lines.length * 22) }}
+                    rowCount={lines.length}
+                    rowHeight={22}
+                    rowComponent={VirtualStageRow}
+                    rowProps={{
+                      lines,
+                      stageId: stage.id,
+                      activeLineNum,
+                      code,
+                      tone
+                    }}
+                  />
+                </div>
+              ) : (
+                <table className="w-full border-collapse font-mono text-code leading-code">
+                  <tbody>
+                    {visibleRows.map((line, idx) => {
+                      const isGimpleHit =
+                        stage.id === 'gimple' &&
+                        activeLineNum > 0 &&
+                        lineMatchesSourceInGimple(line, activeLineNum, code);
+                      const gimpleTip = stage.id === 'gimple' ? describeGimpleTooltip(line) : undefined;
+                      return (
+                        <tr
+                          key={idx}
+                          style={
+                            isGimpleHit && tone
+                              ? {
+                                  backgroundColor: tone.tint,
+                                  borderLeft: `3px solid ${tone.hex}`
+                                }
+                              : undefined
+                          }
+                          className={isGimpleHit ? '' : 'hover:bg-[#F1EDE0]'}
                         >
-                          {line || ' '}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
+                          <td className="w-10 select-none pr-3 text-right align-top text-[#55635A]">
+                            {idx + 1}
+                          </td>
+                          <td
+                            title={gimpleTip}
+                            className={`whitespace-pre-wrap break-all pr-4 text-[#111A14] ${
+                              gimpleTip ? 'cursor-help underline decoration-dotted decoration-[#CFCABA] underline-offset-4' : ''
+                            }`}
+                          >
+                            {line || ' '}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              )}
               {lines.length > MAX_LINES && (
                 <div className="mt-3 flex justify-center border-t hairline-cream pt-3">
                   <button

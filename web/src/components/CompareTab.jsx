@@ -303,7 +303,7 @@ export function CompareTab({ code, lang, currentOpt, currentResult, onJumpToFlow
                     setStageId('assembly');
                     setShowDiff(true);
                   }}
-                  className="font-mono text-label text-[#CDF25A] underline-offset-4 hover:underline"
+                  className="shrink-0 whitespace-nowrap font-mono text-label text-[#CDF25A] underline-offset-4 hover:underline"
                 >
                   View diff →
                 </button>
@@ -338,7 +338,7 @@ export function CompareTab({ code, lang, currentOpt, currentResult, onJumpToFlow
                       setShowDiff(true);
                     }
                   }}
-                  className="font-mono text-label text-[#0F2B21] underline-offset-4 hover:underline"
+                  className="shrink-0 whitespace-nowrap font-mono text-label text-[#0F2B21] underline-offset-4 hover:underline"
                 >
                   Flow map →
                 </button>
@@ -367,9 +367,9 @@ export function CompareTab({ code, lang, currentOpt, currentResult, onJumpToFlow
                     setStageId('optimized');
                     setShowDiff(true);
                   }}
-                  className="font-mono text-label text-[#0F2B21] underline-offset-4 hover:underline"
+                  className="shrink-0 whitespace-nowrap font-mono text-label text-[#0F2B21] underline-offset-4 hover:underline"
                 >
-                  Final GIMPLE diff →
+                  Final diff →
                 </button>
               </div>
               <div className="my-2 font-serif text-h2 italic text-[#0F2B21]">

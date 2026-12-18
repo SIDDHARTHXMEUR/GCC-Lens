@@ -845,7 +845,7 @@ export function GraphTab({ code, lang, optLevel, compileResult, loading, onHighl
               <span>{selectedBlock ? selectedBlock.node.plainTitle : 'Click a box'}</span>
               {selectedBlock && selectedBlock.node.shortLabel && (
                 <span className="font-mono text-label text-[#4A5A50]">
-                  {selectedBlock.node.shortLabel}
+                  {selectedBlock.node.shortLabel.replace(/^BB\s+(\d+)$/i, 'Step $1')}
                 </span>
               )}
             </h3>

@@ -74,8 +74,17 @@ export function FactoryConveyor({
                 key={station.id}
                 type="button"
                 onClick={() => onSelectStage(station.id)}
+                onKeyDown={(e) => {
+                  if (e.key === 'ArrowRight') {
+                    e.preventDefault();
+                    onSelectStage(STAGES[(idx + 1) % STAGES.length].id);
+                  } else if (e.key === 'ArrowLeft') {
+                    e.preventDefault();
+                    onSelectStage(STAGES[(idx - 1 + STAGES.length) % STAGES.length].id);
+                  }
+                }}
                 aria-current={isCurrent ? 'step' : undefined}
-                aria-label={`Stage ${station.num}: ${station.plain} (${station.tech})`}
+                aria-label={`(${station.num}) ${station.plain} ${station.tech}`}
                 className={`relative flex flex-col justify-between px-4 py-3.5 text-left transition-colors ${
                   isCurrent
                     ? 'bg-transparent text-[#EFEBDD]'

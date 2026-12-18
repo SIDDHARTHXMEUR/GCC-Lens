@@ -87,19 +87,19 @@ export function InsightHeadline({
   return (
     <section
       aria-label="Compiler insight summary"
-      className="flex flex-col justify-between gap-4 py-1 md:flex-row md:items-end"
+      className="flex scroll-mt-24 flex-col justify-between gap-4 py-1 md:min-h-[104px] md:flex-row md:items-start"
     >
       <h1 className="font-serif text-h1 text-[#111A14] md:max-w-[78%]">
         {sentence}
       </h1>
 
-      <div ref={popoverRef} className="relative shrink-0">
+      <div ref={popoverRef} className="relative shrink-0 md:pt-1.5">
         <button
           type="button"
           onClick={() => setPopoverOpen((v) => !v)}
           aria-expanded={popoverOpen}
           aria-haspopup="dialog"
-          className="inline-flex h-9 items-center gap-2 rounded-[10px] border hairline-cream bg-[#F7F4EA] px-3.5 font-sans text-small font-medium text-[#111A14] transition-colors hover:bg-[#E7ECDD]"
+          className="inline-flex h-9 min-w-[180px] items-center justify-between gap-2 rounded-[10px] border hairline-cream bg-[#F7F4EA] px-3.5 font-sans text-small font-medium text-[#111A14] transition-colors hover:bg-[#E7ECDD]"
         >
           <span className="font-mono text-label uppercase text-[#4A5A50]">Examples</span>
           <span>{activeExample ? activeExample.title : COPY.insight.customProgram}</span>

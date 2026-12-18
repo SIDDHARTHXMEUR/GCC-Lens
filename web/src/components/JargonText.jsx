@@ -199,7 +199,8 @@ export function GlossaryModal({ open, onClose }) {
 const SHORTCUTS = [
   { keys: 'Ctrl / Cmd + Enter', action: 'Compile your code immediately with GCC' },
   { keys: '1 – 6', action: 'Switch between stages (Source through Object)' },
-  { keys: 'Left / Right', action: 'Step backward or forward in Passes & Watch It Run' },
+  { keys: '[ / ]', action: 'Step backward or forward through -O0 to -Os' },
+  { keys: 'Left / Right', action: 'Switch stages or step Watch it run / Passes' },
   { keys: '?', action: 'Open or close this keyboard shortcuts guide' },
   { keys: 'Esc', action: 'Close open dialogs or the guided tour' }
 ];

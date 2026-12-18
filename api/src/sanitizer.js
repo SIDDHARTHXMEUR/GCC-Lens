@@ -1,10 +1,11 @@
 function buildLabelMap(rawText) {
   const map = new Map();
   let counter = 1;
-  for (const m of String(rawText || '').matchAll(/<bb\s+(\d+)>/gi)) {
-    const bbId = m[1];
-    if (!map.has(bbId)) {
-      map.set(bbId, `label_${counter++}`);
+  for (const m of String(rawText || '').matchAll(/<(bb\s+\d+|D\.\d+)>/gi)) {
+    const raw = m[1];
+    const key = raw.toLowerCase().startsWith('bb') ? raw.replace(/\D+/g, '') : raw;
+    if (!map.has(key)) {
+      map.set(key, `label_${counter++}`);
     }
   }
   return map;
@@ -26,6 +27,18 @@ export function sanitizeDumpLine(rawLine, options = {}) {
     const mapped = labelMap?.get(bbNum) || `label_${bbNum}`;
     return `${bbHeaderMatch[1]}${mapped}:`;
   }
+
+  // Map `<D.2982>:;` standalone loop labels to clean numbered labels (`label_1:`) before `D.N` stripping
+  const dLabelMatch = line.match(/^(\s*)<D\.(\d+)>\s*:+\s*;?\s*$/);
+  if (dLabelMatch) {
+    const key = `D.${dLabelMatch[2]}`;
+    const mapped = labelMap?.get(key) || `label_${dLabelMatch[2]}`;
+    return `${dLabelMatch[1]}${mapped}:`;
+  }
+  line = line.replace(/<D\.(\d+)>/g, (_m, id) => {
+    const key = `D.${id}`;
+    return labelMap?.get(key) || `temp_${id}`;
+  });
 
   // Replace inline `<bb N>` goto targets cleanly BEFORE stripping `[...]` annotations
   line = line.replace(/<bb\s+(\d+)>/gi, (_m, bbNum) => labelMap?.get(bbNum) || `label_${bbNum}`);

@@ -1,23 +1,84 @@
-import { Component, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Component, Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, MotionConfig, motion } from 'framer-motion';
 import { EXAMPLES } from './data/examples';
-import { STAGES } from './data/stages';
+import { OPT_LEVELS, STAGES } from './data/stages';
 import { compileSource, fetchHealth, parseGccErrorLocation } from './lib/api';
 import { decodeShareHash, encodeShareHash } from './lib/shareLink';
-import { CodeEditorTile } from './components/CodeEditorTile';
 import { StageOutputTile } from './components/StageOutputTile';
-import { CompareTab } from './components/CompareTab';
-import { GraphTab } from './components/GraphTab';
-import { PassesTab } from './components/PassesTab';
-import { WatchItRunTab } from './components/WatchItRunTab';
 import { FactoryConveyor } from './components/FactoryConveyor';
 import { OptimizationBar } from './components/OptimizationBar';
 import { InsightHeadline } from './components/InsightHeadline';
 import { GlossaryModal, ShortcutsModal } from './components/JargonText';
-import { TourPanel } from './components/TourPanel';
 import { DebugPanel } from './components/DebugPanel';
 import { Button, Segmented, Tabs } from './components/ui';
 import { COPY } from './copy';
+
+const CodeEditorTile = lazy(() =>
+  import('./components/CodeEditorTile').then((m) => ({ default: m.CodeEditorTile }))
+);
+const CompareTab = lazy(() =>
+  import('./components/CompareTab').then((m) => ({ default: m.CompareTab }))
+);
+const GraphTab = lazy(() =>
+  import('./components/GraphTab').then((m) => ({ default: m.GraphTab }))
+);
+const PassesTab = lazy(() =>
+  import('./components/PassesTab').then((m) => ({ default: m.PassesTab }))
+);
+const WatchItRunTab = lazy(() =>
+  import('./components/WatchItRunTab').then((m) => ({ default: m.WatchItRunTab }))
+);
+const TourPanel = lazy(() =>
+  import('./components/TourPanel').then((m) => ({ default: m.TourPanel }))
+);
+
+function FallbackCodeEditor({ code, lang, onChange, onCompile, errorLocation }) {
+  const lineCount = (code || '').split('\n').length;
+  const editorHeight = Math.min(520, Math.max(220, lineCount * 22 + 32));
+  return (
+    <section
+      aria-label="Source code editor"
+      className="tile-ink editor-ink-surface flex flex-col overflow-hidden lg:h-full lg:min-h-[360px]"
+    >
+      <div className="flex items-center justify-between border-b hairline-pine px-5 py-3">
+        <span className="mono-label text-[#EFEBDD]/85">
+          (01) Your recipe · Source ({lang === 'cpp' ? 'C++' : 'C'})
+        </span>
+        {errorLocation?.line && (
+          <span className="mono-label text-[#EFEBDD]">Line {errorLocation.line}</span>
+        )}
+      </div>
+      <textarea
+        aria-label="Source code editor input"
+        value={code}
+        onChange={(e) => onChange(e.target.value)}
+        onKeyDown={(e) => {
+          if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+            e.preventDefault();
+            onCompile();
+          }
+        }}
+        spellCheck={false}
+        style={{ height: `${editorHeight}px` }}
+        className="w-full resize-none bg-[#0F2B21] p-4 font-mono text-code leading-code text-[#F1EDE0] focus:outline-none"
+      />
+    </section>
+  );
+}
+
+class EditorErrorBoundary extends Component {
+  constructor(props) {
+    super(props);
+    this.state = { failed: false };
+  }
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  render() {
+    if (this.state.failed) return this.props.fallback;
+    return this.props.children;
+  }
+}
 
 class TabErrorBoundary extends Component {
   constructor(props) {
@@ -48,17 +109,11 @@ class TabErrorBoundary extends Component {
 }
 
 const LOWER_TABS = [
-  { id: 'watch', label: 'Watch it run' },
-  { id: 'graph', label: 'Flow map' },
-  { id: 'compare', label: 'What changed?' },
-  { id: 'passes', label: 'Optimizer step by step' }
+  { id: 'watch', label: COPY.tabs.watch },
+  { id: 'graph', label: COPY.tabs.graph },
+  { id: 'compare', label: COPY.tabs.compare },
+  { id: 'passes', label: COPY.tabs.passes }
 ];
-
-const tileTransition = (index = 0) => ({
-  duration: 0.24,
-  delay: index * 0.04,
-  ease: [0.2, 0.8, 0.2, 1]
-});
 
 export default function App() {
   const [selectedExampleId, setSelectedExampleId] = useState(EXAMPLES[0].id);
@@ -160,6 +215,28 @@ export default function App() {
         return;
       }
 
+      if (e.key === '[' || e.key === ']') {
+        e.preventDefault();
+        setOptLevel((curr) => {
+          const curIdx = OPT_LEVELS.findIndex((o) => o.id === curr);
+          const step = e.key === ']' ? 1 : -1;
+          const nextIdx = (curIdx + step + OPT_LEVELS.length) % OPT_LEVELS.length;
+          return OPT_LEVELS[nextIdx].id;
+        });
+        return;
+      }
+
+      if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && activeTab !== 'watch' && activeTab !== 'passes') {
+        e.preventDefault();
+        setActiveStageId((curr) => {
+          const curIdx = STAGES.findIndex((s) => s.id === curr);
+          const step = e.key === 'ArrowRight' ? 1 : -1;
+          const nextIdx = (curIdx + step + STAGES.length) % STAGES.length;
+          return STAGES[nextIdx].id;
+        });
+        return;
+      }
+
       if (e.key >= '1' && e.key <= '6') {
         const idx = Number(e.key) - 1;
         if (STAGES[idx]) {
@@ -170,7 +247,7 @@ export default function App() {
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [glossaryOpen, shortcutsOpen, tourStep, quizActive]);
+  }, [glossaryOpen, shortcutsOpen, tourStep, quizActive, activeTab]);
 
   useEffect(() => {
     if (!compiling) {
@@ -352,10 +429,11 @@ export default function App() {
   }
 
   function goToTourStep(stepIndex) {
-    const clamped = Math.max(0, Math.min(STAGES.length - 1, stepIndex));
+    const SPOTLIGHT_STAGES = ['source', 'gimple', 'assembly', 'assembly', 'disassembly'];
+    const clamped = Math.max(0, Math.min(SPOTLIGHT_STAGES.length - 1, stepIndex));
     setQuizActive(false);
     setTourStep(clamped);
-    setActiveStageId(STAGES[clamped].id);
+    setActiveStageId(SPOTLIGHT_STAGES[clamped]);
   }
 
   async function handleCopyShareLink() {
@@ -419,20 +497,23 @@ export default function App() {
   return (
     <MotionConfig reducedMotion="user">
       <div className="min-h-screen bg-[#F1EDE0] text-[#111A14]">
+        <a
+          href="#workbench"
+          className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-[10px] focus:bg-[#0F2B21] focus:px-4 focus:py-2 focus:font-sans focus:text-small focus:text-[#CDF25A]"
+        >
+          Skip to main content
+        </a>
         <div className="mx-auto max-w-[1440px] space-y-6 px-4 py-5 sm:px-6 lg:px-8">
           {/* 1. HEADER BAR (slim 64px) */}
-          <motion.header
-            initial={{ opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={tileTransition(0)}
+          <header
             className="tile-paper flex min-h-[64px] flex-wrap items-center justify-between gap-4 px-5 py-2.5"
           >
             <div className="flex flex-wrap items-baseline gap-3">
               <span className="font-serif text-h2 tracking-tight text-[#111A14]">
-                {COPY.app.wordmark}
+                {COPY.brand.name}
               </span>
               <span className="hidden font-mono text-label text-[#4A5A50] md:inline">
-                {COPY.app.tagline}
+                {COPY.brand.tagline}
               </span>
             </div>
 
@@ -449,15 +530,15 @@ export default function App() {
               />
 
               <Button variant="secondary" onClick={() => goToTourStep(0)}>
-                {COPY.nav.tour}
+                {COPY.header.tour}
               </Button>
 
               <Button variant="secondary" onClick={handleCopyShareLink} aria-label="Share link">
-                {shareCopied ? COPY.nav.copied : COPY.nav.share}
+                {shareCopied ? COPY.header.shareCopied : COPY.header.share}
               </Button>
 
               <Button variant="secondary" onClick={() => setGlossaryOpen(true)}>
-                {COPY.nav.glossary}
+                {COPY.header.glossary}
               </Button>
 
               <Button
@@ -470,7 +551,7 @@ export default function App() {
                 ?
               </Button>
             </nav>
-          </motion.header>
+          </header>
 
           {/* 2. ONE STICKY OPTIMIZATION BAR */}
           <div data-tour-target="optbar">
@@ -502,23 +583,28 @@ export default function App() {
           )}
 
           {/* Active Tour / Quiz (when open) */}
-          <TourPanel
-            tourStep={tourStep}
-            quizActive={quizActive}
-            onNext={() => goToTourStep(tourStep + 1)}
-            onBack={() => goToTourStep(tourStep - 1)}
-            onFinishTour={() => {
-              setTourStep(-1);
-              setQuizActive(true);
-            }}
-            onClose={() => {
-              setTourStep(-1);
-              setQuizActive(false);
-            }}
-            code={code}
-            lang={lang}
-            compileResult={compileResult}
-          />
+          {(tourStep >= 0 || quizActive) && (
+            <Suspense fallback={null}>
+              <TourPanel
+                tourStep={tourStep}
+                quizActive={quizActive}
+                onNext={() => goToTourStep(tourStep + 1)}
+                onBack={() => goToTourStep(tourStep - 1)}
+                onFinishTour={() => {
+                  setTourStep(-1);
+                  setQuizActive(true);
+                }}
+                onClose={() => {
+                  setTourStep(-1);
+                  setQuizActive(false);
+                  setActiveStageId('assembly');
+                }}
+                code={code}
+                lang={lang}
+                compileResult={compileResult}
+              />
+            </Suspense>
+          )}
 
           {/* 3. FULL-WIDTH INSIGHT HEADLINE + EXAMPLES POPOVER (no tile) */}
           <InsightHeadline
@@ -545,31 +631,65 @@ export default function App() {
           </div>
 
           {/* 5. WORKBENCH: 5/12 Ink Editor + 7/12 Selected Stage Output */}
-          <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-stretch">
-            <div data-tour-target="editor" className="lg:col-span-5">
-              <CodeEditorTile
-                code={code}
-                lang={lang}
-                onChange={(val) => {
-                  setCode(val);
-                  setSelectedExampleId('');
-                  setSelectedSourceLine(null);
-                  clearStatsForCodeChange();
-                }}
-                onCompile={handleCompileClick}
-                errorLocation={errorLocation}
-                compiling={compiling}
-                highlightedLine={highlightedLine ?? selectedSourceLine}
-                highlightedLines={flowHighlightLines}
-                onHoverLine={setHighlightedLine}
-                onSelectLine={handleToggleSelectSourceLine}
-                canReset={!selectedExampleId}
-                onResetExample={handleResetExample}
-              />
+          <div id="workbench" className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
+            <div data-tour-target="editor" className="lg:sticky lg:top-[96px] lg:col-span-5">
+              <EditorErrorBoundary
+                fallback={
+                  <FallbackCodeEditor
+                    code={code}
+                    lang={lang}
+                    onChange={(val) => {
+                      setCode(val);
+                      setSelectedExampleId('');
+                      setSelectedSourceLine(null);
+                      clearStatsForCodeChange();
+                    }}
+                    onCompile={handleCompileClick}
+                    errorLocation={errorLocation}
+                  />
+                }
+              >
+                <Suspense
+                  fallback={
+                    <FallbackCodeEditor
+                      code={code}
+                      lang={lang}
+                      onChange={(val) => {
+                        setCode(val);
+                        setSelectedExampleId('');
+                        setSelectedSourceLine(null);
+                        clearStatsForCodeChange();
+                      }}
+                      onCompile={handleCompileClick}
+                      errorLocation={errorLocation}
+                    />
+                  }
+                >
+                  <CodeEditorTile
+                    code={code}
+                    lang={lang}
+                    onChange={(val) => {
+                      setCode(val);
+                      setSelectedExampleId('');
+                      setSelectedSourceLine(null);
+                      clearStatsForCodeChange();
+                    }}
+                    onCompile={handleCompileClick}
+                    errorLocation={errorLocation}
+                    compiling={compiling}
+                    highlightedLine={highlightedLine ?? selectedSourceLine}
+                    highlightedLines={flowHighlightLines}
+                    onHoverLine={setHighlightedLine}
+                    onSelectLine={handleToggleSelectSourceLine}
+                    canReset={!selectedExampleId}
+                    onResetExample={handleResetExample}
+                  />
+                </Suspense>
+              </EditorErrorBoundary>
             </div>
 
             <div data-tour-target="output" className="lg:col-span-7">
-              <AnimatePresence mode="wait">
+              <AnimatePresence mode="wait" initial={false}>
                 <motion.div
                   key={activeStage.id}
                   initial={{ opacity: 0, y: 8 }}
@@ -627,63 +747,72 @@ export default function App() {
 
           <main>
             <TabErrorBoundary resetKey={`${activeTab}-${selectedExampleId}-${optLevel}-${code.length}`}>
-              <AnimatePresence mode="wait">
-                <motion.div
-                  key={activeTab}
-                  initial={{ opacity: 0, y: 6 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -4 }}
-                  transition={{ duration: 0.16, ease: [0.2, 0.8, 0.2, 1] }}
-                >
-                  {activeTab === 'watch' && (
-                    <WatchItRunTab
-                      code={code}
-                      lang={lang}
-                      optLevel={optLevel}
-                      compileResult={compileResult}
-                      onUpdateCode={(nextCode) => {
-                        setCode(nextCode);
-                        setSelectedExampleId('');
-                        clearStatsForCodeChange();
-                        runCompile(nextCode, lang, optLevel);
-                      }}
-                    />
-                  )}
+              <Suspense
+                fallback={
+                  <div className="tile-paper min-h-[300px] p-6">
+                    <span className="mono-label text-[#4A5A50]">Loading view...</span>
+                    <div className="mt-4 h-40 animate-pulse rounded-[12px] bg-[#E6E0CE]" />
+                  </div>
+                }
+              >
+                <AnimatePresence mode="wait" initial={false}>
+                  <motion.div
+                    key={activeTab}
+                    initial={{ opacity: 0, y: 6 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -4 }}
+                    transition={{ duration: 0.16, ease: [0.2, 0.8, 0.2, 1] }}
+                  >
+                    {activeTab === 'watch' && (
+                      <WatchItRunTab
+                        code={code}
+                        lang={lang}
+                        optLevel={optLevel}
+                        compileResult={compileResult}
+                        onUpdateCode={(nextCode) => {
+                          setCode(nextCode);
+                          setSelectedExampleId('');
+                          clearStatsForCodeChange();
+                          runCompile(nextCode, lang, optLevel);
+                        }}
+                      />
+                    )}
 
-                  {activeTab === 'graph' && (
-                    <GraphTab
-                      code={code}
-                      lang={lang}
-                      optLevel={optLevel}
-                      compileResult={compileResult}
-                      loading={compiling}
-                      onHighlightSourceLines={setFlowHighlightLines}
-                    />
-                  )}
+                    {activeTab === 'graph' && (
+                      <GraphTab
+                        code={code}
+                        lang={lang}
+                        optLevel={optLevel}
+                        compileResult={compileResult}
+                        loading={compiling}
+                        onHighlightSourceLines={setFlowHighlightLines}
+                      />
+                    )}
 
-                  {activeTab === 'compare' && (
-                    <CompareTab
-                      code={code}
-                      lang={lang}
-                      currentOpt={optLevel}
-                      currentResult={compileResult}
-                      onJumpToFlowMap={(targetOpt) => {
-                        if (targetOpt && targetOpt !== optLevel) setOptLevel(targetOpt);
-                        setActiveTab('graph');
-                      }}
-                    />
-                  )}
+                    {activeTab === 'compare' && (
+                      <CompareTab
+                        code={code}
+                        lang={lang}
+                        currentOpt={optLevel}
+                        currentResult={compileResult}
+                        onJumpToFlowMap={(targetOpt) => {
+                          if (targetOpt && targetOpt !== optLevel) setOptLevel(targetOpt);
+                          setActiveTab('graph');
+                        }}
+                      />
+                    )}
 
-                  {activeTab === 'passes' && (
-                    <PassesTab
-                      passes={compileResult?.ok ? compileResult.passes : []}
-                      loading={compiling}
-                      optLevel={optLevel}
-                      compileResult={compileResult}
-                    />
-                  )}
-                </motion.div>
-              </AnimatePresence>
+                    {activeTab === 'passes' && (
+                      <PassesTab
+                        passes={compileResult?.ok ? compileResult.passes : []}
+                        loading={compiling}
+                        optLevel={optLevel}
+                        compileResult={compileResult}
+                      />
+                    )}
+                  </motion.div>
+                </AnimatePresence>
+              </Suspense>
             </TabErrorBoundary>
           </main>
 

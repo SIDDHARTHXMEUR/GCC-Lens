@@ -1,10 +1,32 @@
 import { useEffect, useMemo, useState } from 'react';
+import { List } from 'react-window';
 import {
   describePassMeta,
   FRIENDLY_PHASES,
   isInternalPass
 } from '../data/passDescriptions';
 import { cleanGimpleText } from '../lib/analysis';
+
+function VirtualPassRow({ index, style, passLines, changedLines }) {
+  const line = passLines[index] || '';
+  const isChanged = changedLines.has(index);
+  return (
+    <div
+      style={style}
+      className={`flex items-center px-2 font-mono text-code leading-code ${
+        isChanged ? 'border-l-4 border-l-[#0F2B21] bg-[#E4EBD6]' : 'hover:bg-[#F1EDE0]'
+      }`}
+    >
+      <span className="w-14 shrink-0 select-none pr-3 text-right text-[#55635A]">
+        <span className={isChanged ? 'mr-1.5 font-medium text-[#0F2B21]' : 'mr-1.5 opacity-0'}>
+          +
+        </span>
+        {index + 1}
+      </span>
+      <span className="truncate whitespace-pre text-[#111A14]">{line || ' '}</span>
+    </div>
+  );
+}
 
 function computeLineDiffStats(prevText, currText) {
   const prevRawLines = (prevText || '').split('\n');
@@ -336,31 +358,46 @@ export function PassesTab({ passes, loading, optLevel, compileResult }) {
           </div>
 
           <div className="overflow-x-auto px-3 py-3">
-            <table className="w-full border-collapse font-mono text-code leading-code">
-              <tbody>
-                {(passLines.length > 60 && !showAllPassLines ? passLines.slice(0, 60) : passLines).map((line, idx) => {
-                  const isChanged = currentPass.changedLines.has(idx);
-                  return (
-                    <tr
-                      key={idx}
-                      className={
-                        isChanged
-                          ? 'border-l-4 border-l-[#0F2B21] bg-[#E4EBD6]'
-                          : 'hover:bg-[#F1EDE0]'
-                      }
-                    >
-                      <td className="w-14 select-none pr-3 text-right align-top text-[#55635A]">
-                        <span className={isChanged ? 'mr-1.5 font-medium text-[#0F2B21]' : 'mr-1.5 opacity-0'}>
-                          +
-                        </span>
-                        {idx + 1}
-                      </td>
-                      <td className="whitespace-pre pr-4 text-[#111A14]">{line || ' '}</td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+            {showAllPassLines && passLines.length > 60 ? (
+              <div className="rounded-[10px] border hairline-cream bg-[#F7F4EA] py-2">
+                <List
+                  style={{ height: Math.min(480, passLines.length * 22) }}
+                  rowCount={passLines.length}
+                  rowHeight={22}
+                  rowComponent={VirtualPassRow}
+                  rowProps={{
+                    passLines,
+                    changedLines: currentPass.changedLines
+                  }}
+                />
+              </div>
+            ) : (
+              <table className="w-full border-collapse font-mono text-code leading-code">
+                <tbody>
+                  {(passLines.length > 60 && !showAllPassLines ? passLines.slice(0, 60) : passLines).map((line, idx) => {
+                    const isChanged = currentPass.changedLines.has(idx);
+                    return (
+                      <tr
+                        key={idx}
+                        className={
+                          isChanged
+                            ? 'border-l-4 border-l-[#0F2B21] bg-[#E4EBD6]'
+                            : 'hover:bg-[#F1EDE0]'
+                        }
+                      >
+                        <td className="w-14 select-none pr-3 text-right align-top text-[#55635A]">
+                          <span className={isChanged ? 'mr-1.5 font-medium text-[#0F2B21]' : 'mr-1.5 opacity-0'}>
+                            +
+                          </span>
+                          {idx + 1}
+                        </td>
+                        <td className="whitespace-pre pr-4 text-[#111A14]">{line || ' '}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            )}
             {passLines.length > 60 && (
               <div className="mt-3 flex justify-center border-t hairline-cream pt-3">
                 <button

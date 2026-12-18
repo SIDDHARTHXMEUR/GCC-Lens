@@ -124,6 +124,11 @@ export const COPY = {
     howToFix: 'How to fix',
     showGccRaw: 'Show GCC message',
     hideGccRaw: 'Hide GCC message'
+  },
+  insight: {
+    beforeFirst: 'See what the compiler actually sees.',
+    customProgram: 'Custom code',
+    examplesPrompt: 'Choose an example program'
   }
 } as const;
 

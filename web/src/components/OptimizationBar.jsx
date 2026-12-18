@@ -231,9 +231,9 @@ export function OptimizationBar({
         </div>
 
         {/* Right cluster: program size chip + info tooltip + jump + Compile button */}
-        <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
+        <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 lg:min-w-[230px]">
           <div
-            className={`inline-flex items-center gap-1.5 rounded-[10px] border hairline-cream bg-[#F1EDE0] px-2.5 py-1.5 transition-opacity ${
+            className={`inline-flex min-w-[82px] items-center justify-between gap-1.5 rounded-[10px] border hairline-cream bg-[#F1EDE0] px-2.5 py-1.5 transition-opacity ${
               compiling || statsAreFromPrevOpt ? 'opacity-65' : 'opacity-100'
             }`}
             title={
@@ -270,7 +270,7 @@ export function OptimizationBar({
             aria-label="Compile code with GCC"
             className="group px-4"
           >
-            <span>{compiling ? COPY.optBar.compiling : COPY.optBar.compile}</span>
+            <span>{compiling ? COPY.actions.compiling : COPY.actions.compile}</span>
             <span
               aria-hidden="true"
               className="font-mono text-[#CDF25A] transition-colors group-hover:text-[#111A14]"
@@ -283,7 +283,7 @@ export function OptimizationBar({
 
       {hasMoreInstructionsHigher && (
         <p className="px-1 font-sans text-label text-[#55635A]">
-          {COPY.optBar.moreInstrFootnote}
+          {COPY.optBar.moreInstructionsNote}
         </p>
       )}
     </div>
